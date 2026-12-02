@@ -71,8 +71,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       # Шаг 52 (OWASP A06), шаг 53: уязвимости РАБОЧИХ зависимостей уровня high и выше — красная сборка; dev-зависимости
-      # (сборка, типы) — отчётом, который сборку не краснит: новая уязвимость в сборщике не должна останавливать коммит без изменений кода
-      - run: npm audit --omit=dev --audit-level=high
+      # (сборка, типы) — отчётом, который сборку не краснит: новая уязвимость в сборщике не должна останавливать коммит без изменений кода.
+      # Шаг 190.3: та же проверка скриптом — исключения только поимённые, по путям и со сроком (scripts/audit-exceptions.mjs)
+      - run: node scripts/audit-runtime.mjs
       - name: npm audit (dev, report only)
         if: matrix.shard == 2
         run: npm audit --audit-level=high
