@@ -1106,7 +1106,7 @@ test('step 96.1: the period is one date-range control — dates on the button, t
   await openIt();
   let s1 = await state();
   const today = s1.today!;
-  assert.deepEqual([s1.dialog, s1.months, s1.focused, (await trigger()).expanded, s1.presets], [t.dialog, 2, today, 'true', [t.presetsLong['24h'], t.presetsLong['7d'], t.presetsLong['30d']]],
+  assert.deepEqual([s1.dialog, s1.months, s1.focused, (await trigger()).expanded, s1.presets], [t.dialog, 2, today, 'true', [t.presetsLong.today, t.presetsLong['24h'], t.presetsLong['7d'], t.presetsLong['30d']]],
     'open: a dialog of two months, the focus on today, presets on the left');
   assert.ok(s1.selected.length >= 7 && s1.selected.includes(today), `the last 7 days are marked selected — ${s1.selected.length}`);
   // клавиатура: стрелки двигают фокус по дням и неделям

@@ -273,7 +273,20 @@ if (redControl.length > 0) {
 }
 
 // 2. Мутации
-const tasks = rows.flatMap((r) => r.mutations.map((m, i) => ({ row: r, mutation: m.apply, own: m.own, id: `${r.row.replace(/[^0-9A-Za-z]+/g, '_').toLowerCase()}_${i}` })));
+/**
+ * Шаг 191: имя временной базы мутации — из id задачи. Прежде id был только латиницей и цифрами из имени строки, и две строки одного шага
+ * («шаг 191 (…)» и «шаг 191 (…)») давали одну базу `mut__191__0`: при --jobs 2 одна задача удаляла базу другой посреди проверки, и мутация
+ * числилась пойманной соседом («Connection terminated», «database … does not exist»). Теперь id несёт номер строки в каталоге, а совпавшие
+ * id — отказ раннера до первой базы
+ */
+const tasks = rows.flatMap((r, ri) => r.mutations.map((m, i) => ({ row: r, mutation: m.apply, own: m.own, id: `${ri}_${r.row.replace(/[^0-9A-Za-z]+/g, '_').toLowerCase().slice(0, 32)}_${i}` })));
+{
+  const seen = new Set();
+  for (const t of tasks) {
+    if (seen.has(t.id)) throw new Error(`mutation-check: two mutations share the database id ${t.id} — every task needs its own database`);
+    seen.add(t.id);
+  }
+}
 const outcomes = [];
 let next = 0;
 await Promise.all(Array.from({ length: Math.max(1, jobs) }, async () => {
