@@ -3313,3 +3313,71 @@ export const STEP191_ROWS = [
     ],
   },
 ];
+
+// Шаг 192 (решение владельца 2026-12-03 по матрице C, п. 7): строки стражей системной остановки Р-51 — их держали смоук-проверки без строки
+// каталога (строка отложенного «191 (матрица C, Р-51)»), — и новых проверок 0241: запись, ждавшая всю остановку, после снятия не уходит,
+// база ставит запрос на переоценку. Критичные: это последний рубеж перед отправкой цены в магазин
+const R192 = T('stop-superseded-step192.pg.test.ts');
+const R192_TENANT = 'step 192 (1) [Р-258]: a write that waited in the queue through a TENANT stop is not sent after the resume — it is superseded and the price is decided again';
+const R192_ACCOUNT = 'step 192 (1) [Р-258]: a write that waited in the queue through a CHANNEL_ACCOUNT stop is not sent after the resume — it is superseded and the price is decided again';
+const R192_STOREFRONT = 'step 192 (1) [Р-258]: a write that waited in the queue through a STOREFRONT stop is not sent after the resume — it is superseded and the price is decided again';
+const R192_DISTRUST = 'step 192 (1) [Р-258, Р-118]: a write that waited through a channel distrust is superseded after its release';
+const R192_HALT = 'step 192 (1) [Р-258, Р-51]: a competitor-derived write that waited through a system halt is superseded after the release';
+const R192_RETRY = 'step 192 (3) [Р-258]: a retry during a stop stays PRICING_STOPPED and is decided again after the resume; a retry due after the resume is superseded';
+const R192_CONTROL = 'step 192 (control): a write created after the resume goes out; a halt does not touch a price that is not competitor-derived';
+export const STEP192_ROWS = [
+  {
+    row: 'шаг 192 (Р-51: системная остановка витрины)', critical: true,
+    invariant: 'пока действует системная остановка витрины, цена из данных конкурентов не одобряется и не отправляется; фиксированная и маржинальная — да (Р-51)',
+    mutations: [
+      // Страж решения: одобрение цены из данных конкурентов под остановкой прошло бы
+      m(replaceInFunction('channel_data.price_decision_floor_guard()', "IF NEW.outcome = 'APPROVED' AND NEW.competitor_derived THEN", 'IF false THEN'),
+        smoke('competitor-derived approval while halted (Р-51)')),
+      // Страж отправки: ждавшая запись из данных конкурентов ушла бы под остановкой
+      m(replaceInFunction('tenant_data.channel_write_ceiling_guard()', 'IF halt_id IS NOT NULL AND EXISTS (', 'IF false AND EXISTS ('),
+        smoke('dispatch of a competitor-derived write while halted (Р-51)')),
+      // Остановка ВИТРИНЫ: без сверки витрины предложения поиск остановки видел бы только остановку всего аккаунта
+      m(replaceInFunction('channel_data.pricing_halt_for(uuid,uuid)', '(h.marketplace IS NULL OR EXISTS (', '(h.marketplace IS NULL OR false AND EXISTS ('),
+        smoke('competitor-derived approval while halted (Р-51)')),
+    ],
+  },
+  {
+    row: 'шаг 192 (запись старше снятой остановки не уходит)', critical: true,
+    invariant: 'перед каждой отправкой цены база ищет остановку, снятую после создания записи: человеком (тенант, аккаунт, витрина), недоверие каналу, системную — для цены из данных конкурентов; момент снятия — по часам базы (Р-258)',
+    mutations: [
+      m(dropTrigger('bf_channel_write_superseded_by_stop', 'tenant_data.channel_write'),
+        node(R192, R192_TENANT, 'step 192: the write queued before the TENANT stop is not sent after the resume', '^DISPATCH$')),
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'AND s.channel_account_id = st.channel_account_id', 'AND false'),
+        node(R192, R192_ACCOUNT, 'step 192: the write queued before the CHANNEL_ACCOUNT stop is not sent after the resume', '^DISPATCH$')),
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'm.marketplace = st.marketplace', 'false'),
+        node(R192, R192_STOREFRONT, 'step 192: the write queued before the STOREFRONT stop is not sent after the resume', '^DISPATCH$')),
+      // Часы процесса вместо часов базы: консоль, отстающая на час (часы мира в демо), прятала бы остановку от правила
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'st.release_recorded_at > NEW.created_at', 'st.released_at > NEW.created_at'),
+        node(R192, R192_STOREFRONT, 'step 192: the write queued before the STOREFRONT stop is not sent after the resume', '^DISPATCH$')),
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'd.release_recorded_at > NEW.created_at', 'false'),
+        node(R192, R192_DISTRUST, 'step 192: the write queued before the distrust is not sent after its release', '^DISPATCH$')),
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'h.release_recorded_at > NEW.created_at', 'false'),
+        node(R192, R192_HALT, 'step 192: the competitor-derived write queued before the halt is not sent after its release', '^DISPATCH$')),
+      // Системная остановка не держит фиксированную цену (Р-51) — и после снятия её запись не вытесняется
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'AND pd.competitor_derived)', ')'),
+        node(R192, R192_CONTROL, 'step 192 (control): Р-51 — a fixed price is not held by a system halt, before or after', '^ENDED$')),
+      // Момент снятия ставит база: без триггера момента у остановки его нет, и правило её не видит
+      m(dropTrigger('b_price_stop_release_moment', 'tenant_data.price_stop'),
+        node(R192, R192_TENANT, 'step 192: the write queued before the TENANT stop is not sent after the resume', '^DISPATCH$')),
+      m(dropTrigger('cb_channel_distrust_release_moment', 'channel_data.channel_distrust'),
+        node(R192, R192_DISTRUST, 'step 192: the write queued before the distrust is not sent after its release', '^DISPATCH$')),
+      m(dropTrigger('cb_pricing_halt_release_moment', 'channel_data.pricing_halt'),
+        node(R192, R192_HALT, 'step 192: the competitor-derived write queued before the halt is not sent after its release', '^DISPATCH$')),
+    ],
+  },
+  {
+    row: 'шаг 192 (цена после остановки решается заново)', critical: true,
+    invariant: 'запись цены, завершённая остановкой — действующей или снятой после её создания, — ставит запрос на переоценку; после снятия пересчёт решает цену заново (Р-258)',
+    mutations: [
+      m(replaceInFunction('tenant_data.request_floor_raise()', "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')", "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED')"),
+        node(R192, R192_TENANT, 'step 192: the database asks to decide the price again', '^none$')),
+      m(replaceInFunction('tenant_data.request_floor_raise()', "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')", "NEW.end_reason IN ('CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')"),
+        node(R192, R192_RETRY, 'step 192: a retry held by the stop asks to decide the price again', '^none$')),
+    ],
+  },
+];

@@ -876,8 +876,13 @@ export interface NotificationSourceFacts {
 
 /** Повод запроса на переоценку — вход пола, который изменился [Р-209…Р-211]; тот же перечень, что у причины подъёма */
 export type FloorRaiseAfter = FloorRaiseReason;
+/**
+ * Повод запроса на переоценку в базе: вход пола (он же — повод подъёма в объяснении) или шаг 192 [Р-258] — цена не ушла из-за остановки
+ * (STOP_HELD): единица решается заново после снятия, объяснение подъёма этот повод не называет
+ */
+export type FloorRaiseRequestReason = FloorRaiseAfter | 'STOP_HELD';
 /** Шаг 73: единица для подъёма к полу без наблюдения конкурентов; `after` — повод (null — следующая ступень лестницы [Р-208]) */
-export interface FloorRaiseCandidate { writeScopeId: string; after: FloorRaiseAfter | null; requestedAt: Instant | null }
+export interface FloorRaiseCandidate { writeScopeId: string; after: FloorRaiseRequestReason | null; requestedAt: Instant | null }
 
 export interface PricingStore {
   loadEvaluationContext(tenantId: string, key: ProductKey, now: Instant, shift: ShiftWindow): Promise<EvaluationContext>;
@@ -1025,7 +1030,7 @@ export interface PricingStore {
    */
   listFloorRaiseScopes(tenantId: string, channelAccountId: string, now: Instant, limit: number): Promise<FloorRaiseCandidate[]>;
   /** Запрос на переоценку исполнен — снимается, если с прочитанного момента новый не поставлен */
-  consumeFloorRaise(tenantId: string, writeScopeId: string, after: FloorRaiseAfter, requestedAt: Instant): Promise<void>;
+  consumeFloorRaise(tenantId: string, writeScopeId: string, after: FloorRaiseRequestReason, requestedAt: Instant): Promise<void>;
   /**
    * Р-211 (шаг 74): курсы ЕЦБ и ставки НДС по умолчанию, ставшие действующими с прошлого захода, — запросы на переоценку единиц аккаунта
    * (FX_UPDATE, VAT_UPDATE). Это данные платформы: запрос ставит функция базы в границе тенанта, отметка «видели до» — у аккаунта.

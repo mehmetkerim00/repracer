@@ -223,6 +223,8 @@ export const DISPATCH_REASON_CODES = [
   'QUANTITY_WRITES_REVOKED',
   // P0-09 (шаг 119): база закрыта для боевых записей (QA), тенант не демо — запись в канал не уходит
   'WRITE_LIVE_WRITES_FORBIDDEN',
+  // Шаг 192 [Р-258]: запись создана до остановки, снятой с тех пор, — не уходит; цену решает заново пересчёт
+  'WRITE_SUPERSEDED_BY_STOP',
 ] as const;
 export type DispatchReasonCode = (typeof DISPATCH_REASON_CODES)[number];
 
@@ -243,6 +245,7 @@ export const WRITE_END_REASON_CODES = [
   'WRITE_HELD_IN_SHADOW',
   'QUANTITY_WRITES_REVOKED',
   'WRITE_LIVE_WRITES_FORBIDDEN',
+  'WRITE_SUPERSEDED_BY_STOP',
 ] as const satisfies readonly AnyReasonCode[];
 export type WriteEndReasonCode = (typeof WRITE_END_REASON_CODES)[number];
 
@@ -374,6 +377,8 @@ export const SCOPE_STATUSES = ['ACTIVE', 'HELD', 'CONTESTED', 'BLOCKED', 'RETIRE
 export const PRICING_MODES = ['OFF', 'ENGINE', 'KAUFLAND_SMART_PRICING'] as const;
 export const STOP_SCOPES = ['TENANT', 'CHANNEL_ACCOUNT', 'STOREFRONT'] as const;
 export const STOP_STAGES = ['GATE', 'DISPATCH', 'DATABASE'] as const;
+/** Шаг 192 [Р-258]: какая остановка снята после создания записи — человеком (Р-69), недоверие каналу (Р-118), системная (Р-51) */
+export const STOP_KINDS = ['PRICE_STOP', 'CHANNEL_DISTRUST', 'PRICING_HALT'] as const;
 export const BOUND_CHECKS = ['CURRENT_WITHIN_BOUNDS', 'FINAL_RECHECK'] as const;
 export const RECHECK_VIOLATIONS = ['FLOOR', 'CEILING', 'FLOOR_UNRESOLVABLE'] as const;
 /** Коды ошибок канала (channel-port) и коды, которые назначает ядро */
@@ -647,6 +652,8 @@ export const REASON_PARAMS: Readonly<Record<AnyReasonCode, ParamSchema>> = {
   QUANTITY_WRITES_REVOKED: { channelAccountId: id('TENANT'), confirmationId: id('TENANT', O) },
   // P0-09 (шаг 119): отказ стража отправки называет аккаунт; база кладёт его же, когда запись завершает путь решения
   WRITE_LIVE_WRITES_FORBIDDEN: { channelAccountId: id('TENANT') },
+  // Шаг 192 [Р-258]: отказ стража отправки называет вид и идентификатор остановки, снятой после создания записи
+  WRITE_SUPERSEDED_BY_STOP: { stopKind: oneOf(STOP_KINDS, 'TENANT'), stopId: id('TENANT') },
   // Р-116: отправленная цена — наша, применённая — прочитана из канала
   CHANNEL_PRICE_BASIS_MISMATCH: {
     basisError: oneOf(BASIS_MISMATCH_DIRECTIONS, 'TENANT'), vatRateBp: bp('TENANT'), sentMinor: money('TENANT'), observedMinor: money('CHANNEL'),

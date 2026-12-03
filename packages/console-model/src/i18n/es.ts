@@ -38,7 +38,7 @@ const titles: Record<AnyReasonCode, string> = {
   HALT_AUTO_RELEASED: 'Suspensión levantada automáticamente', HALT_REVIEW_FAILED: 'Suspensión prolongada', HALT_MANUALLY_RELEASED: 'Suspensión levantada manualmente',
   MARGIN_WITHOUT_COST: 'Margen sin costo', STRATEGY_MISSING: 'Sin estrategia', WRITE_SUPERSEDED_BY_NEWER_VERSION: 'Reemplazado por un precio más reciente', WRITE_RETRIES_EXHAUSTED: 'Reintentos agotados',
   WRITE_PRICING_MODE_CHANGED: 'Modo de precios cambiado', WRITE_EDIT_BUDGET_EXHAUSTED: 'Presupuesto de ediciones agotado', WRITE_QUEUED_BEHIND_IN_FLIGHT: 'Esperando la actualización anterior',
-  WRITE_RETRY_SCHEDULED: 'Reintento programado', WRITE_OUTCOME_RECONCILED: 'Resultado verificado', WRITE_SCOPE_BLOCKED: 'Oferta bloqueada', WRITE_BUDGET_DAY_UNCONFIRMED: 'Día del sitio sin confirmar', QUANTITY_WRITES_REVOKED: 'Actualizaciones de inventario revocadas', WRITE_HELD_IN_SHADOW: 'Retenido por el modo sombra', WRITE_LIVE_WRITES_FORBIDDEN: 'Envíos reales desactivados en este entorno',
+  WRITE_RETRY_SCHEDULED: 'Reintento programado', WRITE_OUTCOME_RECONCILED: 'Resultado verificado', WRITE_SCOPE_BLOCKED: 'Oferta bloqueada', WRITE_BUDGET_DAY_UNCONFIRMED: 'Día del sitio sin confirmar', QUANTITY_WRITES_REVOKED: 'Actualizaciones de inventario revocadas', WRITE_HELD_IN_SHADOW: 'Retenido por el modo sombra', WRITE_LIVE_WRITES_FORBIDDEN: 'Envíos reales desactivados en este entorno', WRITE_SUPERSEDED_BY_STOP: 'Decidido antes de una detención — se decide de nuevo',
   CHANNEL_PRICE_BASIS_MISMATCH: 'Base de precio incorrecta — canal no confiable',
   CHANNEL_DISTRUSTED: 'Canal no confiable — todos los precios retenidos',
 };
@@ -230,6 +230,12 @@ const reasons: Record<AnyReasonCode, Template> = {
   WRITE_HELD_IN_SHADOW: (f) => `No enviado: esta cuenta del canal está en modo sombra, así que no se envía nada a su tienda. El motor sigue calculando precios; para enviarlos, active el envío de precios en la pantalla Modo sombra.`,
   // Шаг 119 (P0-09): QA — база закрыта для боевых записей
   WRITE_LIVE_WRITES_FORBIDDEN: () => `No enviado: este entorno nunca envía nada a un canal; los envíos reales están desactivados en su base de datos. La decisión se conserva; nada llegó a la tienda.`,
+  WRITE_SUPERSEDED_BY_STOP: (f) => {
+    const before = f.get('stopKind') === 'CHANNEL_DISTRUST' ? 'se retuvieran todos los precios de este canal; la retención ya se levantó'
+      : f.get('stopKind') === 'PRICING_HALT' ? 'se suspendieran los precios basados en la competencia; la suspensión ya se levantó'
+        : 'una persona detuviera los precios; la detención ya se levantó';
+    return `No enviado: este precio se decidió antes de que ${before}. Un precio decidido antes de una detención nunca llega a su tienda después de ella: el precio se decide de nuevo con datos actuales.`;
+  },
   QUANTITY_WRITES_REVOKED: (f) => `No enviado: se revocaron las actualizaciones de inventario de la cuenta del canal ${f.raw('channelAccountId')}, así que no se envía inventario a su tienda. La sincronización de inventario se vuelve a activar solo con una nueva confirmación de que ninguna otra herramienta gestiona el inventario allí.`,
   WRITE_BUDGET_DAY_UNCONFIRMED: (f) => `No enviado: el reintento necesita el presupuesto de ediciones del día en curso, pero el límite del día del sitio ${f.raw('marketplace')} no está confirmado. Esta actualización se descartó; podrá haber una nueva decisión de precio cuando se confirme la zona horaria del sitio.`,
   CHANNEL_DISTRUSTED: (f) => `Todos los precios retenidos (${f.value('stage')}): no confiamos en cómo el canal aplica nuestros precios${opt(f, 'distrustReason', () => ` — ${f.value('distrustReason')}`)}${opt(f, 'detectedAt', () => ` desde ${f.when('detectedAt')}`)}. Un precio fijo o basado en margen seguiría el mismo camino defectuoso. Solo una persona puede levantar esta retención.`,

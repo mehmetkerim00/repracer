@@ -3,12 +3,14 @@ import { createHash } from 'node:crypto';
 import { EXPLANATION_RULESETS } from './dictionary.ts';
 import { listingStatusStep, type LatestListingState } from './listing-status.ts';
 import { prioritizedWindow } from './reconciliation.ts';
-import type { ClearanceChangeRow, ClearanceDisableResult, ClearanceEnableInput, ClearanceEnableResult, ClearanceEnded, FeeExpiryNotice, ClearanceRef, ClearanceState, FloorRaiseAfter, FloorRaiseCandidate, HaltSampleObservation, HaltSampleReview, NotificationLossCheck, PollCandidate, NotificationLossVerdict, SnapshotDelivery, SnapshotOutcome, DiscountAnnouncementInput, DiscountAnnouncementRow, DiscountAnnounceResult, PriceEvidenceDay, ConsoleAuditRow, MemberRoleChangeResult, ConsoleStrategyVersionRow, StrategyAssignInput, StrategyUnassignInput, StrategyUnassignResult, ConsoleDistrustRow, ConsoleOfferChannelPricingRow, ConsolePricingHealthRow, ConsoleListingStatusRow, InboundNotificationEntry, ListingStatusRecord, NotificationSourceFacts, RawInboundNotificationEntry, OfferChannelPricingObservation, DiscoveryStop, CostImportBatch, CostImportResult, OfferCostInput, OfferCostResult, BulkJobArtifact, BulkJobCreated, BulkJobInput, BulkJobKind, BulkJobOutcome, BulkJobProgress, BulkJobRow, OnboardingProgressRow, OnboardingProgressInput, OnboardingStepStatus, ChannelAccountRow, BuyboxHolderObservation, BuyboxSpanRow, CompetitionDataRow,
+import type { ClearanceChangeRow, ClearanceDisableResult, ClearanceEnableInput, ClearanceEnableResult, ClearanceEnded, FeeExpiryNotice, ClearanceRef, ClearanceState, FloorRaiseAfter, FloorRaiseCandidate, FloorRaiseRequestReason, HaltSampleObservation, HaltSampleReview, NotificationLossCheck, PollCandidate, NotificationLossVerdict, SnapshotDelivery, SnapshotOutcome, DiscountAnnouncementInput, DiscountAnnouncementRow, DiscountAnnounceResult, PriceEvidenceDay, ConsoleAuditRow, MemberRoleChangeResult, ConsoleStrategyVersionRow, StrategyAssignInput, StrategyUnassignInput, StrategyUnassignResult, ConsoleDistrustRow, ConsoleOfferChannelPricingRow, ConsolePricingHealthRow, ConsoleListingStatusRow, InboundNotificationEntry, ListingStatusRecord, NotificationSourceFacts, RawInboundNotificationEntry, OfferChannelPricingObservation, DiscoveryStop, CostImportBatch, CostImportResult, OfferCostInput, OfferCostResult, BulkJobArtifact, BulkJobCreated, BulkJobInput, BulkJobKind, BulkJobOutcome, BulkJobProgress, BulkJobRow, OnboardingProgressRow, OnboardingProgressInput, OnboardingStepStatus, ChannelAccountRow, BuyboxHolderObservation, BuyboxSpanRow, CompetitionDataRow,
   BoundsImportResult, BoundsImportRowInput, ImportRunInput, ImportRunRow, StrategiesImportInput, StrategiesImportResult, ProductDetailsImportInput, ProductDetailsImportResult, DefaultStrategyResult, DefaultStrategyRow, FreshnessRow } from './store.ts';
 import { BULK_JOB_MEMBER_QUEUE_LIMIT, BULK_JOB_QUEUE_LIMIT, DECISION_CAUSES, decisionCause, OVERVIEW_VISIT_GAP_MINUTES, DECISION_OUTCOME_GROUPS, FILE_PRODUCING_JOB_KINDS, INTERVENTION_SLICE_LIMIT, PRODUCT_COLOR_FORM, READ_ONLY_JOB_KINDS } from './store.ts';
 import { feedGroupOf, type PricingSwitchRef, type ConsoleScopeRow, type ConsoleWriteRow, type ConsoleIntentRow, type DecisionCause, type DecisionCauseCount, type DecisionPage, type DecisionPageQuery, type DecisionDetail, type ScopeDecisionStats, type InterventionSlice, type FloorHoldEpisodeRow, type FloorHoldTotals, type FeedPage, type FeedPageItem, type FeedPageQuery, type FeedStatusGroup, type WorldCounters } from './store.ts';
 /** Записи в полёте: одна на единицу, показываются в состоянии консоли; завершённые — только в ленте [Р-154] */
 const IN_FLIGHT_WRITE = new Set(['PENDING', 'DISPATCHED', 'ACCEPTED', 'FAILED', 'BLOCKED']);
+/** Шаг 192 [Р-258]: цена не ушла из-за остановки — действующей или снятой после создания записи (как триггер 0241); системная — нет */
+const STOP_HELD_REASONS: ReadonlySet<string> = new Set(['PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP']);
 import { offerIdentityOf, type CompetitorQuery, type CompetitorSnapshot, type CompetitorSourceDescriptor, type DiscoveryCatalogNote, type FieldWrite, type Instant, type ListingStatusObservation, type OfferIdentity, type PriceBasis, type PricingHealthObservation, type WriteOutcome, type WriteRetryRule } from '@repracer/channel-port';
 import type { CrossChannelReference, DailyRange, SanityContext } from '@repracer/input-sanity';
 import { assertWriteWithinBounds, NO_GUARDRAILS, resolveMarginFloor, type GuardrailSet } from '@repracer/price-gate';
@@ -1124,6 +1126,8 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     w.endReason = reason.code;
     w.endParams = { ...reason.params };
     w.nextAttemptAt = null;
+    // Шаг 192 [Р-258]: как триггер истории записей (0241) — цена не ушла из-за остановки: после снятия единица решается заново
+    if (STOP_HELD_REASONS.has(reason.code) && this.scopes.get(w.writeScopeId)?.pricingMode === 'ENGINE') this.requestFloorRaise(w.writeScopeId, 'STOP_HELD', this.now());
   }
 
   private toFieldWrite(w: WriteRow): FieldWrite {
@@ -1200,7 +1204,27 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     if (distrust) return { status: 'DISCARDED_STALE', reason: InMemoryPricingStore.distrustReason(distrust, 'DISPATCH') };
     const halt = this.activeHalt(row.channelAccountId, row.marketplace);
     if (InMemoryPricingStore.haltBlocks(halt, w.competitorDerived)) return { status: 'DISCARDED_STALE', reason: InMemoryPricingStore.haltReason(halt, 'DISPATCH') };
+    // Шаг 192 [Р-258]: как страж 0241 — запись создана до остановки, снятой с тех пор, не уходит; цену решает заново пересчёт
+    const lifted = this.liftedSince(row, w);
+    if (lifted) return { status: 'DISCARDED_STALE', reason: { code: 'WRITE_SUPERSEDED_BY_STOP', params: lifted } };
     return null;
+  }
+
+  /**
+   * Шаг 192 [Р-258]: остановка, снятая ПОСЛЕ создания записи и покрывавшая её единицу, — как tenant_data.channel_write_superseded_by_stop
+   * (0241): человеком, недоверие каналу; системная — только цена из данных конкурентов [Р-51]. У стенда одни часы: момент снятия — releasedAt
+   */
+  private liftedSince(row: ScopeRow, w: WriteRow): { stopKind: string; stopId: string } | null {
+    const after = (at: Instant | null) => at !== null && Date.parse(at) > Date.parse(w.createdAt);
+    const latest = <T extends { releasedAt: Instant | null }>(list: T[]) => list.sort((a, b) => Date.parse(b.releasedAt!) - Date.parse(a.releasedAt!))[0];
+    const stop = latest(this.stops.filter((s) => after(s.releasedAt) && stopCovers(s, row.channelAccountId, row.marketplace)));
+    if (stop) return { stopKind: 'PRICE_STOP', stopId: stop.stopId };
+    const distrust = latest(this.distrusts.filter((d) => after(d.releasedAt) && d.channelAccountId === row.channelAccountId && (d.marketplace === null || d.marketplace === row.marketplace)));
+    if (distrust) return { stopKind: 'CHANNEL_DISTRUST', stopId: distrust.distrustId };
+    const halt = w.competitorDerived
+      ? latest(this.halts.filter((h) => after(h.releasedAt) && h.channelAccountId === row.channelAccountId && (h.marketplace === null || h.marketplace === row.marketplace)))
+      : undefined;
+    return halt ? { stopKind: 'PRICING_HALT', stopId: halt.haltId } : null;
   }
 
   async claimNext(_tenantId: string, writeScopeId: string, now: Instant, policy: RetryPolicy): Promise<ClaimResult> {
@@ -2393,9 +2417,9 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
   readonly pollState = new Map<string, Instant>();
 
   /** Шаг 73: запросы на переоценку единицы [Р-209, Р-210] — как tenant_data.floor_raise_request (0180): ключ — единица и повод */
-  readonly floorRaiseRequests = new Map<string, { writeScopeId: string; after: FloorRaiseAfter; requestedAt: Instant }>();
+  readonly floorRaiseRequests = new Map<string, { writeScopeId: string; after: FloorRaiseRequestReason; requestedAt: Instant }>();
 
-  requestFloorRaise(writeScopeId: string, after: FloorRaiseAfter, at: Instant): void {
+  requestFloorRaise(writeScopeId: string, after: FloorRaiseRequestReason, at: Instant): void {
     this.floorRaiseRequests.set(`${writeScopeId}|${after}`, { writeScopeId, after, requestedAt: at });
   }
 
@@ -2463,7 +2487,7 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     return n;
   }
 
-  async consumeFloorRaise(_tenantId: string, writeScopeId: string, after: FloorRaiseAfter, requestedAt: Instant): Promise<void> {
+  async consumeFloorRaise(_tenantId: string, writeScopeId: string, after: FloorRaiseRequestReason, requestedAt: Instant): Promise<void> {
     const key = `${writeScopeId}|${after}`;
     const r = this.floorRaiseRequests.get(key);
     if (r && Date.parse(r.requestedAt) <= Date.parse(requestedAt)) this.floorRaiseRequests.delete(key);

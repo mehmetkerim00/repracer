@@ -69,7 +69,10 @@ function toWrite(r: Row): FieldWrite {
 }
 
 /** Отказ триггера при переводе в отправку — завершение записи с причиной; null — не отказ проверки, ошибка пробрасывается */
-function dispatchRefusal(error: unknown, write: Row): { status: 'DISCARDED_STALE' | 'BUDGET_EXHAUSTED' | 'BLOCKED'; reason: WriteReason } | null {
+/** Шаг 192 [Р-258]: таблица остановки в отказе стража (0241) → вид остановки причины */
+const SUPERSEDING_STOP_KIND: Readonly<Record<string, string>> = { price_stop: 'PRICE_STOP', channel_distrust: 'CHANNEL_DISTRUST', pricing_halt: 'PRICING_HALT' };
+
+function dispatchRefusal(error: unknown, write: Row):{ status: 'DISCARDED_STALE' | 'BUDGET_EXHAUSTED' | 'BLOCKED'; reason: WriteReason } | null {
   const e = error as { code?: string; message?: string; constraint?: string };
   const message = e.message ?? '';
   const currency = write.currency as string;
@@ -121,6 +124,12 @@ function dispatchRefusal(error: unknown, write: Row): { status: 'DISCARDED_STALE
   if (m) return { status: 'DISCARDED_STALE', reason: { code: 'WRITE_BLOCKED_BY_BOUND_RECHECK', params: { amountMinor: Number(m[1]), floorMinor: Number(m[2]), ceilingMinor: null, violated: 'FLOOR', currency } } };
   m = /value (\d+) is above effective max_price (\d+)/.exec(message);
   if (m) return { status: 'DISCARDED_STALE', reason: { code: 'WRITE_BLOCKED_BY_BOUND_RECHECK', params: { amountMinor: Number(m[1]), floorMinor: null, ceilingMinor: Number(m[2]), violated: 'CEILING', currency } } };
+  /**
+   * Шаг 192 [Р-258]: запись создана до остановки, снятой с тех пор (0241). Раньше общего шаблона `price_stop …` ниже: сообщение называет
+   * остановку тем же словом, и без этой строки снятая остановка читалась бы как действующая
+   */
+  m = /queued before (price_stop|channel_distrust|pricing_halt) ([0-9a-f-]{36}) and is superseded by it/.exec(message);
+  if (m) return { status: 'DISCARDED_STALE', reason: { code: 'WRITE_SUPERSEDED_BY_STOP', params: { stopKind: SUPERSEDING_STOP_KIND[m[1]!]!, stopId: m[2]! } } };
   // Р-69: остановка человеком — никакая цена не уходит
   m = /price_stop ([0-9a-f-]{36})/.exec(message);
   if (m) return { status: 'DISCARDED_STALE', reason: { code: 'PRICING_STOPPED', params: { stopId: m[1]!, stage: 'DISPATCH' } } };

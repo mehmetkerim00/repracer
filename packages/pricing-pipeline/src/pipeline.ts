@@ -24,6 +24,7 @@ import {
   withCompetitorFilter,
   buildExplanation,
   isCompetitorDerived,
+  RAISE_AFTER,
   sellerActionFor,
   summarizeSanity,
   type AcceptedSnapshot,
@@ -1058,7 +1059,8 @@ export function createPricingPipeline(deps: PipelineDeps) {
       for (const c of raises) byScope.set(c.writeScopeId, [...(byScope.get(c.writeScopeId) ?? []), c]);
       const done = new Set<string>(byScope.keys());
       for (const [writeScopeId, cs] of byScope) {
-        const after = cs.find((c) => c.after)?.after ?? null;
+        // Шаг 192 [Р-258]: повод STOP_HELD — решить заново после остановки; объяснение подъёма называет только вход пола
+        const after = cs.find((c): c is FloorRaiseCandidate & { after: FloorRaiseAfter } => c.after !== null && (RAISE_AFTER as readonly string[]).includes(c.after))?.after ?? null;
         try {
           // Повод оценки — «себестоимость» только у себестоимости; прочие входы — плановая проверка, а сам вход называет объяснение
           // подъёма (ревью шага 74, находка 2 по Р-211)

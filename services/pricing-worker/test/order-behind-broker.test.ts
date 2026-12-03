@@ -4,11 +4,12 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { CompetitorSnapshot } from '@repracer/channel-port';
+import type { ChannelAdapter, CompetitorSnapshot, FieldWrite } from '@repracer/channel-port';
 import { createKafka, createKeyedProducer, ensureTopics, TOPICS, type KeyedMessage } from '@repracer/broker';
-import type { MemorySeedScope } from '@repracer/pricing-pipeline';
-import { createPool, inTenant, seedPricingWorld } from '@repracer/pricing-store-pg';
+import { standUserOf, type MemorySeedScope } from '@repracer/pricing-pipeline';
+import { createPool, inTenant, PgPricingStore, seedPricingWorld } from '@repracer/pricing-store-pg';
 import pg from 'pg';
+import { startWorker, type RunningWorker } from '../src/worker.ts';
 
 /**
  * Р-24, Р-64: порядок внутри единицы записи при трёх экземплярах пути решения за брокером — с убийством одного экземпляра
@@ -120,10 +121,8 @@ interface ProofResult {
   decisionsApproved: number;
 }
 
-async function runProof(options: { keyed: boolean; killOne: boolean }): Promise<ProofResult> {
-  const runId = randomUUID();
-  const kafka = createKafka(BROKERS!.split(','), `repracer-proof-producer-${runId.slice(0, 8)}`);
-  // Топики стенда пересоздаются: сообщения прошлых прогонов не должны попасть в этот (число партиций фиксировано)
+/** Топики стенда пересоздаются: сообщения прошлых прогонов не должны попасть в этот (число партиций фиксировано) */
+async function freshTopics(kafka: ReturnType<typeof createKafka>): Promise<void> {
   const kadmin = kafka.admin();
   await kadmin.connect();
   const existing = await kadmin.listTopics();
@@ -133,6 +132,12 @@ async function runProof(options: { keyed: boolean; killOne: boolean }): Promise<
   for (let i = 0; i < 60 && (await kadmin.listTopics()).some((t) => (stale as string[]).includes(t)); i++) await sleep(500);
   await kadmin.disconnect();
   await ensureTopics(kafka, [{ topic: TOPICS.rawCompetitorSnapshot, numPartitions: 12 }, { topic: TOPICS.scopeWrite, numPartitions: 12 }]);
+}
+
+async function runProof(options: { keyed: boolean; killOne: boolean }): Promise<ProofResult> {
+  const runId = randomUUID();
+  const kafka = createKafka(BROKERS!.split(','), `repracer-proof-producer-${runId.slice(0, 8)}`);
+  await freshTopics(kafka);
   alertsByCode.clear();
 
   const nowMs = Date.now();
@@ -295,4 +300,137 @@ test('control — publishing without the partition key, the same checker finds r
   console.log(`BROKER_ORDER_CONTROL ${JSON.stringify(result)}`);
   assert.equal(result.snapshotsConsumed, result.messagesPublished, 'the control consumed every published snapshot');
   assert.ok(result.consumedFirstOutOfOrder + result.outOfOrderRejections > 0, 'without the key reordering is expected; a checker that sees none proves nothing');
+});
+
+/**
+ * Шаг 192 [Р-258] (п. 2 решения владельца 2026-12-03): тот же путь, что у пилота в профиле `live` (`startWorker` — точка входа
+ * `pricing-worker`), — снимок через брокер, решение, отправка и диспетчер. Запись в очереди + остановка + снятие:
+ *  1. первая запись в полёте («исход неизвестен» — сверка через 30 с), вторая решена следующим снимком и ждёт за ней в очереди;
+ *  2. процесс пути решения остановлен (диспетчер не работает), владелец останавливает витрину и снимает остановку;
+ *  3. процесс поднят снова: сверка закрывает первую запись, вторая — старше снятой остановки — в канал НЕ уходит (`WRITE_SUPERSEDED_BY_STOP`),
+ *     база ставит запрос на переоценку (STOP_HELD — его забирает планировщик);
+ *  4. следующий снимок через брокер решается заново, и в канал уходит НОВАЯ цена.
+ * Канал — заглушка в процессе теста. Данные синтетические.
+ */
+test('step 192 [Р-258]: behind the broker — a write queued before a stop is not sent after the resume; the price is decided again', { skip, timeout: 300_000 }, async () => {
+  const runId = randomUUID();
+  const account192 = '20000000-0000-4000-8000-000000000192';
+  const kafka = createKafka(BROKERS!.split(','), `repracer-stop-producer-${runId.slice(0, 8)}`);
+  await freshTopics(kafka);
+  const nowMs = Date.now();
+  const scope: MemorySeedScope = {
+    writeScopeId: 'ws-192', productId: 'prod-192', channelAccountId: account192, marketplace: 'de', externalUnitId: '19200', channelProductRef: '3621920',
+    condition: 'new', currency: 'EUR', basis: 'GROSS', pricingMode: 'ENGINE', strategy: BUYBOX, currentPriceMinor: 2000,
+    minPrice: { amountMinor: 1000, id: 'min-192' }, maxPrice: { amountMinor: 3000, id: 'max-192' },
+    cost: { currency: 'EUR', costProfileId: 'cp-192', unitCostMinor: 300, fixedFeeMinor: 0, feeRateBp: 1000, tax: { regime: 'VAT_INCLUDED' as const, vatRateBp: 1900 } },
+  };
+  const world = await seedPricingWorld(pool!, {
+    provisioningPool: provisioning!, adminPool: adminService!,
+    fixtureTenantId: '10000000-0000-4000-8000-000000000192', fixtureChannelAccountId: account192, marketplaces: ['de'], clock: new Date(nowMs).toISOString(),
+    seed: {
+      scopes: [scope],
+      competitorDaily: { [`de|${scope.channelProductRef}|new`]: Array.from({ length: 20 }, (_, d) => ({ day: new Date(nowMs - (d + 1) * 86_400_000).toISOString().slice(0, 10), minMinor: 1700, maxMinor: 2300 })) },
+    },
+  });
+  const writeScopeId = world.ids.dbId('ws-192');
+
+  // Канал: первая отправка — «исход неизвестен» (запись остаётся в полёте), дальше — принято и применено; обратное чтение — последняя цена
+  const calls: Array<{ channelWriteId: string; version: number; amountMinor: number }> = [];
+  const adapter = {
+    async planDispatch(_ctx: unknown, writes: readonly FieldWrite[]) {
+      return { batches: writes.map((w) => ({ batchId: `stop:${w.channelWriteId}`, operation: 'PROOF', items: [w], budgetCharges: [], requestCount: 1 })), rejected: [] };
+    },
+    async dispatch(_ctx: unknown, batch: { batchId: string; items: FieldWrite[] }) {
+      const outcomes = batch.items.map((w) => {
+        calls.push({ channelWriteId: w.channelWriteId, version: w.version, amountMinor: w.value.field === 'PRICE' ? w.value.price.amountMinor : -1 });
+        return calls.length === 1
+          ? { channelWriteId: w.channelWriteId, status: 'OUTCOME_UNKNOWN', error: { class: 'TRANSIENT', code: 'TIMEOUT', scope: 'ITEM', message: 'synthetic timeout', raiseAlert: false } }
+          : { channelWriteId: w.channelWriteId, status: 'ACCEPTED', appliedImmediately: true };
+      });
+      return { batchId: batch.batchId, outcomes, attemptsMade: 1 };
+    },
+    async readBack(_ctx: unknown, requests: readonly { writeScope: { writeScopeId: string } }[]) {
+      const last = calls.at(-1);
+      return {
+        observations: requests.map((r) => ({ identity: r.writeScope, field: 'PRICE', value: { field: 'PRICE', price: { amountMinor: last?.amountMinor ?? 2000, currency: 'EUR', basis: 'GROSS' } }, observedAt: new Date().toISOString(), source: 'READBACK' })),
+        failures: [],
+      };
+    },
+  } as unknown as ChannelAdapter;
+  const alerts: string[] = [];
+  const start = (): Promise<RunningWorker> => startWorker({
+    workerId: `stop-${runId.slice(0, 8)}`, pgUrl: PG_URL!, dispatcherPgUrl: PG_URL!.replace('svc_app@', 'svc_dispatcher@'), relayPgUrl: PG_URL!.replace('svc_app@', 'svc_relay@'),
+    kafkaBrokers: BROKERS!.split(','), adapterFor: () => adapter, alerts: { raise: async (a) => { alerts.push(a.code); } }, logger: { log: () => undefined },
+    partitionsConcurrently: 2, consumerGroupSuffix: `-stop-${runId}`, sweepIntervalMs: 2_000,
+  });
+  const producer = await createKeyedProducer(kafka);
+  const productKey = `${world.channelAccountId}|de|${scope.channelProductRef}|new`;
+  const publish = async (seq: number, buyboxMinor: number) => {
+    const money = (amountMinor: number) => ({ amountMinor, currency: 'EUR', basis: 'GROSS' as const });
+    const snapshot: CompetitorSnapshot = {
+      marketplace: 'de', channelProductRef: scope.channelProductRef, condition: 'new', source: 'KAUFLAND_BUYBOX', observedAt: new Date().toISOString(),
+      completeness: { kind: 'TOP_N', n: 10 }, buybox: { price: money(buyboxMinor), isSelf: false },
+      offers: [{ rank: 1, sellerRef: 'synthetic-competitor-192', isSelf: false, price: money(buyboxMinor) }],
+    };
+    await producer.send([{ topic: TOPICS.rawCompetitorSnapshot, key: productKey, headers: { 'product-key': productKey },
+      value: JSON.stringify({ tenantId: world.tenantId, channelAccountId: world.channelAccountId, correlationId: `${runId}:${seq}`, productSeq: seq, snapshot }) }]);
+  };
+  const until = async <T>(what: string, probe: () => Promise<T | null | undefined | false>, ms = 120_000): Promise<T> => {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const v = await probe();
+      if (v) return v;
+      if (Date.now() > deadline) throw new Error(`step 192 behind the broker: ${what} did not happen in ${ms / 1000} s`);
+      await sleep(500);
+    }
+  };
+  const row = (id: string) => inTenant(pool!, world.tenantId, async (tx) => (await tx.query(
+    `SELECT status, end_reason, end_params FROM tenant_data.channel_write WHERE tenant_id = $1 AND channel_write_id = $2
+     UNION ALL SELECT final_status, end_reason, end_params FROM tenant_data.channel_write_history WHERE tenant_id = $1 AND channel_write_id = $2`,
+    [world.tenantId, id])).rows[0] as { status: string; end_reason: string | null; end_params: Record<string, unknown> | null } | undefined);
+
+  let worker: RunningWorker | null = await start();
+  try {
+    await sleep(3_000); // группа потребителей получает партиции
+    // 1. Первая запись — в полёте; вторая — следующим снимком — ждёт за ней в очереди
+    await publish(1, 1900);
+    const first = await until('the first write reached the channel', async () => calls[0]);
+    await publish(2, 1950);
+    const queued = await until('the second version is queued behind the write in flight', () => inTenant(pool!, world.tenantId, async (tx) => (await tx.query(
+      `SELECT channel_write_id, version FROM tenant_data.channel_write WHERE tenant_id = $1 AND write_scope_id = $2 AND status = 'PENDING'`,
+      [world.tenantId, writeScopeId])).rows[0] as { channel_write_id: string; version: number } | undefined));
+    // 2. Процесс пути решения остановлен — диспетчер не работает всю остановку
+    await worker.stop();
+    worker = null;
+    const store = new PgPricingStore(pool!, { adminPool: adminService! });
+    const owner = { membershipId: world.ids.dbId('membership-owner'), userId: world.ids.dbId(standUserOf('membership-owner')) };
+    const stop = await store.stopPricing(world.tenantId, {
+      scope: 'STOREFRONT', channelAccountId: world.channelAccountId, marketplace: 'de', stoppedAt: new Date().toISOString(),
+      stoppedByMembershipId: owner.membershipId, stoppedByUserId: owner.userId, note: 'Synthetic storefront stop, step 192 behind the broker',
+    });
+    assert.equal(stop.status, 'STOPPED');
+    const stopId = stop.status === 'STOPPED' ? stop.stop.stopId : '';
+    assert.equal((await store.releaseStop(world.tenantId, stopId, { ...owner, mfa: true, note: 'Synthetic resume, step 192 behind the broker', at: new Date().toISOString() })).status, 'RELEASED');
+    // 3. Процесс снова работает: сверка первой записи, затем вторая — старше снятой остановки — завершается, в канал не уходит
+    worker = await start();
+    const ended = await until('the queued write ended after the resume', async () => {
+      const r = await row(queued.channel_write_id);
+      return r && r.status !== 'PENDING' ? r : null;
+    });
+    assert.deepEqual([ended.status, ended.end_reason, ended.end_params?.stopId], ['DISCARDED_STALE', 'WRITE_SUPERSEDED_BY_STOP', stopId],
+      'step 192: behind the broker the write queued before the stop is not sent after the resume');
+    const requests = await inTenant(pool!, world.tenantId, async (tx) => (await tx.query(
+      `SELECT reason FROM tenant_data.floor_raise_request WHERE tenant_id = $1 AND write_scope_id = $2`, [world.tenantId, writeScopeId])).rows.map((r) => String(r.reason)));
+    assert.deepEqual(requests, ['STOP_HELD'], 'the database asks the scheduler to decide the price again');
+    // 4. Следующий снимок через брокер решается заново: новая цена уходит в канал
+    await publish(3, 2010);
+    const fresh = await until('a fresh decision reached the channel', async () => calls.find((c) => c.version > queued.version));
+    assert.equal(fresh.amountMinor, 2005, 'the price is decided again from the fresh snapshot (Buy Box 20.10 € minus 0.05 €)');
+    assert.deepEqual(calls.map((c) => c.channelWriteId).filter((id) => id === queued.channel_write_id), [], 'the superseded write never reached the channel');
+    assert.equal(first.amountMinor, 1895, 'the first write was the decision of the first snapshot');
+    assert.equal(alerts.filter((c) => c === 'BROKER_MESSAGE_POISONED').length, 0, 'no message is poisoned');
+  } finally {
+    await worker?.stop();
+    await producer.disconnect();
+  }
 });
