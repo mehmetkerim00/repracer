@@ -4,7 +4,7 @@ import { createServer as createNetServer } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
-import { messagesFor, WALMART_UNPUBLISHED } from '@repracer/console-model';
+import { messagesFor, statusLineView, WALMART_UNPUBLISHED } from '@repracer/console-model';
 import { buildStandWorlds, memoryStandDirectory, STAND_AUDIENCE, STAND_ISSUER, STAND_PEOPLE, STAND_USERS } from '@repracer/contract-tests/stand';
 import { createAuthenticator, staticJwks } from '@repracer/identity';
 import { createTestIssuer } from '@repracer/identity/test-issuer';
@@ -166,6 +166,8 @@ let syntheticRejected: unknown = null;
 let decisionChip: { chip: string; full: string } | null = null;
 /** Шаг 101 (C): таблица конкурентов квитанции под фильтром — у шага снимка настоящей квитанции (в мире смоука стратегий с фильтром нет) */
 let receiptCompetitors: unknown = null;
+/** Шаг 191 (E3): строка состояния с остановкой и данными разной свежести рядом — для сравнения тонов, иконок и снимков обеих тем */
+let statusPatch: ((body: Record<string, unknown>) => void) | null = null;
 /** Шаг 148: правка ответа Offers — строка с пустыми значениями (в смоук-мире у всех предложений есть цена и границы) */
 let productsPatch: ((body: { rows: Array<Record<string, unknown>> }) => void) | null = null;
 /** Шаг 152: правка ответа индекса Costs & floors — строка без границ (в смоук-мире у всех предложений границы заданы) */
@@ -309,6 +311,7 @@ before(async () => {
       if (step) step.competitors = receiptCompetitors;
       return r;
     })
+    : statusPatch && /\/status\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) statusPatch!(r.body as never); return r; })
     : productsPatch && /\/products(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) productsPatch!(r.body as never); return r; })
     : boundsPatch && /\/bounds\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) boundsPatch!(r.body as never); return r; })
     : stockPatch && /\/stock\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) stockPatch!(r.body as never); return r; })
@@ -5424,6 +5427,69 @@ test('step 191 (A1, E2, E3): the status line follows stop and resume without a r
     for (const f of freshness) assert.ok(f.icon && f.tone !== 'stop', `E3: data freshness has its clock and is never the stop colour — ${JSON.stringify(f)}`);
   } finally {
     if (stopped) await b.evaluate(`(location.reload(), true)`);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 3 декабря, E3): старые данные не выглядят остановкой — у остановки знак «стоп» и красный, у устаревших данных часы и
+ * тон внимания, у стареющих — часы и нейтральный; подписи разные. Строка состояния смоук-мира свежести не знает (хранилище в памяти), поэтому
+ * её части свежести и остановок подставлены видом той же модели (`statusLineView`). Снимки обеих тем — при REPRACER_SMOKE_SHOTS
+ */
+test('step 191 (E3): side by side, a stop, stale and ageing data differ in colour, icon and label — light and dark, 1440 and 375', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const shots = process.env.REPRACER_SMOKE_SHOTS ?? null;
+  const now = '2026-12-03T12:00:00.000Z';
+  const ago = (s: number) => new Date(Date.parse(now) - s * 1000).toISOString();
+  const synthetic = statusLineView({
+    worldId: 'x', now, tenantStop: null, activeStops: 1,
+    accounts: [{ channelAccountId: 'a1', channel: 'AMAZON', marketplaces: ['ATVPDKIKX0DER'], authStatus: 'ACTIVE', writeMode: 'SHADOW' },
+      { channelAccountId: 'a2', channel: 'WALMART', marketplaces: ['WALMART_US'], authStatus: 'ACTIVE', writeMode: 'SHADOW' }],
+    freshness: [{ channelAccountId: 'a1', counted: 12, unread: 0, oldestAt: ago(2 * 3600 + 600) }, { channelAccountId: 'a2', counted: 5, unread: 0, oldestAt: ago(26 * 60) }],
+    attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } },
+  }, en);
+  statusPatch = (body) => { body.stops = synthetic.stops; body.freshness = synthetic.freshness; };
+  currentApi = euApi;
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    await waitFor(b, `document.querySelectorAll('.status-line [data-part="freshness"]').length === 2`, 'the status line with two freshness parts');
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const width of [1440, 375]) {
+        await b.setViewport(width, 900);
+        await new Promise((r) => setTimeout(r, 300));
+        const seen = await b.evaluate<Array<{ part: string; level: string | null; tone: string; icon: string; color: string; label: string }>>(`[...document.querySelectorAll('.status-line [data-part="stops"], .status-line [data-part="freshness"]')].map((x) => {
+          const svg = x.querySelector('svg.octicon');
+          return { part: x.dataset.part, level: x.dataset.level ?? null, tone: x.dataset.tone, icon: svg ? svg.querySelector('path').getAttribute('d').slice(0, 24) : '', color: svg ? getComputedStyle(svg).color : '',
+            label: x.querySelector('.badge')?.textContent.trim() ?? x.textContent.trim() }; })`);
+        const stop = seen.find((x) => x.part === 'stops')!;
+        const stale = seen.find((x) => x.level === 'STALE')!;
+        const ageing = seen.find((x) => x.level === 'AGEING')!;
+        const where = `${scheme} ${width}`;
+        assert.ok(stop && stale && ageing, `${where}: a stop and both freshness levels are on the line — ${JSON.stringify(seen)}`);
+        assert.notEqual(stale.icon, stop.icon, `${where}: stale data has its own icon (a clock), not the stop sign`);
+        assert.notEqual(stale.color, stop.color, `${where}: stale data is not the colour of a stop — ${stale.color} vs ${stop.color}`);
+        assert.notEqual(ageing.color, stop.color, `${where}: ageing data is not the colour of a stop`);
+        assert.deepEqual([stale.label, ageing.label], ['Stale data', 'Ageing data'], `${where}: the labels name data`);
+        assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), `${where}: no sideways scroll`);
+        if (shots) {
+          const { mkdirSync, writeFileSync } = await import('node:fs');
+          mkdirSync(shots, { recursive: true });
+          writeFileSync(`${shots}/${scheme}-${width}-status-line-stop-vs-stale.jpg`, await b.screenshot());
+        }
+      }
+    }
+  } finally {
+    statusPatch = null;
+    await b.setColorScheme(null);
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
