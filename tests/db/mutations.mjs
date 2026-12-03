@@ -3296,4 +3296,20 @@ export const STEP191_ROWS = [
           'step 191: the CHANNEL_ACCOUNT stop is not released without a second factor', '^RELEASED$')),
     ],
   },
+  {
+    // Матрица C (отчёт Мердана, раздел 4): остановка аккаунта и витрины держит запись, уже стоящую в очереди, и повтор отказавшей записи —
+    // прежние проверки применения брали только остановку пространства
+    row: 'шаг 191 (остановка держит очередь и повторы)', critical: true,
+    invariant: 'перед каждой отправкой цены база ищет действующую остановку пространства, аккаунта или витрины; ждущая запись и повтор отказавшей под остановкой не уходят (Р-69)',
+    mutations: [
+      // Без ветки аккаунта и витрины страж видел бы только остановку пространства
+      m(replaceInFunction('tenant_data.pricing_stop_for(uuid,uuid)', 'OR EXISTS (', 'OR false AND EXISTS ('),
+        node(T('stop-paths-step191.pg.test.ts'), 'step 191 (C1, C3, C7): a write queued before a CHANNEL_ACCOUNT stop is not sent — the dispatcher ends it PRICING_STOPPED; a new decision under the stop is not committed',
+          'step 191: the write queued before the CHANNEL_ACCOUNT stop is not dispatched', '^DISPATCH$')),
+      // Страж только на первой отправке: повтор отказавшей записи (FAILED → DISPATCHED) ушёл бы под остановкой
+      m(replaceInFunction('tenant_data.channel_write_stop_guard()', "OLD.status IS DISTINCT FROM 'DISPATCHED'", "OLD.status = 'PENDING'"),
+        node(T('stop-paths-step191.pg.test.ts'), 'step 191 (C7): a write that failed before a storefront stop is not retried while the stop holds',
+          'step 191: the retry under the storefront stop is not sent', '^DISPATCH$')),
+    ],
+  },
 ];
