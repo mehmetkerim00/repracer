@@ -37,7 +37,8 @@ export function dayIn(ms: number, timeZone: string | null): Day {
 
 /** Дни пресета — те же, что у сервера (`periodRange`): от «сейчас минус N» до сегодня, в поясе пространства */
 export function presetDays(preset: (typeof PERIOD_PRESETS)[number], nowMs: number, timeZone: string | null): { from: Day; to: Day } {
-  const hours = preset === '24h' ? 24 : preset === '7d' ? 7 * 24 : 30 * 24;
+  // Шаг 191 (B): «Today» — один день, сегодняшний в поясе пространства
+  const hours = preset === 'today' ? 0 : preset === '24h' ? 24 : preset === '7d' ? 7 * 24 : 30 * 24;
   return { from: dayIn(nowMs - hours * 3_600_000, timeZone), to: dayIn(nowMs, timeZone) };
 }
 

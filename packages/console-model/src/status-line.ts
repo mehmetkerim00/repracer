@@ -47,14 +47,22 @@ export interface StatusLineInput {
 }
 
 export type StatusMode = 'STOPPED' | 'SHADOW' | 'SENDING' | 'MIXED' | 'NONE';
-const LEVEL_TONE: Readonly<Record<FreshnessLevel, Tone>> = { FRESH: 'ok', AGEING: 'warn', STALE: 'stop' };
+/**
+ * Шаг 191 (E3, отчёт Мердана 3 декабря): старые данные — не остановка. Красный — только у остановок; устаревшие данные — тон внимания
+ * (янтарный), стареющие — спокойный нейтральный. Отличаются и иконкой (часы, а не знак стоп) и подписью «… data»
+ */
+const LEVEL_TONE: Readonly<Record<FreshnessLevel, Tone>> = { FRESH: 'ok', AGEING: 'off', STALE: 'warn' };
 
 export interface StatusLineView {
   worldId: string;
   /** Куда ведёт часть — части адреса экрана рабочего пространства (`href(worldId, ...target)`) */
   mode: { kind: StatusMode; text: string; tone: Tone; target: string[] };
   stops: { count: number; text: string; tone: Tone; target: string[] };
-  freshness: Array<{ channelAccountId: string; account: string; text: string; level: FreshnessLevel; levelText: string; tone: Tone; target: string[] }>;
+  /**
+   * Шаг 191 (B1): `effect` — коротко на строке, что это делает с ценами и нужно ли действие; `detail` — целиком: что устарело, влияние на
+   * репрайсинг, что не затронуто, что делать. У свежих данных — null
+   */
+  freshness: Array<{ channelAccountId: string; account: string; text: string; level: FreshnessLevel; levelText: string; tone: Tone; target: string[]; effect: string | null; detail: string | null }>;
   attention: { count: number; text: string; tone: Tone; target: string[]; reasons: Array<{ code: AttentionReason; count: number; text: string; target: string[] }> };
 }
 
@@ -79,9 +87,12 @@ export function freshnessItems(input: Pick<StatusLineInput, 'now' | 'accounts' |
     const account = a.marketplaces.map((id) => storefrontName(a.channel, id, m)).join(', ');
     const age = f.oldestAt ? Math.max(0, Math.round((nowMs - Date.parse(f.oldestAt)) / 1000)) : null;
     const level = freshnessLevel(age, f.unread);
+    const unread = f.unread > 0 || age === null;
     return [{
       channelAccountId: f.channelAccountId, account, level, levelText: t.levels[level], tone: LEVEL_TONE[level], target: ['channels'],
-      text: f.unread > 0 || age === null ? t.unread(account, f.unread) : t.oldest(account, ageText(age, m)),
+      text: unread ? t.unread(account, f.unread) : t.oldest(account, ageText(age, m)),
+      effect: level === 'FRESH' ? null : t.effect[level],
+      detail: level === 'FRESH' ? null : unread ? t.detail.unread(account, f.unread) : level === 'AGEING' ? t.detail.ageing(account, ageText(age, m)) : t.detail.stale(account, ageText(age, m)),
     }];
   });
 }

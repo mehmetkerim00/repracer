@@ -52,13 +52,38 @@ test('step 146: data freshness — fresh up to 15 minutes, ageing up to an hour,
     ],
   }), en).freshness;
   assert.deepEqual(v.map((f) => [f.account, f.text, f.level, f.levelText, f.tone, f.target.join('/')]), [
-    ['amazon.com', 'amazon.com · oldest reading 4 min', 'FRESH', 'fresh', 'ok', 'channels'],
-    ['walmart.com', 'walmart.com · 3 offers not read yet', 'STALE', 'stale', 'stop', 'channels'],
+    ['amazon.com', 'amazon.com · oldest reading 4 min', 'FRESH', 'Fresh data', 'ok', 'channels'],
+    ['walmart.com', 'walmart.com · 3 offers not read yet', 'STALE', 'Stale data', 'warn', 'channels'],
   ]);
   const hours = statusLineView(input({ freshness: [{ channelAccountId: 'a1', counted: 1, unread: 0, oldestAt: ago(2 * 3600 + 120) }] }), en).freshness[0]!;
   assert.deepEqual([hours.text, hours.level], ['amazon.com · oldest reading 2 h 2 min', 'STALE']);
   const ageing = statusLineView(input({ freshness: [{ channelAccountId: 'a1', counted: 1, unread: 0, oldestAt: ago(26 * 60) }] }), en).freshness[0]!;
-  assert.deepEqual([ageing.text, ageing.level, ageing.tone], ['amazon.com · oldest reading 26 min', 'AGEING', 'warn']);
+  assert.deepEqual([ageing.text, ageing.level, ageing.tone], ['amazon.com · oldest reading 26 min', 'AGEING', 'off']);
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 2 и 3 декабря, B1 и E3): устаревшие данные не выглядят остановкой — свой тон (не красный), своя подпись; не свежие
+ * данные говорят, ЧТО устарело, что это делает с ценами и нужно ли действие
+ */
+test('step 191 (E3, B1): stale data is not a stop — its own tone and label; non-fresh data says what is old, what it does to prices, whether to act', () => {
+  const stopTone = statusLineView(input({ activeStops: 1 }), en).stops.tone;
+  const one = (oldestAt: string | null, unread = 0) =>
+    statusLineView(input({ freshness: [{ channelAccountId: 'a1', counted: 4, unread, oldestAt }] }), en).freshness[0]!;
+  const stale = one(ago(2 * 3600));
+  const ageing = one(ago(26 * 60));
+  const unread = one(null, 4);
+  const fresh = one(ago(60));
+  for (const f of [stale, ageing, unread]) assert.notEqual(f.tone, stopTone, `${f.level}: not the colour of a stop`);
+  assert.deepEqual([stale.levelText, ageing.levelText, fresh.levelText], ['Stale data', 'Ageing data', 'Fresh data'], 'the label names data, not a state of pricing');
+  assert.equal(fresh.effect, null, 'fresh data needs no words');
+  for (const f of [stale, ageing, unread]) {
+    assert.match(f.detail ?? '', /amazon\.com/, `${f.level}: says WHAT is old`);
+    assert.match(f.detail ?? '', /prices that follow competitors/i, `${f.level}: says what it does to repricing`);
+    assert.match(f.detail ?? '', /fixed and margin prices are not affected/, `${f.level}: and what it does not touch`);
+  }
+  assert.match(ageing.effect ?? '', /no action needed/, 'ageing — no action');
+  assert.match(stale.effect ?? '', /check the channel/, 'stale — what to do');
+  assert.match(unread.effect ?? '', /check the channel/);
 });
 
 test('step 146: «needs attention» — offers with at least one reason, every reason with its count and its own filtered list; zero says so quietly', () => {

@@ -12,7 +12,7 @@ import {
   productPage, clampOffset, feedPageQuery, stockView, stockDivergencesView, stockReturnsView, shadowView, liveRefusalText,
   FEED_MAX_DAYS, HOT_DECISIONS_DAYS, parsePeriod, periodPhrase, periodRange, SEARCH_FILTER_LIMIT, type Period,
   BUYBOX_SHARE_KEEP_DAYS, channelOf, competitionView, unchangedView, readinessFactsOf, readinessView, moneyCounts, overviewView, DECISION_CAUSES, OFFER_MONEY_FILTERS, type DecisionCause, type OfferMoneyFilter, effectiveFloor, shareNamedBy, filterActive, OFFER_HOLDER_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, OFFER_SHARE_PERIOD, OFFER_SORT_KEYS, type OfferPricingFilterValue, type OfferSetupFilter,
-  AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_SCREENS, dateInZone, pageInfo, type ExportFormat, type ExportScreen,
+  AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_SCREENS, dateInZone, exportPeriodPart, pageInfo, type ExportFormat, type ExportScreen,
   ATTENTION_FILTERS, attentionCounts, freshnessItems, statusLineView, statusStops, type AttentionFilter,
 } from '@repracer/console-model';
 import { DECISION_OUTCOME_GROUPS, ladderSteps, XLSX_CONTENT_TYPE, type DecisionOutcomeGroup } from '@repracer/pricing-pipeline';
@@ -1453,7 +1453,8 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       Promise<Pick<ScreenExportParams, 'query' | 'filters' | 'period' | 'periodPart'> | null> => {
       const day = (iso: string) => dateInZone(iso, tz);
       // Часть имени файла: даты окна в поясе пространства; окно без начала (вся лента) — «all»
-      const windowed = (since: string | null, until: string | null) => ({ period: { since, until }, periodPart: `${since ? day(since) : 'all'}_${day(until ?? now)}` });
+      // Шаг 191 (A5): конец окна исключительный — последний выбранный день, а не дата полуночи после него; один день — одна дата
+      const windowed = (since: string | null, until: string | null) => ({ period: { since, until }, periodPart: exportPeriodPart(since, until, now, tz) });
       const offerLabel = async (ws: string) => { const w = await load([ws]); const sc = scopeById(w, ws); return sc ? unitOf(w, sc, m).label : null; };
       const searchText = (params.get('q') ?? '').trim();
       if (searchText.length > 100) return null;
@@ -1848,9 +1849,9 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       if (r.confirmed !== true) return fail(400, 'NOT_CONFIRMED', s.notConfirmed);
       const text = note(r.note);
       if (!text) return fail(400, 'NOTE_REQUIRED', s.noteRequired(NOTE_MIN, NOTE_MAX));
-      // Р-88: снятие остановки тенанта — только со вторым фактором; хранилище и БД проверяют то же
+      // Р-88, Р-257 (шаг 191): снятие ЛЮБОЙ остановки человеком — только со вторым фактором; хранилище и БД (0240) проверяют то же
       const mfa = hasSecondFactor(principal.amr);
-      if (stop.scope === 'TENANT' && !mfa) return fail(403, 'MFA_REQUIRED', s.mfaRequired);
+      if (!mfa) return fail(403, 'MFA_REQUIRED', s.mfaRequired);
       const result = await live.pipeline.resumePricing(ctx(stop.channelAccountId), stop.stopId, { membershipId: viewer.membershipId, userId: principal.userId, mfa, note: text, at: live.clock.iso() });
       if (result.status === 'MFA_REQUIRED') return fail(403, 'MFA_REQUIRED', s.mfaRequired);
       if (result.status === 'FORBIDDEN') return fail(403, 'FORBIDDEN', s.forbidden);

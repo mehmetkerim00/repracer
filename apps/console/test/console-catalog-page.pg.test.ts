@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { messagesFor, productList, productPage } from '@repracer/console-model';
+import { catalogTotals, messagesFor, productList, productPage } from '@repracer/console-model';
 import { buildStandWorlds, pgStandJoinMember, pgStandUsers, STAND_EMAILS, STAND_USERS, type LiveWorld } from '@repracer/contract-tests/stand';
 import { pgStoreFactory } from '@repracer/contract-tests/pg-store';
 import { PgIdentityDirectory } from '@repracer/identity/pg';
@@ -108,4 +108,30 @@ test('step 66 (OQ-248): the catalog page and totals chosen by the database equal
   }
   // Сравнение не пустое: каждое состояние встретилось — иначе равенство было бы равенством нулей [Р-94]
   assert.ok(seen.worlds >= 5 && seen.enabled > 0 && seen.stopped > 0 && seen.off > 0 && seen.applying > 0, `every state is covered: ${JSON.stringify(seen)}`);
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 3 декабря, E1): счётчики над отфильтрованной таблицей Offers — состояния прошедших фильтр; база считает их тем же
+ * правилом, что итоги каталога. Сравнение — с правилом экрана на тех же единицах, на каждом мире стенда и двух фильтрах
+ */
+test('step 191 (E1): status counts of the filtered offers chosen by the database equal the screen rule on the same offers, on every stand world', async () => {
+  const m = messagesFor('en');
+  const viewer = { ...STAND_USERS.find((u) => u.role === 'OWNER')! };
+  let narrowed = 0;
+  for (const live of worlds) {
+    const full = await live.view(viewer as never);
+    const now = live.clock.iso() as never;
+    const buybox = { since: now, until: now, noDataAccounts: [], namedAccounts: [], shareAccounts: [] };
+    const unfiltered = await live.store.consoleCatalogPage!(live.tenantId, now, { offset: 0, limit: 7 });
+    assert.equal(unfiltered.matchedCounts, undefined, `${live.id}: no filter — no filtered counts, the counters are the catalog totals`);
+    for (const pricing of ['ON', 'OFF'] as const) {
+      const page = await live.store.consoleCatalogPage!(live.tenantId, now, { offset: 0, limit: 5000, offers: { pricing, buybox } });
+      const expected = catalogTotals(full, m, new Set(page.scopeIds));
+      assert.deepEqual(page.matchedCounts, { enabled: expected.enabled, stopped: expected.stopped, off: expected.off, applying: expected.applying },
+        `${live.id} ${pricing}: the database counts the filtered offers by the screen rule`);
+      assert.equal(page.matched, expected.total, `${live.id} ${pricing}: every matched offer is counted`);
+      if (page.matched > 0 && page.matched < page.total) narrowed += 1;
+    }
+  }
+  assert.ok(narrowed > 0, 'a filter narrowed at least one world — otherwise filtered equals the whole catalog [Р-94]');
 });

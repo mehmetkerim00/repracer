@@ -118,6 +118,11 @@ export interface ProductListView {
   worldId: string;
   now: string;
   totals: { total: number; enabled: number; applying: number; stopped: number; off: number };
+  /**
+   * Шаг 191 (E1): счётчики над таблицей — по текущему фильтру (те же числа, что строки таблицы); при фильтре `workspaceTotal` — итог всего
+   * пространства рядом. Без фильтра — итоги каталога, `workspaceTotal` — null
+   */
+  counts: { total: number; enabled: number; applying: number; stopped: number; off: number; filtered: boolean; workspaceTotal: number | null };
   rows: ProductRow[];
   /** Р-136: страница показанных строк — каталог целевого клиента целиком в ответ не помещается */
   page: PageInfo;
@@ -471,13 +476,18 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
       ...(options.buybox ? { buybox: options.buybox.get(scope.writeScopeId) ?? null } : {}),
     };
   });
+  // Итоги — по ВСЕМУ каталогу, а не по показанной странице: «включено 3 из 10 000» продавец читает как состояние дел
+  const totals = catalog
+    ? { total: catalog.total, enabled: catalog.enabled, applying: catalog.applying, stopped: catalog.stopped, off: catalog.off }
+    : { ...catalogTotals(world, m), applying: shownApplying };
+  const filtered = Boolean(options.filter && filterActive(options.filter) && catalog?.matchedCounts);
   return {
     worldId: world.id,
     now: m.when(world.now),
-    // Итоги — по ВСЕМУ каталогу, а не по показанной странице: «включено 3 из 10 000» продавец читает как состояние дел
-    totals: catalog
-      ? { total: catalog.total, enabled: catalog.enabled, applying: catalog.applying, stopped: catalog.stopped, off: catalog.off }
-      : { ...catalogTotals(world, m), applying: shownApplying },
+    totals,
+    counts: filtered && catalog?.matchedCounts
+      ? { total: catalog.matched, ...catalog.matchedCounts, filtered: true, workspaceTotal: catalog.total }
+      : { ...totals, filtered: false, workspaceTotal: null },
     rows,
     page,
     gaps: [...((catalog ? catalog.pricingHealthIssues : state.pricingHealth.length > 0) ? [gap(m, 'PRICING_HEALTH_ISSUES')] : [])],
@@ -492,15 +502,17 @@ export const NO_FILTER: OfferFilter = { storefront: null, pricing: null, attenti
 export const filterActive = (f: OfferFilter): boolean => f.storefront !== null || f.pricing !== null || f.attention !== null || (f.setup ?? null) !== null || (f.money ?? null) !== null || f.holder !== null || f.q !== '';
 
 /** Итоги каталога целиком — правило экрана Offers без базы; на PostgreSQL их считает база (`consoleCatalogPage`) */
-export function catalogTotals(world: StandWorld, m: Messages): { total: number; enabled: number; applying: number; stopped: number; off: number } {
+export function catalogTotals(world: StandWorld, m: Messages, only?: ReadonlySet<string>): { total: number; enabled: number; applying: number; stopped: number; off: number } {
   const { state } = world;
+  // Шаг 191 (E1): `only` — единицы, прошедшие фильтр Offers: счётчики над отфильтрованной таблицей — тем же правилом
+  const scopes = only ? state.scopes.filter((sc) => only.has(sc.writeScopeId)) : state.scopes;
   const scopesWithWrites = new Set(state.writes.map((w) => w.writeScopeId));
   return {
-    total: state.scopes.length,
-    enabled: state.scopes.filter((sc) => enabledCell(sc, m).tone === 'ok').length,
-    applying: state.scopes.filter((sc) => scopesWithWrites.has(sc.writeScopeId)).filter((sc) => ['progress', 'warn'].includes(applyingCell(sc, state.writes, m).tone)).length,
-    stopped: state.scopes.filter((sc) => enabledCell(sc, m).tone === 'stop').length,
-    off: state.scopes.filter((sc) => enabledCell(sc, m).tone === 'off').length,
+    total: scopes.length,
+    enabled: scopes.filter((sc) => enabledCell(sc, m).tone === 'ok').length,
+    applying: scopes.filter((sc) => scopesWithWrites.has(sc.writeScopeId)).filter((sc) => ['progress', 'warn'].includes(applyingCell(sc, state.writes, m).tone)).length,
+    stopped: scopes.filter((sc) => enabledCell(sc, m).tone === 'stop').length,
+    off: scopes.filter((sc) => enabledCell(sc, m).tone === 'off').length,
   };
 }
 

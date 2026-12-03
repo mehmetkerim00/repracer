@@ -45,3 +45,25 @@ test('step 96: the phrase of a period speaks the screen language', () => {
   assert.match(periodPhrase({ from: '2026-10-01', to: '2026-10-05' }, en), /^from Oct 1, 2026 to Oct 5, 2026$/);
   assert.match(periodPhrase({ from: '2026-10-01', to: '2026-10-05' }, de), /^vom 1\. Okt\. 2026 bis 5\. Okt\. 2026$/);
 });
+
+/**
+ * Шаг 191 (отчёт Мердана 2 декабря, B): пресет «Today» — текущие календарные сутки в поясе пространства, от полуночи до «сейчас»; первым
+ * в ряду Today | Last 24 hours | Last 7 days | Last 30 days
+ */
+test('step 191 (B): «Today» is the current calendar day of the workspace zone — from its midnight to now; it leads the presets', async () => {
+  const { PERIOD_PRESETS } = await import('./index.ts');
+  assert.deepEqual([...PERIOD_PRESETS], ['today', '24h', '7d', '30d']);
+  assert.deepEqual(q('period=today'), { preset: 'today' });
+  // 4 декабря 02:00 UTC — в Нью-Йорке ещё 3 декабря, 21:00: «сегодня» — с полуночи 3 декабря по Нью-Йорку (UTC−5)
+  const ny = periodRange({ preset: 'today' }, '2026-12-04T02:00:00.000Z', 'America/New_York', 30);
+  assert.deepEqual([ny.since, ny.until], ['2026-12-03T05:00:00.000Z', '2026-12-04T02:00:00.000Z']);
+  // То же мгновение в Берлине — уже 4 декабря, 03:00: «сегодня» — с полуночи 4 декабря (UTC+1)
+  const berlin = periodRange({ preset: 'today' }, '2026-12-04T02:00:00.000Z', 'Europe/Berlin', 30);
+  assert.equal(berlin.since, '2026-12-03T23:00:00.000Z');
+  assert.equal(periodRange({ preset: 'today' }, '2026-12-04T02:00:00.000Z', null, 30).since, '2026-12-04T00:00:00.000Z', 'no zone — the UTC day');
+  for (const locale of ['en', 'de', 'es', 'fr'] as const) {
+    const m = messagesFor(locale);
+    assert.ok(m.ui.period.presetsLong.today && m.ui.period.phrase.today && m.ui.period.short.today, `${locale}: Today has its words`);
+  }
+  assert.equal(periodPhrase({ preset: 'today' }, messagesFor('en')), 'today');
+});

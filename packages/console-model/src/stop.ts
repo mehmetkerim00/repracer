@@ -74,6 +74,13 @@ export interface TargetCard {
   label: string;
   /** Действующая остановка, которая покрывает цель (может быть шире — остановка тенанта) */
   coveredBy: StopCard | null;
+  /**
+   * Шаг 191 (E2): остановка ровно этой цели — её Resume стоит в карточке, без прокрутки до «Active stops». Права и второй фактор — у сервера
+   * и базы [Р-257]; кнопка — только при праве роли (`ownStop.canResume`)
+   */
+  ownStop: StopCard | null;
+  /** Шаг 191 (E2): у цели есть своя остановка и ещё более широкая — снятие своей её не снимает, карточка говорит это словами */
+  stillStoppedBy: string | null;
   impact: StopImpact;
   canStop: boolean;
 }
@@ -236,8 +243,11 @@ function distrustCard(world: StandWorld, d: ConsoleDistrustRow, m: Messages): Di
 function targetCard(world: StandWorld, target: StopTarget, m: Messages): TargetCard {
   const covering = world.state.stops.filter((s) => covers(s, target))
     .sort((a, b) => ({ TENANT: 0, CHANNEL_ACCOUNT: 1, STOREFRONT: 2 }[a.scope] - { TENANT: 0, CHANNEL_ACCOUNT: 1, STOREFRONT: 2 }[b.scope]))[0];
+  const own = world.state.stops.find((s) => s.releasedAt === null && sameTarget(s, target)) ?? null;
   return {
     target, label: targetLabel(world, target, m), coveredBy: covering ? stopCard(world, covering, m) : null,
+    ownStop: own ? stopCard(world, own, m) : null,
+    stillStoppedBy: own && covering && covering.stopId !== own.stopId ? m.ui.stop.stillStoppedBy(targetLabel(world, covering, m)) : null,
     impact: impactFor(world, target, m), canStop: !covering && can(world.viewer.role, 'STOP_PRICING'),
   };
 }

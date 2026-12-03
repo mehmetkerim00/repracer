@@ -12,17 +12,22 @@ import { ExportControl, exportQuery } from '../export.tsx';
  * снятие только человеком со вторым фактором) [Р-118]. Первое нажатие — последствия, второе — действие с заметкой. Кнопки — по роли [OQ-125].
  */
 
-function TargetCardView({ card, onStop }: { card: TargetCard; onStop?: (target: StopTarget) => void }) {
+function TargetCardView({ card, onStop, onResume }: { card: TargetCard; onStop?: (target: StopTarget) => void; onResume?: (stop: StopCard) => void }) {
   const m = useMessages();
   const s = m.ui.stop;
+  // Шаг 191 (E2): у остановленной цели Resume — в шапке её карточки; у цели, остановленной только более широкой остановкой, кнопки нет
+  const own = card.ownStop;
+  const action = own ? (own.canResume && onResume ? <button type="button" onClick={() => onResume(own)}>{s.resume}</button> : null)
+    : card.canStop && onStop ? <button type="button" className="danger" onClick={() => onStop(card.target)}>{card.target.kind === 'TENANT' ? s.stopTenant : s.stopTarget}</button> : null;
   return (
     <div className={`card target-card${card.target.kind === 'TENANT' ? ' whole' : ''} ${card.coveredBy ? 'stopped' : ''}`}>
       {/* Шаг 161 (#29): шапка — область, состояние, действие; последствие — строкой под ней */}
-      <CardHeader title={card.label} state={card.coveredBy ? <Badge tone="stop">{s.stopped}</Badge> : <Badge tone="ok">{s.running}</Badge>}
-        action={card.canStop && onStop ? <button type="button" className="danger" onClick={() => onStop(card.target)}>{card.target.kind === 'TENANT' ? s.stopTenant : s.stopTarget}</button> : null} />
+      <CardHeader title={card.label} state={card.coveredBy ? <Badge tone="stop">{s.stopped}</Badge> : <Badge tone="ok">{s.running}</Badge>} action={action} />
       {/* Шаг 153 (#29): последствие — своё у каждой карточки (число её предложений), как ячейка таблицы, а не вспомогательная фраза */}
       <p className="small consequence card-consequence">{card.impact.text}</p>
-      {card.coveredBy ? <p className="small">{s.coveredBy(card.coveredBy.scopeLabel, card.coveredBy.since)}</p> : null}
+      {own ? <p className="small">{s.stoppedAt(own.since)} · {s.by(own.by)}</p>
+        : card.coveredBy ? <p className="small">{s.coveredBy(card.coveredBy.scopeLabel, card.coveredBy.since)}</p> : null}
+      {card.stillStoppedBy ? <p className="small notice still-stopped" role="note">{card.stillStoppedBy}</p> : null}
     </div>
   );
 }
@@ -94,15 +99,15 @@ export function StopScreenView({ view, onStop, onResume, onRelease, onReleaseDis
         <Help className="section-sub" text={s.humanIntro} />
         {!view.permissions.canStop ? <p className="notice">{s.noRight}</p> : null}
         <h4>{s.tenantTitle}</h4>
-        <div className="cards"><TargetCardView card={view.tenant} {...(onStop ? { onStop } : {})} /></div>
+        <div className="cards"><TargetCardView card={view.tenant} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} /></div>
         <h4>{s.accountsTitle}</h4>
         {/* Шаг 79: без аккаунтов канала разделы аккаунтов и витрин — одной строкой с путём, а не двумя пустыми заголовками */}
         {view.accounts.length === 0 ? <p className="muted empty">{s.noAccounts} <a href={href(view.worldId, 'channels', 'accounts')}>{m.ui.app.connectChannel}</a></p> : (
           <>
             {/* Шаг 176: ключ — цель остановки, а не подпись: два аккаунта Amazon одного пространства подписаны одинаково, и React терял карточку */}
-            <div className="cards">{view.accounts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} />)}</div>
+            <div className="cards">{view.accounts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />)}</div>
             <h4>{s.storefrontsTitle}</h4>
-            <div className="cards">{view.storefronts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} />)}</div>
+            <div className="cards">{view.storefronts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />)}</div>
           </>
         )}
         {/* Шаг 79: что остановка не останавливает — карточкой-пояснением, а не списком на фоне страницы */}
@@ -160,25 +165,7 @@ export function StopScreenView({ view, onStop, onResume, onRelease, onReleaseDis
         ) : null}
       </section>
       </>}
-      {/* Шаг 157 (#28): таблица трёх видов остановки — пояснение, раскрываемой панелью; число действующих — в строке состояния */}
-      <details className="card more-block stop-kinds" open={blocks.isOpen('kinds')} onToggle={blocks.toggle('kinds')}>
-        <summary>{s.kindsTitle}</summary>
-        <div className="table-wrap">
-          <table className="cardify">
-            <thead><tr><th>{k.kind}</th><th>{k.holds}</th><th>{k.setBy}</th><th>{k.release}</th><th>{k.active}</th></tr></thead>
-            <tbody>
-              {view.kinds.map((row) => (
-                <tr key={row.kind}>
-                  <td className="card-title"><strong>{row.title}</strong></td><td className="text-cell" data-label={k.holds}>{row.holds}</td><td className="text-cell" data-label={k.setBy}>{row.setBy}</td><td className="text-cell" data-label={k.release}>{row.release}</td>
-                  <td className="num" data-label={k.active}>{row.active > 0 ? <Badge tone="stop">{row.active}</Badge> : row.active}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-
-      {/* Шаг 157 (#28): журнал аудита — раскрываемым разделом; период, выгрузка и страницы — прежние */}
+      {/* Шаг 157 (#28): журнал аудита — раскрываемым разделом; период, выгрузка и страницы — прежние. Шаг 191 (B): журнал — выше справки о видах остановки */}
       <details className="card more-block stop-audit" open={blocks.isOpen('audit')} onToggle={blocks.toggle('audit')}>
         <summary>{s.auditTitle}</summary>
         {audit ? (
@@ -209,6 +196,24 @@ export function StopScreenView({ view, onStop, onResume, onRelease, onReleaseDis
         )}
         {audit && view.auditPage ? <Pager page={view.auditPage} query={audit.query} onQuery={audit.onQuery} /> : null}
       </details>
+      {/* Шаг 157 (#28): таблица трёх видов остановки — пояснение, раскрываемой панелью; число действующих — в строке состояния */}
+      <details className="card more-block stop-kinds" open={blocks.isOpen('kinds')} onToggle={blocks.toggle('kinds')}>
+        <summary>{s.kindsTitle}</summary>
+        <div className="table-wrap">
+          <table className="cardify">
+            <thead><tr><th>{k.kind}</th><th>{k.holds}</th><th>{k.setBy}</th><th>{k.release}</th><th>{k.active}</th></tr></thead>
+            <tbody>
+              {view.kinds.map((row) => (
+                <tr key={row.kind}>
+                  <td className="card-title"><strong>{row.title}</strong></td><td className="text-cell" data-label={k.holds}>{row.holds}</td><td className="text-cell" data-label={k.setBy}>{row.setBy}</td><td className="text-cell" data-label={k.release}>{row.release}</td>
+                  <td className="num" data-label={k.active}>{row.active > 0 ? <Badge tone="stop">{row.active}</Badge> : row.active}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+
       <Gaps gaps={view.gaps} />
     </section>
   );

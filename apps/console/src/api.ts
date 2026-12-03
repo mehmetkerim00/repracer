@@ -57,6 +57,22 @@ export type Resource<T> =
 
 const withLocale = (path: string, locale?: Locale) => (locale ? `${path}${path.includes('?') ? '&' : '?'}locale=${locale}` : path);
 
+/**
+ * Шаг 191 (отчёт Мердана 2 декабря, A1): строка состояния — свой запрос, ключ — пространство и экран. Остановка и возобновление на том же
+ * экране ключ не меняют, и строка показывала прежнее до перезагрузки. Успешный запрос не-GET объявляет изменение; подписчики перечитывают
+ */
+export const CHANGED_EVENT = 'repracer:changed';
+export function announceChange(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGED_EVENT));
+}
+export function useOnChange(handler: () => void): void {
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    window.addEventListener(CHANGED_EVENT, handler);
+    return () => window.removeEventListener(CHANGED_EVENT, handler);
+  }, [handler]);
+}
+
 export async function requestJson<T>(path: string, init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number; locale?: Locale } = {}): Promise<T> {
   const controller = new AbortController();
   const timeoutMs = init.timeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -87,6 +103,8 @@ export async function requestJson<T>(path: string, init: { method?: 'GET' | 'POS
       const error = (json as ApiErrorBody | null)?.error;
       throw error ? new ApiError({ kind: 'SERVER', status: response.status, code: error.code, message: error.message }) : new ApiError({ kind: 'BAD_RESPONSE', status: response.status });
     }
+    // Шаг 191 (A1): изменение прошло — части страницы, живущие своим запросом (строка состояния), перечитывают себя без перезагрузки
+    if ((init.method ?? 'GET') !== 'GET') announceChange();
     return json as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;

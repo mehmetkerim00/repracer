@@ -132,6 +132,28 @@ function readView(view: ProductListView): { columns: Record<OptionalColumn, bool
 }
 
 /** Экран A: действующий пол — главная цифра, min_price — его составляющая (шаг 12, F) */
+/**
+ * Шаг 191 (отчёт Мердана 3 декабря, E1): счётчики статусов — отдельными пунктами (подпись и число; цвет — точкой тона, не единственный
+ * носитель смысла), по текущему фильтру; при фильтре рядом — итог всего пространства
+ */
+function StatusCounters({ counts }: { counts: ProductListView['counts'] }) {
+  const c = useMessages().ui.products.counters;
+  const items: Array<[string, string, number, string | null]> = [
+    ['total', c.total, counts.total, null], ['on', c.on, counts.enabled, 'ok'], ['applying', c.applying, counts.applying, 'warn'],
+    ['stopped', c.stopped, counts.stopped, 'stop'], ['off', c.off, counts.off, 'off'],
+  ];
+  return (
+    <span className="status-counters-wrap">
+      <ul className="status-counters" aria-label={c.label}>
+        {items.map(([key, label, n, tone]) => (
+          <li key={key} data-count={key}>{tone ? <span className={`status-dot dot-${tone}`} aria-hidden="true" /> : null}<span className="counter-label">{label}</span> <strong className="counter-value">{n}</strong></li>
+        ))}
+      </ul>
+      {counts.filtered && counts.workspaceTotal !== null ? <span className="counters-of muted small">{c.ofWorkspace(counts.workspaceTotal)}</span> : null}
+    </span>
+  );
+}
+
 export function ProductsView({ view, onEnable, onDisable, query, onQuery, offerQuery = NO_OFFER_QUERY, onOfferQuery, onBuyboxColumns, pick, selectionUi, reviewList }: {
   view: ProductListView; onEnable?: (row: ProductRow) => void; onDisable?: (row: ProductRow) => void; query?: ListQuery; onQuery?: (q: ListQuery) => void;
   /** Шаг 105: фильтр и сортировка — у экрана; без обработчика (тесты экранов) — без ряда фильтров */
@@ -202,7 +224,7 @@ export function ProductsView({ view, onEnable, onDisable, query, onQuery, offerQ
       {/* Шаг 189 (#27, пункт 17): строка выбора держится над таблицей, пока листаются её строки */}
       {withSelection(selectionUi, <>
       {/* Шаг 79: итоги и вид таблицы — в её шапке; колонки выбираются, строки бывают компактными. Шаг 182 (#38): шапка таблицы — на экране, таблица разворачивается */}
-      {reviewList ? reviewList : view.rows.length > 0 ? <TableFrame screen="products" table="offers" lead={<span>{p.totals(view.totals)}</span>} actions={(
+      {reviewList ? reviewList : view.rows.length > 0 ? <TableFrame screen="products" table="offers" lead={<StatusCounters counts={view.counts} />} actions={(
           <span className="view-options">
             {/* Шаг 95 [Р-217]: массовые операции — кнопкой с Offers; своего пункта меню у них нет */}
             <a className="button-link" href={href(view.worldId, 'products', 'bulk')}>{p.bulkEdit}</a>

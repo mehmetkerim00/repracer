@@ -63,7 +63,8 @@ export const EXPORT_HEADERS: Readonly<Record<ExportScreen, readonly string[]>> =
   inventory: ['product_id', 'sku', 'product', 'color', 'gtin', 'on_hand', 'reserved', 'available', 'channel_managed', 'channels'],
   imports: ['time', 'import_run_id', 'import', 'outcome', 'reason_code', 'reason', 'file', 'file_sha256', 'rows_total', 'rows_changed', 'rows_unchanged',
     'rows_rejected', 'duration_seconds', 'by'],
-  'audit-log': ['time', 'event_id', 'action', 'action_text', 'actor', 'subject', 'note', 'detail'],
+  // Шаг 191 (A4): `event_id` — своё у каждой строки; `correlation_id` — идентификатор остановки (снятия, недоверия, участника), общий у пары
+  'audit-log': ['time', 'event_id', 'correlation_id', 'action', 'action_text', 'actor', 'subject', 'note', 'detail'],
 };
 
 /** Шаг 105 [Р-230]: колонки Buy Box выгрузки Offers — когда они включены на экране («что видишь, то и выгружаешь») */
@@ -109,6 +110,17 @@ export function isoInZone(instant: string | null | undefined, timeZone: string |
 /** Дата в поясе рабочего пространства — часть имени файла */
 export function dateInZone(instant: string, timeZone: string | null): string {
   return isoInZone(instant, timeZone).slice(0, 10);
+}
+
+/**
+ * Шаг 191 (A5): часть имени файла — выбранные дни окна [since, until) в поясе пространства. Конец окна исключительный: свой диапазон
+ * «21–21» кончается полуночью 22-го, и прежнее имя брало эту дату («21_22»). Последний день — сутки момента на миллисекунду раньше конца;
+ * окно без конца — до «сейчас»; без начала — «all»; один день — одна дата
+ */
+export function exportPeriodPart(since: string | null, until: string | null, now: string, timeZone: string | null): string {
+  const last = until ? dateInZone(new Date(Date.parse(until) - 1).toISOString(), timeZone) : dateInZone(now, timeZone);
+  const first = since ? dateInZone(since, timeZone) : 'all';
+  return first === last ? first : `${first}_${last}`;
 }
 
 const fractionDigits = new Map<string, number>();
@@ -264,7 +276,7 @@ export function auditExportRows(world: StandWorld, m: Messages, timeZone: string
   const cards = auditCards(world, rows, m);
   return rows.map((a, k) => {
     const c = cards[k]!;
-    return [isoInZone(a.at, timeZone), a.entityId, a.action, c.action, c.actor, c.scope, c.note ?? '', c.detail ?? ''];
+    return [isoInZone(a.at, timeZone), a.eventId, a.entityId, a.action, c.action, c.actor, c.scope, c.note ?? '', c.detail ?? ''];
   });
 }
 

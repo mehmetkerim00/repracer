@@ -328,7 +328,7 @@ test('Р-69, Р-70, OQ-125: the kill switch stops every price of the tenant; onl
   const plan = planStop(operatorWorld, { kind: 'TENANT' }, en);
   assert.equal(plan.alreadyActive, false);
   // Возобновить остановку тенанта может владелец или менеджер (матрица с шага 88; текст окна говорил «только владелец» — шаг 98)
-  assert.match(plan.confirmText, /The owner or a manager can resume it with a second factor\.$/);
+  assert.match(plan.confirmText, /The owner or a manager can resume it with two-factor authentication \(2FA\)\.$/);
   const ctx = w.callContext(operatorWorld.accounts[0]!.channelAccountId);
   const stopped = await w.pipeline.stopPricing(ctx, {
     scope: 'TENANT', channelAccountId: null, marketplace: null, stoppedAt: w.clock.iso(), stoppedByMembershipId: user('OPERATOR').membershipId,

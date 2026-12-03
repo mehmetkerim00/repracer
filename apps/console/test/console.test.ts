@@ -255,7 +255,7 @@ test('screens render from the dictionary: sign-in, products with the effective f
   for (const text of ['Effective floor', '$17.79', 'ECB rate', 'add up to the price to the cent']) assert.ok(bounds.includes(text), text);
 
   const stop = await html('/src/screens/Stop.tsx', 'StopScreenView', { view: await get<StopView>(auth, api('kaufland/pipeline/mass-shift-halt', 'stop')), onStop: () => {}, onResume: () => {}, onRelease: () => {} });
-  for (const text of ['Stop by a person', 'Storefront halts by the system', 'Stop the whole workspace', 'Audit log: stops, roles and channel events', 'Storefront halted by the system', 'the whole workspace — with a second factor']) assert.ok(stop.includes(text), text);
+  for (const text of ['Stop by a person', 'Storefront halts by the system', 'Stop the whole workspace', 'Audit log: stops, roles and channel events', 'Storefront halted by the system', 'with a note and two-factor authentication (2FA)']) assert.ok(stop.includes(text), text);
 
   const session = await get<SessionView>(auth, '/api/session?locale=de');
   const loginView = await html('/src/App.tsx', 'LoginView', { simulator: session.simulator, error: null, busy: false, onSignIn: () => {} }, 'de');
@@ -437,7 +437,7 @@ test('Р-134, Р-135 (шаг 28), шаг 99 [Р-224]: импорт себест�
   assert.deepEqual(view.fileColumns.map((c) => c.name), ['A', 'B', 'C', 'D'], 'колонки файла названы так же, как в таблице продавца');
   const screen = await html('/src/screens/Imports.tsx', 'ImportCheck', { view }, 'de');
   // На экране: таблица ошибок, правило «все или ни одной» и требование второго фактора
-  for (const text of ['Zeilen mit Fehlern', 'alle oder keine', 'zweitem Faktor']) assert.ok(screen.includes(text), text);
+  for (const text of ['Zeilen mit Fehlern', 'alle oder keine', 'Zwei-Faktor-Authentifizierung (2FA)']) assert.ok(screen.includes(text), text);
   // Применение: подтверждение обязательно; файл с ошибкой не применяется вовсе — ни одной строки [Р-224]
   const apply = (auth: Auth, body: Record<string, unknown>) => call(auth, 'POST', api(id, 'imports', 'apply'), { kind: 'COSTS', checkJobId: checked.jobId, checkToken: view.token, ...body });
   assert.equal((await apply(owner, {})).status, 400, 'без подтверждения не применяется');
@@ -781,6 +781,83 @@ test('step 23, B/C: the stop screen shows three kinds of stop; a channel distrus
   assert.deepEqual([after.distrusts.active.length, after.distrusts.history.length, after.kinds[2]!.active], [0, 1, 0]);
   assert.deepEqual(after.audit.slice(0, 1).map((a) => [a.action, a.actor, a.note]), [['Distrust of the channel released', 'Owner (you)', note]]);
   assert.equal((await release(owner, { note, confirmed: true })).status, 404, 'released twice');
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 2 и 3 декабря, A2 и E2) [Р-257]: Resume стоит в карточке остановленного аккаунта или витрины; снятие одной
+ * остановки не снимает перекрывающую — карточка это говорит; права и второй фактор держит СЕРВЕР, а не только кнопка
+ */
+test('step 191 (A2, E2): Resume sits on the stopped account or storefront card; an overlapping stop stays and is named; no right — no button and 403; no 2FA — 403 for account and storefront', async () => {
+  const id = 'kaufland/pipeline/happy-path';
+  const owner = await login('OWNER');
+  const before = await get<StopView>(owner, api(id, 'stop'));
+  const acct = before.accounts[0]!;
+  const storefront = before.storefronts.find((s) => s.target.kind === 'STOREFRONT' && s.target.channelAccountId === (acct.target as { channelAccountId: string }).channelAccountId)!;
+  const note = 'Synthetic stop for the resume placement check';
+  for (const target of [acct.target, storefront.target]) {
+    const r = await call(owner, 'POST', api(id, 'stop'), { target, note, confirmed: true });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  const cardOf = (v: StopView, target: unknown) => [...v.accounts, ...v.storefronts].find((c) => JSON.stringify(c.target) === JSON.stringify(target))!;
+  const stopped = await get<StopView>(owner, api(id, 'stop'));
+  const sf = cardOf(stopped, storefront.target);
+  assert.equal(sf.ownStop?.scope, 'STOREFRONT', 'the storefront card carries its own stop');
+  assert.equal(sf.ownStop?.canResume, true, 'the owner resumes it from the card');
+  assert.match(sf.stillStoppedBy ?? '', /Kaufland account/, 'the wider stop is named on the card — resuming this one leaves it');
+  assert.equal(cardOf(stopped, acct.target).ownStop?.scope, 'CHANNEL_ACCOUNT');
+  assert.equal(cardOf(stopped, acct.target).stillStoppedBy, null, 'nothing wider than the account stop');
+  const markup = await html('/src/screens/Stop.tsx', 'StopScreenView', { view: stopped, onStop: () => {}, onResume: () => {} });
+  const storefrontCard = markup.split('class="card target-card').find((c) => c.includes(sf.label) && c.includes(en.ui.stop.resume))!;
+  assert.ok(storefrontCard, 'the Resume button is in the storefront card itself, not only under Active stops');
+
+  // Роль без права: кнопки нет, и сервер отказывает сам
+  const inventory = await login('INVENTORY_MANAGER');
+  assert.equal(cardOf(await get<StopView>(inventory, api(id, 'stop')), storefront.target).ownStop?.canResume, false);
+  const resume = (auth: Auth | string, stopId: string) => call(auth, 'POST', api(id, 'stops', stopId, 'resume'), { note: 'Synthetic resume after the check', confirmed: true });
+  assert.equal((await resume(inventory, sf.ownStop!.stopId)).status, 403, 'no right — the server refuses');
+
+  // Р-257: без второго фактора — отказ сервера у витрины и у аккаунта
+  const passwordOnly = { authorization: `Bearer ${issuer.token(account('OWNER').subject, { email: account('OWNER').email, amr: ['pwd'] })}`, cookie: 'repracer_locale=en' };
+  for (const stopId of [sf.ownStop!.stopId, cardOf(stopped, acct.target).ownStop!.stopId]) {
+    const r = await resume(passwordOnly, stopId);
+    assert.deepEqual([r.status, (r.body as { error?: { code: string } }).error?.code], [403, 'MFA_REQUIRED'], 'step 191: no 2FA — no resume of an account or a storefront stop');
+  }
+
+  // Снята остановка витрины — витрина всё ещё стоит по остановке аккаунта, и карточка это говорит
+  assert.equal((await resume(owner, sf.ownStop!.stopId)).status, 200);
+  const partly = cardOf(await get<StopView>(owner, api(id, 'stop')), storefront.target);
+  assert.deepEqual([partly.ownStop, partly.coveredBy?.scope], [null, 'CHANNEL_ACCOUNT'], 'resuming the storefront stop does not resume the account stop');
+  assert.equal((await resume(owner, cardOf(stopped, acct.target).ownStop!.stopId)).status, 200);
+  assert.equal(cardOf(await get<StopView>(owner, api(id, 'stop')), storefront.target).coveredBy, null, 'both resumed — the storefront runs');
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 3 декабря, E1): счётчики статусов Offers — по текущему фильтру, те же числа, что строки таблицы; при фильтре
+ * рядом — итог всего пространства. Без фильтра — итоги каталога, как прежде
+ */
+test('step 191 (E1): Offers counters follow the filter — the same numbers as the table rows; a filter also names the workspace total', async () => {
+  const owner = await login('OWNER');
+  let narrowed = 0;
+  let sample: ProductListView | undefined;
+  for (const id of ['kaufland/pipeline/happy-path', 'kaufland/pipeline/kill-switch-tenant-stop', 'amazon/pipeline/console-channel-trust']) {
+    const all = await get<ProductListView>(owner, `${api(id, 'products')}?limit=200`);
+    assert.deepEqual([all.counts.filtered, all.counts.workspaceTotal, all.counts.total], [false, null, all.totals.total], `${id}: no filter — the catalog totals`);
+    for (const q of ['pricing=ON', 'pricing=OFF', 'attention=ANY']) {
+      const v = await get<ProductListView>(owner, `${api(id, 'products')}?${q}&limit=200`);
+      assert.ok(v.rows.length === v.page.total, `${id} ${q}: every matching row on one page — ${v.rows.length} of ${v.page.total}`);
+      const tones = (t: string) => v.rows.filter((r) => r.enabled.tone === t).length;
+      assert.deepEqual(
+        { total: v.counts.total, enabled: v.counts.enabled, stopped: v.counts.stopped, off: v.counts.off, applying: v.counts.applying },
+        { total: v.rows.length, enabled: tones('ok'), stopped: tones('stop'), off: tones('off'), applying: v.rows.filter((r) => ['progress', 'warn'].includes(r.applying.tone)).length },
+        `${id} ${q}: the counters are the rows of the filtered table`);
+      assert.deepEqual([v.counts.filtered, v.counts.workspaceTotal], [true, all.totals.total], `${id} ${q}: a filter names the workspace total beside`);
+      if (v.counts.total > 0 && v.counts.total < all.totals.total) { narrowed += 1; sample ??= v; }
+    }
+  }
+  assert.ok(narrowed > 0 && sample, 'at least one filter narrows the catalog — otherwise filtered equals the whole catalog [Р-94]');
+  const markup = await html('/src/screens/Products.tsx', 'ProductsView', { view: sample });
+  assert.ok(markup.includes('class="status-counters"'), 'the counters are separate items, not one line of text');
+  assert.ok(markup.includes(en.ui.products.counters.ofWorkspace(sample.counts.workspaceTotal!)), 'the workspace total beside the filtered counters');
 });
 
 test('step 23, C/F: offers the channel prices itself are listed before a strategy; saving is blocked on screen and refused by the store', async () => {
@@ -1695,6 +1772,12 @@ test('step 104 (E1) [Р-229]: an export is the screen row for row with the same 
   const audit = await pages<{ action: string }>((o) => `${api(id, 'stop')}?period=30d&offset=${o}&limit=200`, (b) => ({ items: (b as StopView).audit, total: (b as StopView).auditPage!.total }));
   assert.ok(audit.length >= 2, `the audit log has the stop and its release — ${audit.length}`);
   assert.deepEqual(column(csvTable((await exportFile(owner, id, 'audit-log', { period: '30d' })).content), 'action_text'), audit.map((a) => a.action), 'audit log');
+  // Шаг 191 (A4): у каждой строки файла журнала свой event_id; остановку и её снятие связывает correlation_id — идентификатор остановки
+  const auditFile = csvTable((await exportFile(owner, id, 'audit-log', { period: '30d' })).content);
+  const eventIds = column(auditFile, 'event_id');
+  assert.equal(new Set(eventIds).size, eventIds.length, 'step 191: event ids are unique in the audit log file');
+  const pairRows = column(auditFile, 'correlation_id').map((c, i) => [c, column(auditFile, 'action')[i]]).filter(([c]) => c === stopId);
+  assert.deepEqual(pairRows.map(([, action]) => action).sort(), ['pricing.stop_created', 'pricing.stop_released'], 'the stop and its resume share the correlation id');
   // Protections — обе вкладки; у «Prevented by rules» — удержания пола, отказы за границей и прочие правила, с фильтром причины и без
   for (const world of ['kaufland/pipeline/above-max-price', 'kaufland/pipeline/kill-switch-tenant-stop']) {
     const rejected = await get<RejectedView>(owner, `${api(world, 'rejected')}?period=30d`);

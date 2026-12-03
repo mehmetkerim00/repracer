@@ -1,16 +1,20 @@
 import type { StatusLineView } from '@repracer/console-model';
-import { useResource, worldPath } from './api.ts';
+import { useOnChange, useResource, worldPath } from './api.ts';
 import { Badge, href, useMessages } from './components.tsx';
+import { Octicon } from './icons.tsx';
 
 /**
  * Шаг 146 (#34, ярус 1): строка состояния продавца — первая на каждом экране рабочего пространства. Своим запросом, параллельно экрану:
  * экран её не ждёт. При переходе между экранами запрос повторяется (часть адреса `screen`), прежние числа видны до нового ответа.
- * Каждое число — ссылка ровно на ту выборку, из которой посчитано; ошибка — одной строкой, экран работает
+ * Каждое число — ссылка ровно на ту выборку, из которой посчитано; ошибка — одной строкой, экран работает.
+ * Шаг 191 (A1): после любого успешного изменения (остановка, возобновление, правка) строка перечитывает себя сама — без перезагрузки.
+ * Шаг 191 (E3): остановки — знак «стоп» и красный тон, свежесть данных — часы и свой тон: старые данные не выглядят остановкой
  */
 export function StatusLine({ worldId, screen }: { worldId: string; screen: string }) {
   const m = useMessages();
   const t = m.ui.statusLine;
-  const [res] = useResource<StatusLineView>(`${worldPath(worldId, 'status')}?screen=${encodeURIComponent(screen)}`, m.locale, { keepPrevious: true });
+  const [res, retry] = useResource<StatusLineView>(`${worldPath(worldId, 'status')}?screen=${encodeURIComponent(screen)}`, m.locale, { keepPrevious: true });
+  useOnChange(retry);
   if (res.state === 'loading') return <nav className="status-line loading-line" aria-label={t.label} aria-busy="true" />;
   if (res.state === 'error') return <nav className="status-line" aria-label={t.label}><span className="muted">{t.unavailable}</span></nav>;
   const v = res.data;
@@ -18,9 +22,14 @@ export function StatusLine({ worldId, screen }: { worldId: string; screen: strin
   return (
     <nav className="status-line" aria-label={t.label}>
       <a className="status-item" data-part="mode" href={href(worldId, ...v.mode.target)}>{dot(v.mode.tone)}{v.mode.text}</a>
-      <a className="status-item" data-part="stops" href={href(worldId, ...v.stops.target)}>{dot(v.stops.tone)}{v.stops.text}</a>
+      <a className="status-item" data-part="stops" data-tone={v.stops.tone} href={href(worldId, ...v.stops.target)}>
+        {v.stops.count > 0 ? <Octicon name="stop" size={16} className={`status-icon tone-text-${v.stops.tone}`} /> : dot(v.stops.tone)}{v.stops.text}
+      </a>
       {v.freshness.map((f) => (
-        <a key={f.channelAccountId} className="status-item" data-part="freshness" href={href(worldId, ...f.target)}>{dot(f.tone)}{f.text} <Badge tone={f.tone}>{f.levelText}</Badge></a>
+        <a key={f.channelAccountId} className="status-item" data-part="freshness" data-level={f.level} data-tone={f.tone} href={href(worldId, ...f.target)} title={f.detail ?? undefined}>
+          <Octicon name="history" size={16} className={`status-icon tone-text-${f.tone}`} />{f.text} <Badge tone={f.tone}>{f.levelText}</Badge>
+          {f.effect ? <span className="status-effect">{f.effect}</span> : null}
+        </a>
       ))}
       <span className="status-item status-attention" data-part="attention">
         {/* «Ничего не требует внимания» — не ссылка: пустой список вести некуда */}

@@ -338,6 +338,8 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /\bcorrected\b/i, use: 'Adjusted to limit (the price became the bound) or Rejected (the price did not change)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
     { pattern: /(?<!Price )\bGate\b/, use: 'the final price check (Price Gate — only as the name of the receipt step)' },
+    // Шаг 191 (отчёт Мердана 2 декабря, B): одно имя второго фактора на всех экранах и в письмах
+    { pattern: /\bsecond[- ]factor\b/i, use: 'two-factor authentication (2FA)' },
   ],
   de: [
     { pattern: /\bMandant(en|in)?\b|Mandanten-?[Ss]topp/, use: 'Arbeitsbereich' },
@@ -359,6 +361,7 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /\bkorrigiert\b/, use: 'An die Grenze angepasst oder Abgelehnt (Р-252)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
     { pattern: /(?<!Price )\bGate\b/, use: 'abschließende Preisprüfung (Price Gate — nur als Name des Schritts der Quittung)' },
+    { pattern: /zweite[nmrs]? Faktor/i, use: 'Zwei-Faktor-Authentifizierung (2FA)' },
   ],
   // Шаг 98 [Р-223]: испанский и французский — тот же глоссарий (docs/console-glossary.md, раздел «Испанский и французский»)
   es: [
@@ -371,6 +374,7 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /\bcorregid[oa]s?\b|\bcorrigi(?:ó|eron)/i, use: 'Ajustado al límite o Rechazado (Р-252)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
     { pattern: /(?<!Price )\bGate\b/, use: 'revisión final del precio (Price Gate — solo como nombre del paso del recibo)' },
+    { pattern: /segundo factor/i, use: 'autenticación de dos factores (2FA)' },
     { pattern: /\brepracer\b/i, use: 'TMPrice' },
     { pattern: /\bprice ?trail\b/i, use: 'TMPrice' },
     { pattern: /\b(?!TMPrice\b|tmprice\b)[Tt]\.?[Mm]\.? ?[Pp][Rr][Ii][Cc][Ee]\b/, use: 'TMPrice' },
@@ -384,6 +388,7 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /\bcorrig(?:ée?s?)(?![a-zà-ÿ])/i, use: 'Ajusté à la limite ou Rejeté (Р-252)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
     { pattern: /(?<!Price )\bGate\b/, use: 'contrôle final du prix (Price Gate — seulement comme nom de l’étape du reçu)' },
+    { pattern: /second facteur/i, use: 'authentification à deux facteurs (2FA)' },
     { pattern: /\brepracer\b/i, use: 'TMPrice' },
     { pattern: /\bprice ?trail\b/i, use: 'TMPrice' },
     { pattern: /\b(?!TMPrice\b|tmprice\b)[Tt]\.?[Mm]\.? ?[Pp][Rr][Ii][Cc][Ee]\b/, use: 'TMPrice' },
@@ -627,7 +632,9 @@ const SAME_AS_ENGLISH: Readonly<Record<'es' | 'fr', readonly string[]>> = {
     // Шаг 112 [Р-238]: «Color» — испанское слово, которое пишется так же (колонка импорта «Product details»)
     'Color',
     // Шаг 143: источник снимка — имя канала и Buy Box (оба не переводятся); способ доставки идёт отдельными словами
-    'Kaufland, Buy Box', 'Walmart, Buy Box'],
+    'Kaufland, Buy Box', 'Walmart, Buy Box',
+    // Шаг 191 (E1): счётчик «Total» Offers — испанское слово, которое пишется так же
+    'Total'],
   fr: ['Price Gate', 'Kaufland', 'Amazon', 'eBay', 'Otto', 'Walmart', 'Kaufland Smart Pricing', 'Deutsch', 'English', 'Español', 'Français',
     'tmprice', 'TMPrice', 'Omnibus', 'Ad', 'Op', 'Buy Box', 'amazon.de', 'amazon.com', 'ebay.de', 'ebay.com', 'walmart.com', 'SKU', 'CSV', 'XLSX',
     // Французские слова, которые пишутся так же
@@ -637,7 +644,9 @@ const SAME_AS_ENGLISH: Readonly<Record<'es' | 'fr', readonly string[]>> = {
     // Шаг 143: источник снимка — имя канала и Buy Box
     'Kaufland, Buy Box', 'Walmart, Buy Box',
     // Шаг 150: колонка действий таблицы стратегий — французское слово
-    'Actions'],
+    'Actions',
+    // Шаг 191 (E1): счётчик «Total» Offers — французское слово
+    'Total'],
 };
 test('step 98 (Р-223): a Spanish or French dictionary string equal to the English one is a name or a word spelled the same — from an explicit list', async () => {
   const { messagesFor } = await import('./i18n/index.ts');

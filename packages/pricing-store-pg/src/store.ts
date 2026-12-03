@@ -491,7 +491,7 @@ function auditRow(r: Row): ConsoleAuditRow {
   // Шаг 89: событие канала — из журнала наблюдений канала, а не из журнала аудита; актёр — канал
   if (r.action === 'channel.offer_unpublished') {
     return {
-      at: new Date(r.changes.at).toISOString(), action: r.action, actorType: 'SYSTEM', membershipId: null, role: null, entityType: 'offer_pricing_health',
+      eventId: r.audit_event_id, at: new Date(r.changes.at).toISOString(), action: r.action, actorType: 'SYSTEM', membershipId: null, role: null, entityType: 'offer_pricing_health',
       entityId: r.entity_id, scope: null, channelAccountId: r.changes.channelAccountId ?? null, marketplace: r.changes.marketplace ?? null, note: null,
       channel: r.changes.channel ?? null, offerName: r.changes.offerName ?? null,
       elsewhere: r.changes.elsewhereMinor === null || r.changes.elsewhereMinor === undefined || !r.changes.currency ? null
@@ -500,7 +500,7 @@ function auditRow(r: Row): ConsoleAuditRow {
   }
   const roleChange = r.action === 'membership.role_changed';
   return {
-    at: new Date(r.changes.at).toISOString(), action: r.action, actorType: r.actor_type, membershipId: r.actor_membership_id,
+    eventId: r.audit_event_id, at: new Date(r.changes.at).toISOString(), action: r.action, actorType: r.actor_type, membershipId: r.actor_membership_id,
     // Шаг 88 [Р-213]: у остановки роль автора в момент действия пишет триггер; у смены роли (триггер 0058 её не пишет) — роль автора сейчас
     role: roleChange ? r.actor_role ?? null : r.changes.role ?? null,
     entityType: r.entity_type, entityId: r.entity_id, scope: r.changes.scope ?? null, channelAccountId: r.changes.channelAccountId ?? null,
@@ -3099,8 +3099,10 @@ export class PgPricingStore implements PricingStore {
     void now;
     return inTenant(this.admin('consoleCatalogPage'), tenantId, async (tx) => {
       await PgPricingStore.wholeCatalogPlan(tx);
-      const { rows: [t] } = await tx.query(
-        `WITH sc AS (SELECT s.write_scope_id, s.channel_account_id, m.marketplace, s.pricing_mode, s.status, ps.params ->> 'type' AS strategy_type ${SCOPE_FROM}),
+      // Шаг 191 (E1): тот же счёт — по каталогу целиком (ids = null) и по прошедшим фильтр Offers (счётчики над отфильтрованной таблицей)
+      const countsOf = async (ids: readonly string[] | null) => (await tx.query(
+        `WITH sc AS (SELECT s.write_scope_id, s.channel_account_id, m.marketplace, s.pricing_mode, s.status, ps.params ->> 'type' AS strategy_type ${SCOPE_FROM}
+                       AND ($3::uuid[] IS NULL OR s.write_scope_id = ANY ($3::uuid[]))),
               tone AS (
                 SELECT sc.write_scope_id,
                        CASE WHEN sc.pricing_mode IN ('OFF', 'KAUFLAND_SMART_PRICING') THEN 'off'
@@ -3120,7 +3122,8 @@ export class PgPricingStore implements PricingStore {
                     ORDER BY w.write_scope_id, w.version DESC) lw
                   WHERE lw.status IN ('PENDING', 'DISPATCHED', 'ACCEPTED') OR (lw.status = 'FAILED' AND lw.next_attempt_at IS NOT NULL))::int AS applying
                 , EXISTS (SELECT 1 FROM channel_data.offer_pricing_health h WHERE h.tenant_id = $1) AS pricing_health
-           FROM tone`, [tenantId, [...COMPETITOR_DERIVED_RULES]]);
+           FROM tone`, [tenantId, [...COMPETITOR_DERIVED_RULES], ids])).rows[0]!;
+      const t = await countsOf(null);
       const total = Number(t!.total);
       // Шаг 105 [Р-230]: фильтр и порядок Offers — запросом по всему каталогу; без них — прежняя страница в порядке каталога
       const picked = query.offers ? await PgPricingStore.offerSelection(tx, tenantId, query.offers) : null;
@@ -3131,10 +3134,12 @@ export class PgPricingStore implements PricingStore {
       const offset = Math.min(query.offset, lastStart);
       const scopeIds = selected ? selected.slice(offset, offset + query.limit)
         : (await tx.query(`SELECT s.write_scope_id ${SCOPE_FROM} ORDER BY s.created_at, s.write_scope_id LIMIT $2 OFFSET $3`, [tenantId, query.limit, offset])).rows.map((r) => String(r.write_scope_id));
+      const f = selected ? await countsOf(selected) : null;
       return {
         scopeIds, offset, total, matched, ...(picked?.competitorRows !== undefined ? { competitorRows: picked.competitorRows } : {}),
         enabled: Number(t!.enabled), stopped: Number(t!.stopped), off: Number(t!.off), applying: Number(t!.applying),
         pricingHealthIssues: t!.pricing_health === true,
+        ...(f ? { matchedCounts: { enabled: Number(f.enabled), stopped: Number(f.stopped), off: Number(f.off), applying: Number(f.applying) } } : {}),
       };
     });
   }

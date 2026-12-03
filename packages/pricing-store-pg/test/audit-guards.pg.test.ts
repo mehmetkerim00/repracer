@@ -146,23 +146,62 @@ test('finding 3, step 16 finding 2: an automatic release is computed by the data
   assert.equal(await store.reviewHaltBySample(fresh.tenantId, freshHalt.pricing_halt_id, now()), 'NOT_ACTIVE');
 });
 
-test('Р-88: releasing the tenant stop needs a second factor; a storefront stop does not', async () => {
+test('Р-88: releasing the tenant stop needs a second factor', async () => {
   const w = await world([]);
   const store = new PgPricingStore(pool, { adminPool: admin });
   const owner = { membershipId: w.ids.dbId('membership-owner'), userId: w.ids.dbId(standUserOf('membership-owner')) };
-  const stop = async (scope: 'TENANT' | 'STOREFRONT') => {
+  const r = await store.stopPricing(w.tenantId, {
+    scope: 'TENANT', channelAccountId: null, marketplace: null, stoppedAt: now(),
+    stoppedByMembershipId: owner.membershipId, stoppedByUserId: owner.userId, note: 'Synthetic stop for the factor check',
+  });
+  assert.ok(r.status === 'STOPPED', JSON.stringify(r));
+  const release = (mfa: boolean) => ({ ...owner, mfa, note: 'Synthetic resume for the factor check', at: now() });
+  assert.equal((await store.releaseStop(w.tenantId, r.stop.stopId, release(false))).status, 'MFA_REQUIRED', 'Р-88: the tenant stop is not released without a second factor');
+  assert.equal((await store.releaseStop(w.tenantId, r.stop.stopId, release(true))).status, 'RELEASED');
+});
+
+/**
+ * Шаг 191 [Р-257] (решение владельца по отчёту Мердана 2 декабря, A2): возобновление ЛЮБОЙ остановки человеком — аккаунта и витрины тоже —
+ * только со вторым фактором; отказывает база, а не только маршрут. Остановка второго фактора не требует: остановить безопасно
+ */
+test('step 191 [Р-257]: releasing an account or a storefront stop needs a second factor too; stopping does not', async () => {
+  const w = await world([]);
+  const store = new PgPricingStore(pool, { adminPool: admin });
+  const owner = { membershipId: w.ids.dbId('membership-owner'), userId: w.ids.dbId(standUserOf('membership-owner')) };
+  const release = (mfa: boolean) => ({ ...owner, mfa, note: 'Synthetic resume for the factor check', at: now() });
+  for (const scope of ['CHANNEL_ACCOUNT', 'STOREFRONT'] as const) {
     const r = await store.stopPricing(w.tenantId, {
-      scope, channelAccountId: scope === 'TENANT' ? null : w.channelAccountId, marketplace: scope === 'TENANT' ? null : 'de', stoppedAt: now(),
+      scope, channelAccountId: w.channelAccountId, marketplace: scope === 'STOREFRONT' ? 'de' : null, stoppedAt: now(),
       stoppedByMembershipId: owner.membershipId, stoppedByUserId: owner.userId, note: 'Synthetic stop for the factor check',
     });
-    assert.ok(r.status === 'STOPPED', JSON.stringify(r));
-    return r.stop.stopId;
-  };
-  const tenantStop = await stop('TENANT');
-  const release = (mfa: boolean) => ({ ...owner, mfa, note: 'Synthetic resume for the factor check', at: now() });
-  assert.equal((await store.releaseStop(w.tenantId, tenantStop, release(false))).status, 'MFA_REQUIRED', 'Р-88: the tenant stop is not released without a second factor');
-  assert.equal((await store.releaseStop(w.tenantId, tenantStop, release(true))).status, 'RELEASED');
-  assert.equal((await store.releaseStop(w.tenantId, await stop('STOREFRONT'), release(false))).status, 'RELEASED');
+    assert.ok(r.status === 'STOPPED', `${scope}: a stop needs no second factor — ${JSON.stringify(r)}`);
+    assert.equal((await store.releaseStop(w.tenantId, r.stop.stopId, release(false))).status, 'MFA_REQUIRED',
+      `step 191: the ${scope} stop is not released without a second factor`);
+    assert.equal((await store.releaseStop(w.tenantId, r.stop.stopId, release(true))).status, 'RELEASED', `${scope}: with a second factor it is released`);
+  }
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 2 декабря, A4): у события журнала аудита свой идентификатор; пару «остановка — возобновление» связывает
+ * идентификатор остановки. Прежде строка журнала несла только идентификатор остановки, и у пары был один «event ID»
+ */
+test('step 191 (A4): every audit event has its own id; a stop and its resume share the stop id as the correlation id', async () => {
+  const w = await world([]);
+  const store = new PgPricingStore(pool, { adminPool: admin });
+  const owner = { membershipId: w.ids.dbId('membership-owner'), userId: w.ids.dbId(standUserOf('membership-owner')) };
+  const r = await store.stopPricing(w.tenantId, {
+    scope: 'STOREFRONT', channelAccountId: w.channelAccountId, marketplace: 'de', stoppedAt: now(),
+    stoppedByMembershipId: owner.membershipId, stoppedByUserId: owner.userId, note: 'Synthetic stop for the event id check',
+  });
+  assert.ok(r.status === 'STOPPED', JSON.stringify(r));
+  assert.equal((await store.releaseStop(w.tenantId, r.stop.stopId, { ...owner, mfa: true, note: 'Synthetic resume for the event id check', at: now() })).status, 'RELEASED');
+  const { items } = await store.auditPage(w.tenantId, { offset: 0, limit: 50 });
+  const pair = items.filter((a) => a.entityId === r.stop.stopId);
+  assert.deepEqual(pair.map((a) => a.action).sort(), ['pricing.stop_created', 'pricing.stop_released'], 'both events of the pair are in the log');
+  assert.equal(new Set(pair.map((a) => a.eventId)).size, 2, 'step 191: the stop and its resume are two events with two ids');
+  assert.ok(pair.every((a) => typeof a.eventId === 'string' && a.eventId !== r.stop.stopId), 'the event id is not the stop id');
+  const all = items.map((a) => a.eventId);
+  assert.equal(new Set(all).size, all.length, 'event ids are unique across the log');
 });
 
 test('finding 3: before the review window elapses a clean full sample does not release, and a moment in the future does not shorten the window', async () => {

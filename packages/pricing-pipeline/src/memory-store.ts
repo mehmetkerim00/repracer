@@ -336,6 +336,12 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
   readonly stops: ConsoleStopRow[] = [];
   /** Журнал аудита остановок [Р-76] — как audit.audit_event */
   readonly audit: ConsoleAuditRow[] = [];
+  /** Шаг 191 (A4): у каждого события журнала — свой идентификатор, как `audit_event_id` в базе; пару связывает `entityId` */
+  private auditSeq = 0;
+  private pushAudit(row: Omit<ConsoleAuditRow, 'eventId'>): void {
+    this.auditSeq += 1;
+    this.audit.push({ ...row, eventId: `audit-event-${this.auditSeq}` });
+  }
   /** Справочник версий стратегий для слепков [Р-75] — как tenant_data.pricing_strategy */
   private readonly strategyVersions = new Map<string, StrategyDefinition>();
   /** OQ-170: версии, сохранённые через консоль, — имя, автор, момент; у стратегий посева этих данных нет */
@@ -1504,7 +1510,7 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
 
   /** Как channel_distrust_audit (0082): создание — актор SYSTEM, снятие — участник с ролью и заметкой [Р-76] */
   private auditDistrust(action: 'pricing.distrust_created' | 'pricing.distrust_released', d: ConsoleDistrustRow, m: ConsoleMemberRow | null): void {
-    this.audit.push({
+    this.pushAudit({
       at: action === 'pricing.distrust_created' ? d.detectedAt : d.releasedAt!, action, actorType: m ? 'USER' : 'SYSTEM', membershipId: m?.membershipId ?? null, role: m?.role ?? null,
       entityType: 'channel_distrust', entityId: d.distrustId, scope: d.marketplace === null ? 'CHANNEL_ACCOUNT' : 'STOREFRONT', channelAccountId: d.channelAccountId,
       marketplace: d.marketplace, note: m ? d.releaseNote : null,
@@ -2633,7 +2639,7 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     const membershipId = created ? stop.stoppedByMembershipId : stop.releasedByMembershipId;
     const m = this.members.find((x) => x.membershipId === membershipId);
     if (!m) throw new Error(`stop ${stop.stopId}: membership ${membershipId} is unknown; the audit event needs its author (Р-76)`);
-    this.audit.push({
+    this.pushAudit({
       at: created ? stop.stoppedAt : stop.releasedAt!, action, actorType: 'USER', membershipId: m.membershipId, role: m.role, entityType: 'price_stop',
       entityId: stop.stopId, scope: stop.scope, channelAccountId: stop.channelAccountId, marketplace: stop.marketplace, note: created ? stop.note : stop.releaseNote,
     });
@@ -2644,7 +2650,7 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     const h = this.halts.find((x) => x.haltId === haltId)!;
     const m = membershipId ? this.members.find((x) => x.membershipId === membershipId) : undefined;
     if (membershipId && !m) throw new Error(`halt ${haltId}: membership ${membershipId} is unknown; the audit event needs its author (Р-76)`);
-    this.audit.push({
+    this.pushAudit({
       at, action, actorType: m ? 'USER' : 'SYSTEM', membershipId: m?.membershipId ?? null, role: m?.role ?? null, entityType: 'pricing_halt', entityId: haltId,
       scope: h.marketplace === null ? 'CHANNEL_ACCOUNT' : 'STOREFRONT', channelAccountId: h.channelAccountId, marketplace: h.marketplace, note,
     });
@@ -2676,8 +2682,8 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     if (!stop) return { status: 'NOT_ACTIVE' };
     const m = this.member(release.membershipId);
     if (!m || m.userId !== release.userId || !can(m.role, resumeActionFor(stop.scope))) return { status: 'FORBIDDEN' };
-    // Как price_stop_role_guard (0053): снятие остановки тенанта — только со вторым фактором [Р-88]
-    if (stop.scope === 'TENANT' && !release.mfa) return { status: 'MFA_REQUIRED' };
+    // Как price_stop_role_guard (0240): снятие ЛЮБОЙ остановки человеком — только со вторым фактором [Р-88, Р-257]
+    if (!release.mfa) return { status: 'MFA_REQUIRED' };
     if (!NOTE_OK(release.note)) throw new Error('a release requires a note of 10 to 2000 characters');
     stop.releasedAt = release.at;
     stop.releasedByMembershipId = m.membershipId;
@@ -3038,7 +3044,7 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     if (by.role === 'ADMIN' && (role === 'ADMIN' || target.role === 'ADMIN')) return { status: 'FORBIDDEN' };
     const roleFrom = target.role;
     target.role = role;
-    this.audit.push({
+    this.pushAudit({
       at: systemClock.now(), action: 'membership.role_changed', actorType: 'USER', membershipId: by.membershipId, role: by.role, entityType: 'membership',
       entityId: membershipId, scope: null, channelAccountId: null, marketplace: null, note: null, roleFrom, roleTo: role, memberEmail: null,
     });

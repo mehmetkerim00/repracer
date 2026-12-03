@@ -3281,3 +3281,19 @@ export const STEP176_ROWS = [
     ],
   },
 ];
+
+// Шаг 191 [Р-257] (0240): снятие ЛЮБОЙ остановки человеком — тенанта, аккаунта, витрины — только со вторым фактором (отчёт Мердана 2 декабря, A2)
+const R191 = T('audit-guards.pg.test.ts');
+export const STEP191_ROWS = [
+  {
+    row: 'шаг 191 (снятие любой остановки — второй фактор)', critical: true,
+    invariant: 'остановку аккаунта и витрины, как и остановку тенанта, снимает только участник со вторым фактором; отказывает база (Р-88, Р-257)',
+    mutations: [
+      // Прежнее условие 0053 — второй фактор только у тенанта: остановку аккаунта снимал бы вход одним паролем
+      m(replaceInFunction('tenant_data.price_stop_role_guard()', "IF TG_OP = 'UPDATE' AND NOT security.session_mfa() THEN",
+        "IF TG_OP = 'UPDATE' AND NEW.scope_type = 'TENANT' AND NOT security.session_mfa() THEN"),
+        node(R191, 'step 191 [Р-257]: releasing an account or a storefront stop needs a second factor too; stopping does not',
+          'step 191: the CHANNEL_ACCOUNT stop is not released without a second factor', '^RELEASED$')),
+    ],
+  },
+];

@@ -4827,7 +4827,8 @@ test('step 157 (#28): Stop pricing leads with one status line, then the stop con
           order: [...new Set(order)], kindsOpen: kinds.open, kindsRows: kinds.querySelectorAll('tbody tr').length, auditOpen: audit.open, quiet: !!quiet,
           systemSections: document.querySelectorAll('section.stop-system, section.stop-distrust').length, how: quiet ? quiet.querySelector('details').textContent : '' }; })()`);
       assert.ok(seen.afterPause && seen.headline !== '', `${width}: the status line right after «Pause is safe» — ${seen.headline}`);
-      assert.deepEqual(seen.order, ['headline', 'human', 'system', 'kinds', 'audit'], `${width}: status, stop controls, system, then the folded reference`);
+      // Шаг 191 (B): журнал аудита — выше справки о трёх видах остановки
+      assert.deepEqual(seen.order, ['headline', 'human', 'system', 'audit', 'kinds'], `${width}: status, stop controls, system, the audit log, then the kinds reference`);
       assert.deepEqual([seen.kindsOpen, seen.kindsRows, seen.auditOpen], [false, 3, false], `${width}: the kinds table and the audit log folded, the table on the page`);
       assert.ok(seen.quiet ? seen.systemSections === 0 && seen.how.includes(en.ui.stop.systemTitle) && seen.how.includes(en.ui.stop.distrustTitle) : seen.systemSections === 2,
         `${width}: no system stops — one line with the explanations on demand; some — the sections`);
@@ -5358,6 +5359,72 @@ test('step 189 (#27, items 3 and 17): number headers over their numbers in the b
   } finally {
     await b.setViewport(1440, 900);
     currentApi = euApi;
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг 191 (отчёт Мердана 2 декабря, A1; 3 декабря, E2–E3): строка состояния — свой запрос; остановка и возобновление на том же экране
+ * его ключ не меняли, и строка показывала прежнее до перезагрузки. Теперь — без перезагрузки в обе стороны. Resume — в карточке
+ * остановленной цели; у остановок — знак «стоп», у свежести — часы, и красный тон — только у остановок
+ */
+test('step 191 (A1, E2, E3): the status line follows stop and resume without a reload; Resume sits on the stopped card; stale data never wears the stop colour', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await settled(b, 'first screen');
+  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+  const s = en.ui.stop;
+  const d = en.ui.app.dialog;
+  // В скобках: `??` связывает слабее `===` — без них ожидание «текст === …» было бы истиной всегда (тавтология, найдена красным прогоном)
+  const stopsPart = `(document.querySelector('.status-line [data-part="stops"]')?.textContent.trim() ?? '')`;
+  const note = (text: string) => b.evaluate(`(() => { const t = document.querySelector('.confirm textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)}); t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  let stopped = false;
+  try {
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/stop`)}, true)`);
+    await settled(b, 'stop');
+    await waitFor(b, `!!document.querySelector('.target-card.whole') && !!document.querySelector('.status-line [data-part="stops"]')`, 'the stop screen and its status line');
+    assert.equal(await b.evaluate<string>(stopsPart), en.ui.statusLine.noStops, 'nothing stopped before the check');
+    await b.click(s.stopTenant, '.target-card.whole button');
+    await waitFor(b, `!!document.querySelector('.confirm textarea')`, 'the stop dialog');
+    await note('Smoke 191: stop without a reload');
+    await waitFor(b, `[...document.querySelectorAll('.confirm button')].some((x) => x.textContent.trim() === ${JSON.stringify(d.confirmStop)} && !x.disabled)`, 'the confirm button');
+    await b.click(d.confirmStop, '.confirm button');
+    stopped = true;
+    // A1: строка состояния — сама, без перезагрузки страницы
+    await waitFor(b, `${stopsPart} === ${JSON.stringify(en.ui.statusLine.stops(1))}`, 'A1: the status line shows the stop without a reload');
+    assert.ok(await b.evaluate<boolean>(`!!document.querySelector('.status-line [data-part="stops"] svg.octicon') && document.querySelector('.status-line [data-part="stops"]').dataset.tone === 'stop'`),
+      'E3: an active stop wears the stop sign and the stop tone');
+    // E2: Resume — в карточке остановленного пространства, не только под «Active stops»
+    await waitFor(b, `[...document.querySelectorAll('.target-card.whole button')].some((x) => x.textContent.trim() === ${JSON.stringify(s.resume)})`, 'E2: Resume on the stopped card');
+    await b.click(s.resume, '.target-card.whole button');
+    await waitFor(b, `!!document.querySelector('.confirm textarea')`, 'the resume dialog');
+    await note('Smoke 191: resume without a reload');
+    await waitFor(b, `[...document.querySelectorAll('.confirm button')].some((x) => x.textContent.trim() === ${JSON.stringify(d.confirmResume)} && !x.disabled)`, 'the confirm button');
+    await b.click(d.confirmResume, '.confirm button');
+    await waitFor(b, `${stopsPart} === ${JSON.stringify(en.ui.statusLine.noStops)}`, 'A1: the status line shows the resume without a reload');
+    stopped = false;
+    // B: пустое состояние журнала — с отступом слева, как заголовок раскрытого блока (правило CSS проверяется на настоящей разметке блока)
+    const pad = await b.evaluate<{ empty: number; summary: number }>(`(() => { const d = document.querySelector('details.stop-audit'); d.open = true;
+      const p = document.createElement('p'); p.className = 'muted empty'; p.textContent = ${JSON.stringify(s.auditEmpty)}; d.appendChild(p);
+      const box = d.getBoundingClientRect().left; const sum = d.querySelector('summary'); const inner = parseFloat(getComputedStyle(sum).paddingLeft);
+      const r = { empty: p.getBoundingClientRect().left - box, summary: inner }; p.remove(); return r; })()`);
+    assert.ok(pad.empty >= pad.summary - 1, `B: the empty audit log is indented like its block title — ${JSON.stringify(pad)}`);
+    assert.equal(s.auditEmpty, 'No events found for the selected date range.');
+    assert.equal(s.auditColumns.who, 'Initiated by');
+    // E3: свежесть — часы, а не знак «стоп», и не красный тон
+    const freshness = await b.evaluate<Array<{ tone: string; icon: boolean }>>(`[...document.querySelectorAll('.status-line [data-part="freshness"]')].map((x) => ({ tone: x.dataset.tone, icon: !!x.querySelector('svg.octicon') }))`);
+    for (const f of freshness) assert.ok(f.icon && f.tone !== 'stop', `E3: data freshness has its clock and is never the stop colour — ${JSON.stringify(f)}`);
+  } finally {
+    if (stopped) await b.evaluate(`(location.reload(), true)`);
+    await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

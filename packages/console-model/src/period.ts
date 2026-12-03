@@ -9,7 +9,8 @@ import type { Messages } from './i18n/index.ts';
  * Строка запроса сверяется со списком и строгим видом даты — свободное число дней не проходит (находка 3 ревью шага 41:
  * «дней = 100000» прочитало бы всю историю тенанта).
  */
-export const PERIOD_PRESETS = ['24h', '7d', '30d'] as const;
+/** Шаг 191 (B): «today» — текущие календарные сутки в поясе пространства (от полуночи до «сейчас»); первым в ряду пресетов */
+export const PERIOD_PRESETS = ['today', '24h', '7d', '30d'] as const;
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 /**
  * Шаг 172 (#34): `since` — «с момента до сейчас» (окно Daily Overview «Since your last visit»): момент ISO UTC; сверху окно открыто, как у пресета
@@ -18,7 +19,7 @@ export type Period = { preset: PeriodPreset } | { from: string; to: string } | {
 /** Момент ISO UTC строгого вида — как его пишет `toISOString` */
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-const PRESET_HOURS: Readonly<Record<PeriodPreset, number>> = { '24h': 24, '7d': 168, '30d': 720 };
+const PRESET_HOURS: Readonly<Record<Exclude<PeriodPreset, 'today'>, number>> = { '24h': 24, '7d': 168, '30d': 720 };
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 86_400_000;
 
@@ -105,7 +106,7 @@ export function periodRange(p: Period, now: string, timeZone: string | null | un
   let since: number;
   let until: number;
   if ('preset' in p) {
-    since = nowMs - PRESET_HOURS[p.preset] * 3_600_000;
+    since = p.preset === 'today' ? zonedDayStart(zonedDate(nowMs, tz), tz) : nowMs - PRESET_HOURS[p.preset] * 3_600_000;
     until = nowMs;
   } else if ('since' in p) {
     since = Math.min(Date.parse(p.since), nowMs);

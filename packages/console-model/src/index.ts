@@ -49,7 +49,7 @@ export { catalogTotals, filterActive, NO_FILTER, offerMatchesSearch, type OfferF
 export { DECISION_CAUSES, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type DecisionCause, type OfferMoneyFilter, type OfferPricingFilterValue, type OfferSetupFilter } from '@repracer/pricing-pipeline/store';
 // Шаг 104 [Р-229]: выгрузка экранов в файл
 export {
-  amountText, AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, auditExportRows, changePercent, dateInZone, decisionExportRows, EXPORT_ABOUT_SHEET, EXPORT_FORMATS, EXPORT_HEADERS, EXPORT_MAX_ROWS,
+  amountText, AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, auditExportRows, changePercent, dateInZone, exportPeriodPart, decisionExportRows, EXPORT_ABOUT_SHEET, EXPORT_FORMATS, EXPORT_HEADERS, EXPORT_MAX_ROWS,
   EXPORT_NUMERIC_COLUMNS, EXPORT_SCREEN_TITLES, EXPORT_SCREENS, exportAboutLines, exportFileName, feedExportRows, importExportRows, isoInZone, offerExportRows, competitorExportRows, exportHeaders, OFFER_BUYBOX_HEADERS, protectionExportRows,
   stockExportRows, workspaceSlug, type ExportAbout, type ExportFormat, type ExportScreen,
 } from './screen-export.ts';

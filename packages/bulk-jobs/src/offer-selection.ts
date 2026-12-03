@@ -133,9 +133,12 @@ export async function selectOffers(deps: OfferSelectionDeps, query: OfferQuery, 
   const lastStart = matched === 0 ? 0 : Math.floor((matched - 1) / page.limit) * page.limit;
   const offset = Math.min(page.offset, lastStart);
   const totals = catalogTotals(world, m);
+  // Шаг 191 (E1): состояния прошедших фильтр — тем же правилом экрана
+  const inMatch = catalogTotals(world, m, new Set(scopes.map((s) => s.writeScopeId)));
   return {
     scopeIds: scopes.slice(offset, offset + page.limit).map((s) => s.writeScopeId), offset, total: totals.total, matched,
     enabled: totals.enabled, stopped: totals.stopped, off: totals.off, applying: totals.applying, pricingHealthIssues: world.state.pricingHealth.length > 0,
+    matchedCounts: { enabled: inMatch.enabled, stopped: inMatch.stopped, off: inMatch.off, applying: inMatch.applying },
     ...(competitorRows !== undefined ? { competitorRows } : {}),
   };
 }

@@ -1385,6 +1385,11 @@ export interface ConsoleDecisionRow extends PriceDecisionDraft, ExplanationInten
 
 /** Остановки и системные остановки в журнале аудита [Р-76]; с шага 88 [Р-213] — и смены ролей участников */
 export interface ConsoleAuditRow {
+  /**
+   * Шаг 191 (отчёт Мердана 2 декабря, A4): идентификатор САМОГО события — у каждой строки свой (`audit.audit_event_id`; у события канала —
+   * строка наблюдения). Пару «остановка — возобновление» связывает `entityId` (идентификатор остановки), а не общий идентификатор события
+   */
+  eventId: string;
   /** Время действия (остановки, снятия, смены роли) */
   at: Instant;
   action: 'pricing.stop_created' | 'pricing.stop_released' | 'pricing.halt_created' | 'pricing.halt_released' | 'pricing.distrust_created' | 'pricing.distrust_released'
@@ -1626,6 +1631,11 @@ export interface ConsoleCatalogPage {
   pricingHealthIssues: boolean;
   /** Шаг 105 [Р-230]: предложений, прошедших фильтр экрана (без фильтра — весь каталог); по нему листаются страницы */
   matched: number;
+  /**
+   * Шаг 191 (E1): состояния предложений, прошедших фильтр, — тем же правилом, что итоги каталога; без фильтра — нет (счётчики — итоги
+   * каталога)
+   */
+  matchedCounts?: { enabled: number; stopped: number; off: number; applying: number };
   /** Шаг 105 [Р-230]: строк выгрузки конкурентов у прошедших фильтр (первые 10 снимка и наша строка) — по запросу `countCompetitorRows` */
   competitorRows?: number;
 }
