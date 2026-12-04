@@ -420,10 +420,25 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
       };
     },
   } as unknown as ChannelAdapter;
+  /**
+   * Шаг 192.2: записи других тенантов (оставшиеся от прежних тестов базы — их тоже забирает обход диспетчера) идут в свой канал: принимаются,
+   * как прежде, но в `calls` не попадают. Канал теста записывал их наравне со своими: чужая запись брала «исход неизвестен» первой отправки
+   * (ночь #43 — наша первая запись применялась сразу, и второй не за кем было встать в очередь) или становилась «новой ценой» (20,00 €)
+   */
+  const foreignCalls: Array<{ channelWriteId: string; version: number; amountMinor: number }> = [];
+  const foreignChannel = {
+    planDispatch: adapter.planDispatch,
+    async dispatch(_ctx: unknown, batch: { batchId: string; items: FieldWrite[] }) {
+      for (const w of batch.items) foreignCalls.push({ channelWriteId: w.channelWriteId, version: w.version, amountMinor: w.value.field === 'PRICE' ? w.value.price.amountMinor : -1 });
+      return { batchId: batch.batchId, outcomes: batch.items.map((w) => ({ channelWriteId: w.channelWriteId, status: 'ACCEPTED', appliedImmediately: true })), attemptsMade: 1 };
+    },
+    async readBack() { return { observations: [], failures: [] }; },
+  } as unknown as ChannelAdapter;
   const alerts: string[] = [];
   const start = (): Promise<RunningWorker> => startWorker({
     workerId: `stop-${runId.slice(0, 8)}`, pgUrl: PG_URL!, dispatcherPgUrl: PG_URL!.replace('svc_app@', 'svc_dispatcher@'), relayPgUrl: PG_URL!.replace('svc_app@', 'svc_relay@'),
-    kafkaBrokers: BROKERS!.split(','), adapterFor: () => adapter, alerts: { raise: async (a) => { alerts.push(a.code); } }, logger: { log: () => undefined },
+    kafkaBrokers: BROKERS!.split(','), adapterFor: (tenantId) => (tenantId === world.tenantId ? adapter : foreignChannel),
+    alerts: { raise: async (a) => { alerts.push(a.code); } }, logger: { log: () => undefined },
     partitionsConcurrently: 2, consumerGroupSuffix: `-stop-${runId}`, sweepIntervalMs: 2_000,
   });
   const producer = await createKeyedProducer(kafka);
@@ -446,7 +461,7 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
     decisions: (await tx.query(
       `SELECT outcome, final_amount_minor, rejection_reason, no_change_reason FROM channel_data.price_decision WHERE tenant_id = $1 ORDER BY decided_at`, [world.tenantId])).rows,
     rejectedSnapshots: (await tx.query(`SELECT reason_code FROM channel_data.rejected_competitor_snapshot WHERE tenant_id = $1`, [world.tenantId])).rows.map((r) => r.reason_code),
-    calls: calls.map((c) => [c.version, c.amountMinor]), alerts,
+    calls: calls.map((c) => [c.version, c.amountMinor]), foreignCalls: foreignCalls.map((c) => [c.version, c.amountMinor]), alerts,
   }));
   const until = async <T>(what: string, probe: () => Promise<T | null | undefined | false>, ms = 120_000): Promise<T> => {
     const deadline = Date.now() + ms;
@@ -510,7 +525,12 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
     assert.deepEqual(calls.map((c) => c.channelWriteId).filter((id) => id === queued.channel_write_id), [], 'the superseded write never reached the channel');
     assert.equal(first.amountMinor, 1895, 'the first write was the decision of the first snapshot');
     assert.equal(alerts.filter((c) => c === 'BROKER_MESSAGE_POISONED').length, 0, 'no message is poisoned');
+    // Шаг 192.2: канал теста получил ровно свои две записи, а обход этого процесса действительно дошёл до записи другого тенанта —
+    // без этого разделение каналов ничего бы не доказывало
+    assert.deepEqual(calls.map((c) => c.amountMinor), [1895, 2005], 'the channel of this test received exactly its own two writes');
+    assert.ok(foreignCalls.some((c) => c.channelWriteId === leftover.channelWriteId), 'the dispatcher of this process reached the leftover write of another tenant');
   } finally {
+    console.log(`STEP192_BROKER ${JSON.stringify({ own: calls.map((c) => [c.version, c.amountMinor]), foreign: foreignCalls.length })}`);
     await worker?.stop();
     await producer.disconnect();
   }
