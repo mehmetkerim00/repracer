@@ -91,6 +91,17 @@ function spawnWorker(workerId: string, runId: string): Promise<ChildProcess> {
   });
 }
 
+/** Шаг 192.2: все экземпляры прежних тестов вышли; не вышедший за 15 с — SIGKILL */
+async function childrenGone(): Promise<void> {
+  const exited = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null;
+  await Promise.all(children.filter((c) => !exited(c)).map((c) => new Promise<void>((resolve) => {
+    const kill = setTimeout(() => c.kill('SIGKILL'), 15_000);
+    c.once('exit', () => { clearTimeout(kill); resolve(); });
+    if (exited(c)) { clearTimeout(kill); resolve(); return; }
+    if (c.connected) c.send({ kind: 'stop' });
+  })));
+}
+
 function scopes(): MemorySeedScope[] {
   return Array.from({ length: PRODUCTS }, (_, i) => {
     const n = 9000 + i;
@@ -312,10 +323,15 @@ test('control — publishing without the partition key, the same checker finds r
  *  4. следующий снимок через брокер решается заново, и в канал уходит НОВАЯ цена.
  * Канал — заглушка в процессе теста. Данные синтетические.
  */
-test('step 192 [Р-258]: behind the broker — a write queued before a stop is not sent after the resume; the price is decided again', { skip, timeout: 300_000 }, async () => {
+test('step 192 [Р-258]: behind the broker — a write queued before a stop is not sent after the resume; the price is decided again', { skip, timeout: 480_000 }, async () => {
   const runId = randomUUID();
   const account192 = '20000000-0000-4000-8000-000000000192';
   const kafka = createKafka(BROKERS!.split(','), `repracer-stop-producer-${runId.slice(0, 8)}`);
+  /**
+   * Шаг 192.2 (красная ночь 2026-12-04, #43): экземпляры прежних тестов файла получают «стоп» и спят 2 с — дольше живущий процесс читал бы
+   * пересозданные топики своей группой и решал бы снимки этого теста своим каналом. Сначала ждём, пока все они выйдут
+   */
+  await childrenGone();
   await freshTopics(kafka);
   const nowMs = Date.now();
   const scope: MemorySeedScope = {
@@ -334,8 +350,13 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
   });
   const writeScopeId = world.ids.dbId('ws-192');
 
-  // Канал: первая отправка — «исход неизвестен» (запись остаётся в полёте), дальше — принято и применено; обратное чтение — последняя цена
+  /**
+   * Канал: первая отправка — «исход неизвестен», дальше — принято и применено. Обратное чтение молчит, пока тест не скажет, что канал
+   * применил первую запись (`channelApplied`): шаг 192.2 — первая редакция отвечала сразу, и сверка через 30 с закрывала первую запись
+   * раньше, чем приходило второе решение, если брокер его задерживал, — второй записи не за кем было встать в очередь
+   */
   const calls: Array<{ channelWriteId: string; version: number; amountMinor: number }> = [];
+  let channelApplied = false;
   const adapter = {
     async planDispatch(_ctx: unknown, writes: readonly FieldWrite[]) {
       return { batches: writes.map((w) => ({ batchId: `stop:${w.channelWriteId}`, operation: 'PROOF', items: [w], budgetCharges: [], requestCount: 1 })), rejected: [] };
@@ -350,6 +371,7 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
       return { batchId: batch.batchId, outcomes, attemptsMade: 1 };
     },
     async readBack(_ctx: unknown, requests: readonly { writeScope: { writeScopeId: string } }[]) {
+      if (!channelApplied) return { observations: [], failures: [] };
       const last = calls.at(-1);
       return {
         observations: requests.map((r) => ({ identity: r.writeScope, field: 'PRICE', value: { field: 'PRICE', price: { amountMinor: last?.amountMinor ?? 2000, currency: 'EUR', basis: 'GROSS' } }, observedAt: new Date().toISOString(), source: 'READBACK' })),
@@ -375,12 +397,22 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
     await producer.send([{ topic: TOPICS.rawCompetitorSnapshot, key: productKey, headers: { 'product-key': productKey },
       value: JSON.stringify({ tenantId: world.tenantId, channelAccountId: world.channelAccountId, correlationId: `${runId}:${seq}`, productSeq: seq, snapshot }) }]);
   };
+  /** Шаг 192.2: на сроке ожидания тест называет, что видит база и канал, — красная ночь #43 упала без единого следа */
+  const state = () => inTenant(pool!, world.tenantId, async (tx) => JSON.stringify({
+    writes: (await tx.query(
+      `SELECT version, status, amount_minor, end_reason FROM tenant_data.channel_write WHERE tenant_id = $1
+       UNION ALL SELECT version, final_status, amount_minor, end_reason FROM tenant_data.channel_write_history WHERE tenant_id = $1 ORDER BY 1`, [world.tenantId])).rows,
+    decisions: (await tx.query(
+      `SELECT outcome, final_amount_minor, rejection_reason, no_change_reason FROM channel_data.price_decision WHERE tenant_id = $1 ORDER BY decided_at`, [world.tenantId])).rows,
+    rejectedSnapshots: (await tx.query(`SELECT reason_code FROM channel_data.rejected_competitor_snapshot WHERE tenant_id = $1`, [world.tenantId])).rows.map((r) => r.reason_code),
+    calls: calls.map((c) => [c.version, c.amountMinor]), alerts,
+  }));
   const until = async <T>(what: string, probe: () => Promise<T | null | undefined | false>, ms = 120_000): Promise<T> => {
     const deadline = Date.now() + ms;
     for (;;) {
       const v = await probe();
       if (v) return v;
-      if (Date.now() > deadline) throw new Error(`step 192 behind the broker: ${what} did not happen in ${ms / 1000} s`);
+      if (Date.now() > deadline) throw new Error(`step 192 behind the broker: ${what} did not happen in ${ms / 1000} s; state ${await state().catch((e) => String(e))}`);
       await sleep(500);
     }
   };
@@ -411,12 +443,15 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
     assert.equal(stop.status, 'STOPPED');
     const stopId = stop.status === 'STOPPED' ? stop.stop.stopId : '';
     assert.equal((await store.releaseStop(world.tenantId, stopId, { ...owner, mfa: true, note: 'Synthetic resume, step 192 behind the broker', at: new Date().toISOString() })).status, 'RELEASED');
-    // 3. Процесс снова работает: сверка первой записи, затем вторая — старше снятой остановки — завершается, в канал не уходит
+    // 3. Канал применил первую запись; процесс снова работает: сверка первой записи, затем вторая — старше снятой остановки — завершается,
+    //    в канал не уходит
+    channelApplied = true;
     worker = await start();
+    // Сверка «исход неизвестен» повторяется с паузой — до трёх минут
     const ended = await until('the queued write ended after the resume', async () => {
       const r = await row(queued.channel_write_id);
       return r && r.status !== 'PENDING' ? r : null;
-    });
+    }, 180_000);
     assert.deepEqual([ended.status, ended.end_reason, ended.end_params?.stopId], ['DISCARDED_STALE', 'WRITE_SUPERSEDED_BY_STOP', stopId],
       'step 192: behind the broker the write queued before the stop is not sent after the resume');
     const requests = await inTenant(pool!, world.tenantId, async (tx) => (await tx.query(
