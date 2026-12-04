@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import type { ChannelAdapter, CompetitorSnapshot, FieldWrite } from '@repracer/channel-port';
 import { createKafka, createKeyedProducer, ensureTopics, TOPICS, type KeyedMessage } from '@repracer/broker';
 import { standUserOf, type MemorySeedScope } from '@repracer/pricing-pipeline';
-import { createPool, inTenant, PgPricingStore, seedPricingWorld } from '@repracer/pricing-store-pg';
+import { createPool, inTenant, PgPricingStore, PgWriteQueueStore, seedPricingWorld } from '@repracer/pricing-store-pg';
+import { DEFAULT_RETRY_POLICY } from '@repracer/write-dispatcher';
 import pg from 'pg';
+import { approved, commit, contextOf, engineCost } from '../../../packages/pricing-store-pg/test/drafts.ts';
 import { startWorker, type RunningWorker } from '../src/worker.ts';
 
 /**
@@ -314,6 +316,44 @@ test('control — publishing without the partition key, the same checker finds r
 });
 
 /**
+ * Шаг 192.2 (полный прогон ветки 47289824153): диспетчер процесса обходит очередь ВСЕХ тенантов базы (`maintenance.due_write_scopes`), а в
+ * базе CI до этого файла прошли тесты других пакетов и могли оставить незавершённые записи. Оставшаяся запись другого тенанта — та же,
+ * какую видит диспетчер в работе: две версии, первая применена каналом, вторая ждёт в очереди (20,00 €). Её ставит сам тест — до запуска
+ * процесса, чтобы обход её точно нашёл. Данные синтетические.
+ */
+async function foreignLeftover(nowMs: number): Promise<{ tenantId: string; channelWriteId: string }> {
+  const account = '20000000-0000-4000-8000-000000001922';
+  const foreign = await seedPricingWorld(pool!, {
+    provisioningPool: provisioning!, adminPool: adminService!,
+    fixtureTenantId: '10000000-0000-4000-8000-000000001922', fixtureChannelAccountId: account, marketplaces: ['de'], clock: new Date(nowMs).toISOString(),
+    seed: { scopes: [{
+      writeScopeId: 'ws-1922', productId: 'prod-1922', channelAccountId: account, marketplace: 'de', externalUnitId: '19220', channelProductRef: '3621922',
+      condition: 'new', currency: 'EUR', basis: 'GROSS', pricingMode: 'ENGINE', cost: engineCost(), currentPriceMinor: 1850,
+      strategy: { strategyId: 'st-fixed', version: 1, params: { type: 'FIXED', priceMinor: 2000 }, deadbandMinor: 0 },
+      minPrice: { amountMinor: 1500, id: 'min-1922' }, maxPrice: { amountMinor: 2500, id: 'max-1922' },
+    }] },
+  });
+  const store = new PgPricingStore(pool!, { adminPool: adminService! });
+  const ws = foreign.ids.dbId('ws-1922');
+  const first = await commit(store, foreign.tenantId, approved(await contextOf(store, foreign.tenantId, ws), 1900));
+  const write = first.status === 'COMMITTED' ? first.decisions[0]!.write : undefined;
+  assert.ok(write, `the leftover's first version is in flight — ${JSON.stringify(first)}`);
+  const second = await commit(store, foreign.tenantId, approved(await contextOf(store, foreign.tenantId, ws), 2000));
+  const queuedId = second.status === 'COMMITTED' ? (second.decisions[0] as { pendingWriteId?: string }).pendingWriteId : undefined;
+  assert.ok(queuedId, `the leftover's second version waits in the queue — ${JSON.stringify(second)}`);
+  // Первая версия применена каналом: слот единицы свободен, вторая — работа для любого диспетчера этой базы
+  await new PgWriteQueueStore(pool!).recordOutcome(foreign.tenantId, write,
+    { channelWriteId: write.channelWriteId, status: 'ACCEPTED', appliedImmediately: true } as never, new Date().toISOString() as never, DEFAULT_RETRY_POLICY);
+  return { tenantId: foreign.tenantId, channelWriteId: queuedId };
+}
+
+/** Статус записи по её тенанту — в очереди или в истории */
+const writeStatus = (tenantId: string, channelWriteId: string) => inTenant(pool!, tenantId, async (tx) => (await tx.query(
+  `SELECT status FROM tenant_data.channel_write WHERE tenant_id = $1 AND channel_write_id = $2
+   UNION ALL SELECT final_status FROM tenant_data.channel_write_history WHERE tenant_id = $1 AND channel_write_id = $2`,
+  [tenantId, channelWriteId])).rows[0]?.status as string | undefined);
+
+/**
  * Шаг 192 [Р-258] (п. 2 решения владельца 2026-12-03): тот же путь, что у пилота в профиле `live` (`startWorker` — точка входа
  * `pricing-worker`), — снимок через брокер, решение, отправка и диспетчер. Запись в очереди + остановка + снятие:
  *  1. первая запись в полёте («исход неизвестен» — сверка через 30 с), вторая решена следующим снимком и ждёт за ней в очереди;
@@ -349,6 +389,7 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
     },
   });
   const writeScopeId = world.ids.dbId('ws-192');
+  const leftover = await foreignLeftover(nowMs);
 
   /**
    * Канал: первая отправка — «исход неизвестен», дальше — принято и применено. Обратное чтение молчит, пока тест не скажет, что канал
@@ -424,6 +465,11 @@ test('step 192 [Р-258]: behind the broker — a write queued before a stop is n
   let worker: RunningWorker | null = await start();
   try {
     await sleep(3_000); // группа потребителей получает партиции
+    // 0. Обход диспетчера этого процесса забрал оставшуюся запись другого тенанта (шаг 192.2)
+    await until('the leftover write of another tenant left the queue', async () => {
+      const s = await writeStatus(leftover.tenantId, leftover.channelWriteId);
+      return s !== undefined && s !== 'PENDING';
+    });
     // 1. Первая запись — в полёте; вторая — следующим снимком — ждёт за ней в очереди
     await publish(1, 1900);
     const first = await until('the first write reached the channel', async () => calls[0]);
