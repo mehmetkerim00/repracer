@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ATTENTION_FILTERS, can, DECISION_CAUSES, type DecisionCause, LOCALES, messagesFor, parsePeriod, type AttentionFilter, type Locale, type MemberRole, type Period } from '@repracer/console-model';
 import type { SessionView, StandToken, WorldSummary } from './api-types.ts';
-import { requestJson, setAccessToken, useResource, type Resource } from './api.ts';
+import { REQUEST_TIMEOUT_MS, requestJson, setAccessToken, useResource, type Resource } from './api.ts';
 import { Badge, ErrorBox, errorText, href, Intro, Load, MarketContext, MessagesContext, NotFound, noteNavigation, SectionAnchor, useMessages, WORKSPACES_HREF } from './components.tsx';
 import { BrandMark, Icon, Octicon } from './icons.tsx';
 import { applyTheme, storedTheme, systemDark, type ThemeChoice } from './theme.ts';
@@ -380,7 +380,7 @@ function WorldScreen({ route, worlds }: { route: Route & { worldId: string }; wo
 function OnlyWorld({ world }: { world: WorldSummary }) {
   const m = useMessages();
   useEffect(() => { window.location.replace(href(world.id, world.landing)); }, [world.id, world.landing]);
-  return <p className="loading" role="status">{m.ui.app.loading(8)}</p>;
+  return <p className="loading" role="status">{m.ui.app.loading(REQUEST_TIMEOUT_MS / 1000)}</p>;
 }
 
 function SignedIn({ route }: { route: Route }) {
@@ -635,7 +635,7 @@ export function App() {
           ) : null}
         </header>
         <main className={`page${user && route.worldId !== null ? ' world' : ''}`}>
-          {session.state === 'loading' ? <p className="loading" role="status">{m.ui.app.loading(8)}</p>
+          {session.state === 'loading' ? <p className="loading" role="status">{m.ui.app.loading(REQUEST_TIMEOUT_MS / 1000)}</p>
             : session.state === 'error' ? <ErrorBox message={errorText(session.error, m)} onRetry={loadSession} />
               : user
                 ? <>{loginError ? <p className="error" role="alert">{loginError}</p> : null}{loginNotice ? <p className="notice" role="status">{loginNotice}</p> : null}<SignedIn key={user.subject} route={route} /></>

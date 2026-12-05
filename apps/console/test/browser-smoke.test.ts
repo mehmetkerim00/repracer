@@ -5494,3 +5494,33 @@ test('step 191 (E3): side by side, a stop, stale and ageing data differ in colou
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 193 (п. 6, проверка QA-A владельцем 2026-12-04): строка загрузки называла остаток до ошибки — «within 5 s», затем «within 4 s», —
+ * а предел запроса один, 8 с (`REQUEST_TIMEOUT_MS`): число скакало и читалось как обещание. Строка называет сам предел
+ */
+test('step 193 (item 6): the loading line names the real request limit (8 s), not a countdown', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const base = currentApi;
+  currentApi = (req) => (/\/stop\?/.test(req.url) ? new Promise((r) => setTimeout(r, 5_000)).then(() => base(req)) : base(req));
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/stop`)}, true)`);
+    await waitFor(b, `document.querySelector('.world-content .loading') !== null`, 'the stop screen is loading');
+    await new Promise((r) => setTimeout(r, 3_000));
+    const line = await b.evaluate<string>(`document.querySelector('.world-content .loading')?.textContent ?? ''`);
+    assert.equal(line, en.ui.app.loading(8), 'after 3 s of waiting the line still names the 8 s limit — it is not a countdown');
+    await waitFor(b, `document.querySelector('.world-content .loading') === null`, 'the stop screen loaded');
+  } finally {
+    currentApi = base;
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});

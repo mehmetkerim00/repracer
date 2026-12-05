@@ -312,17 +312,15 @@ function Skeleton({ shape }: { shape: SkeletonShape }) {
   return <div className="skeleton sk-cards" aria-hidden="true">{[0, 1, 2].map((i) => <div key={i} className="sk-card">{bar('40%')}{bar('80%')}{bar('65%')}</div>)}</div>;
 }
 
-export function Loading({ startedAt, shape = 'cards' }: { startedAt: number; shape?: SkeletonShape }) {
+/**
+ * Шаг 193 (п. 6, проверка QA-A владельцем): строка называет предел запроса (`REQUEST_TIMEOUT_MS`), а не остаток до него — обратный отсчёт
+ * («within 5 s», затем «within 4 s») читался как обещание, которого предел в 8 с не давал
+ */
+export function Loading({ shape = 'cards' }: { shape?: SkeletonShape }) {
   const m = useMessages();
-  const [now, setNow] = useState(startedAt);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
-  const left = Math.max(0, Math.ceil((startedAt + REQUEST_TIMEOUT_MS - now) / 1000));
   return (
     <div className="loading-block">
-      <p className="loading" role="status">{m.ui.app.loading(left)}</p>
+      <p className="loading" role="status">{m.ui.app.loading(REQUEST_TIMEOUT_MS / 1000)}</p>
       <Skeleton shape={shape} />
     </div>
   );
@@ -345,7 +343,7 @@ export function Load<T>({ resource, retry, children, shape, notFound }: {
   notFound?: ReactNode;
 }) {
   const m = useMessages();
-  if (resource.state === 'loading') return <Loading startedAt={resource.startedAt} {...(shape ? { shape } : {})} />;
+  if (resource.state === 'loading') return <Loading {...(shape ? { shape } : {})} />;
   if (resource.state === 'error') {
     const failure = resource.error instanceof ApiError ? resource.error.failure : null;
     const status = failure && 'status' in failure ? failure.status : null;
