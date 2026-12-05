@@ -1029,3 +1029,36 @@ test('step 163.1: a sub-second deadline in a database smoke is only for what mus
   const all = readdirSync(dir).filter((f) => f.endsWith('.sql')).flatMap((f) => findings(readFileSync(new URL(f, dir), 'utf8')).map((x) => `tests/db/${f}: ${x}`));
   assert.deepEqual(all, [], 'a sub-second deadline followed by an expected success — red on a slow runner');
 });
+
+/**
+ * Шаг 192.3: скрипты живого теста очереди уведомлений Amazon живут в репозитории (публичном), а их прежняя копия вне git пропала с
+ * машины. В них нет ни одного идентификатора AWS — ключа, ARN, номера аккаунта, адреса очереди: всё читается из файла секретов
+ * построчно, как текст, и файл не исполняется (`source`). И проверку типов CI они проходят: корневой `typecheck` называет их tsconfig.
+ */
+test('шаг 192.3: скрипты теста очереди — без идентификаторов AWS, секреты только строками файла, типы проверяет CI', () => {
+  const IDENTIFIERS: Array<[string, RegExp]> = [
+    ['ключ AWS', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/],
+    ['ARN с аккаунтом', /arn:aws:[a-z0-9-]+:[a-z0-9-]*:\d{12}:/],
+    ['номер аккаунта', /(?<![\d{])\d{12}(?![\d}])/],
+    ['адрес очереди SQS', /https:\/\/sqs\.[a-z0-9-]+\.amazonaws\.com\/\d/],
+    ['исполнение файла секретов', /\bsource\s+\S*secrets|\.\s+\S*amazon-notifications\.env|execSync\([^)]*\.env/],
+  ];
+  const findings = (name: string, text: string) => IDENTIFIERS.filter(([, re]) => re.test(text)).map(([what]) => `${name}: ${what}`);
+  // Зубы [Р-94]: каждое правило ловит свой синтетический образец и не ловит шаблон регулярного выражения в коде
+  // Образец ключа собирается из частей: литерала, похожего на ключ AWS, в публичном репозитории нет
+  assert.deepEqual(findings('x', `id ${'AKIA'}${'0'.repeat(7)}SYNTHETIC here`), ['x: ключ AWS']);
+  assert.deepEqual(findings('x', 'arn:aws:sqs:us-east-1:000000000000:q'), ['x: ARN с аккаунтом', 'x: номер аккаунта']);
+  assert.deepEqual(findings('x', 'url https://sqs.us-east-1.amazonaws.com/000000000000/q'), ['x: номер аккаунта', 'x: адрес очереди SQS']);
+  assert.deepEqual(findings('x', 'source $HOME/.config/repracer/secrets/amazon-notifications.env'), ['x: исполнение файла секретов']);
+  assert.deepEqual(findings('x', String.raw`/^arn:aws:sqs:([a-z0-9-]+):(\d{12}):(\w+)$/ and \b\d{12}\b`), []);
+
+  const dir = 'scripts/ops/queue-live-test/';
+  const files = readdirSync(new URL(dir, root)).filter((f) => !f.startsWith('.'));
+  assert.ok(['README.md', 'aws.mts', 'live-test.mts', 'run-receiver.mts', 'tsconfig.json'].every((f) => files.includes(f)), `files of ${dir}: ${files.join(', ')}`);
+  assert.deepEqual(files.flatMap((f) => findings(f, read(dir + f))), [], `${dir} holds no AWS identifier and never executes the secrets file`);
+  // Секреты — только строками KEY=value: чтение файла одной функцией, без child_process над файлом секретов
+  assert.match(read(`${dir}aws.mts`), /readFileSync\(path, 'utf8'\)\.split\('\\n'\)/, 'the secrets file is read as text, line by line');
+  // Типы: корневой typecheck (его зовёт CI) проверяет tsconfig этой папки, и tsconfig берёт все её скрипты
+  assert.match(JSON.parse(read('package.json')).scripts.typecheck as string, /tsc -p scripts\/ops\/queue-live-test\/tsconfig\.json/, 'the root typecheck covers the queue test scripts');
+  assert.deepEqual(JSON.parse(read(`${dir}tsconfig.json`)).include, ['*.mts'], 'the tsconfig of the queue test scripts takes every script of the folder');
+});
