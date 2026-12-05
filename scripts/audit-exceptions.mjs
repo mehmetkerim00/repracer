@@ -10,20 +10,22 @@ export const AUDIT_EXCEPTIONS = [
     // `stream.pipe(tar.extract({ cwd, strip, onentry }))` — с tar 8 установка готового модуля Kafka сломалась бы.
     // tar загружает только node-pre-gyp — скрипт установки @confluentinc/kafka-javascript при `npm ci` распаковывает модуль
     // Confluent, скачанный с её адреса выпусков; рабочие процессы tar не загружают. Ни одна выпущенная версия node-pre-gyp
-    // (2.0.3) и kafka-javascript (1.11.0) на tar 8 не перешла.
+    // (2.0.3, tar ^7.4.0) и kafka-javascript (1.11.1, tar ^7.5.16) на tar 8 не перешла (проверено 2026-12-05, шаг 192.4).
     until: '2026-12-31',
     deferred: 'npm audit (tar), шаг 190.3',
     requiredAncestor: '@confluentinc/kafka-javascript',
     allowedParents: ['@confluentinc/kafka-javascript', '@mapbox/node-pre-gyp'],
     // Все предупреждения tar из `npm audit --omit=dev --json` на 2026-12-02 (17 high и 1 moderate) и два high от 2026-12-03 —
     // шаг 190.4, красная ночь #42, решение владельца: GHSA-9hmx-4f52-v64x (распаковка в памяти без обратного давления),
-    // GHSA-xm6h-2993-3ch9 (квадратичная память на глубине символических ссылок) — тот же класс «злонамеренный архив при распаковке»
+    // GHSA-xm6h-2993-3ch9 (квадратичная память на глубине символических ссылок) — тот же класс «злонамеренный архив при распаковке»;
+    // high от 2026-12-05 — шаг 192.4, решение владельца: GHSA-9239-v992-p74f (неограниченная память в обход maxDecompressionRatio)
     advisories: [
       'GHSA-25mm-r35j-6hgm', 'GHSA-3wwj-8j6r-q339', 'GHSA-4pf9-5fpx-xmr6', 'GHSA-6wwr-g865-f46r', 'GHSA-72fp-85cc-g945',
       'GHSA-7c32-79xj-j3jp', 'GHSA-98v3-7xjr-fg83', 'GHSA-ffhw-4r4q-5cwv', 'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg',
       'GHSA-jmj2-9c5q-vw73', 'GHSA-mhqm-9wj8-w7r4', 'GHSA-mpg7-vg3p-wc3m', 'GHSA-p96f-8xj2-g85p', 'GHSA-ph3c-p786-j4rp',
       'GHSA-qv2w-fc3h-pm27', 'GHSA-rgjp-p5j7-w36x', 'GHSA-wpwg-r92p-fjjh',
       'GHSA-9hmx-4f52-v64x', 'GHSA-xm6h-2993-3ch9',
+      'GHSA-9239-v992-p74f',
     ],
   },
 ];
