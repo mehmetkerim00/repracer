@@ -1400,6 +1400,7 @@ export const fr: Messages = {
       title: 'Offres',
       /** Шаг 95 [Р-217]: массовые операции — кнопкой с Offers, пункта меню у них нет */
       bulkEdit: 'Opérations groupées',
+      noMatch: 'Aucune offre ne correspond à ces filtres.', resetFilters: 'Réinitialiser les filtres',
       totals: (t: { total: number; enabled: number; applying: number; stopped: number; off: number }) => `Total ${t.total} : activées ${t.enabled}, en cours ${t.applying}, arrêtées ${t.stopped}, désactivées ${t.off}.`,
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Offres par état', total: 'Total', on: 'Activées', applying: 'En cours', stopped: 'Arrêtées', off: 'Désactivées', ofWorkspace: (n: number) => `sur ${n} dans l’espace de travail` },

@@ -1408,6 +1408,8 @@ export const en = {
       title: 'Offers',
       /** Шаг 95 [Р-217]: массовые операции — кнопкой с Offers, пункта меню у них нет */
       bulkEdit: 'Bulk operations',
+      // Шаг 193 (п. 4): выборка Offers, которой ничего не подходит
+      noMatch: 'No offers match these filters.', resetFilters: 'Reset filters',
       totals: (t: { total: number; enabled: number; applying: number; stopped: number; off: number }) => `Total ${t.total}: on ${t.enabled}, in progress ${t.applying}, stopped ${t.stopped}, off ${t.off}.`,
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Offers by status', total: 'Total', on: 'On', applying: 'In progress', stopped: 'Stopped', off: 'Off', ofWorkspace: (n: number) => `of ${n} in the workspace` },

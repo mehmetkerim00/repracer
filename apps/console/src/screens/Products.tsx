@@ -178,7 +178,8 @@ export function ProductsView({ view, onEnable, onDisable, query, onQuery, offerQ
   };
   const col = shown.columns;
   const bbOn = BUYBOX_COLUMNS.some((k) => col[k]);
-  const filtered = offerQuery.storefront !== '' || offerQuery.pricing !== '' || offerQuery.attention !== '' || offerQuery.holder !== '' || offerQuery.q !== '';
+  // Шаг 193 (п. 4): «фильтр задан» — любое поле выборки, и Setup и Money (шаги 170–171): пустая выборка по ним — не пустое пространство
+  const filtered = (['storefront', 'pricing', 'attention', 'setup', 'money', 'holder', 'q'] as const).some((k) => offerQuery[k] !== '');
   /** Заголовок колонки Buy Box — кнопка сортировки по всему каталогу: первое нажатие — по возрастанию, второе — по убыванию */
   const sortHead = (k: (typeof BUYBOX_COLUMNS)[number], numeric: boolean) => {
     const key = SORT_OF[k];
@@ -332,7 +333,14 @@ export function ProductsView({ view, onEnable, onDisable, query, onQuery, offerQ
             ))}
           </tbody>
         </table>
-      </TableFrame> : null}
+      </TableFrame> : filtered ? (
+        /* Шаг 193 (п. 4): выборке ничего не подходит — сказано словами, счётчики статусов (с «of N in the workspace») на месте, путь назад — сброс */
+        <div className="empty-selection">
+          <StatusCounters counts={view.counts} />
+          <p className="notice" role="status">{p.noMatch}</p>
+          {onOfferQuery ? <button type="button" onClick={() => { setSearch(''); onOfferQuery({ ...NO_OFFER_QUERY, sort: offerQuery.sort }); }}>{p.resetFilters}</button> : null}
+        </div>
+      ) : null}
       {query && onQuery && view.rows.length > 0 ? <Pager page={view.page} query={query} onQuery={onQuery} /> : null}
       </>)}
       <Gaps gaps={view.gaps} />

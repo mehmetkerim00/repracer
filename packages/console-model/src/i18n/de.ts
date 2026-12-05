@@ -1347,6 +1347,7 @@ export const de: Messages = {
     products: {
       title: 'Angebote',
       bulkEdit: 'Massenvorgänge',
+      noMatch: 'Keine Angebote passen zu diesen Filtern.', resetFilters: 'Filter zurücksetzen',
       totals: (t: { total: number; enabled: number; applying: number; stopped: number; off: number }) => `Gesamt ${t.total}: an ${t.enabled}, in Arbeit ${t.applying}, gestoppt ${t.stopped}, aus ${t.off}.`,
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Angebote nach Status', total: 'Gesamt', on: 'An', applying: 'In Arbeit', stopped: 'Gestoppt', off: 'Aus', ofWorkspace: (n: number) => `von ${n} im Arbeitsbereich` },

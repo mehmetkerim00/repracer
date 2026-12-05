@@ -1400,6 +1400,7 @@ export const es: Messages = {
       title: 'Ofertas',
       /** Шаг 95 [Р-217]: массовые операции — кнопкой с Offers, пункта меню у них нет */
       bulkEdit: 'Operaciones masivas',
+      noMatch: 'Ninguna oferta coincide con estos filtros.', resetFilters: 'Restablecer filtros',
       totals: (t: { total: number; enabled: number; applying: number; stopped: number; off: number }) => `Total ${t.total}: activadas ${t.enabled}, en curso ${t.applying}, detenidas ${t.stopped}, desactivadas ${t.off}.`,
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Ofertas por estado', total: 'Total', on: 'Activadas', applying: 'En curso', stopped: 'Detenidas', off: 'Desactivadas', ofWorkspace: (n: number) => `de ${n} en el espacio de trabajo` },

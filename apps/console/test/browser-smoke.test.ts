@@ -5524,3 +5524,47 @@ test('step 193 (item 6): the loading line names the real request limit (8 s), no
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 193 (п. 4, проверка QA-A владельцем 2026-12-04): выборка Offers, которой ничего не подходит, оставляла пустое место — без слов, без
+ * счётчиков и без пути назад. Теперь: «No offers match these filters», счётчики статусов на месте и с «of N in the workspace», кнопка сброса.
+ * Найдено рядом: признак «фильтр задан» не знал фильтров Setup и Money (шаги 170–171) — пустая выборка по ним выглядела как пустое
+ * пространство («No offers yet … connect a channel») и прятала ряд фильтров
+ */
+test('step 193 (item 4): an empty filtered Offers view says so, keeps the counters with «of N in the workspace» and resets the filters', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const p = en.ui.products;
+  currentApi = colorsApi;
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (path: string) => { await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${path}`)}, true)`); await settled(b, path); };
+    const rows = () => b.evaluate<number>(`document.querySelectorAll('table.products tbody tr').length`);
+    await go('products');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, 'the offers');
+    const all = await rows();
+    const body = () => b.evaluate<string>(`document.querySelector('.world-content').textContent`);
+    // Поиск, которому ничего не подходит
+    await go(`products/filter/${encodeURIComponent('q=no-such-offer-193')}`);
+    await waitFor(b, `document.querySelector('.world-content').textContent.includes(${JSON.stringify(p.noMatch)})`, 'the empty selection says so');
+    assert.equal(await rows(), 0);
+    assert.ok(await b.evaluate<boolean>(`document.querySelector('.world-content .status-counters') !== null`), 'the status counters stay on an empty selection');
+    assert.match(await b.evaluate<string>(`document.querySelector('.world-content .counters-of')?.textContent ?? ''`), /^of \d+ in the workspace$/, '«of N in the workspace» is visible under the filter');
+    await b.click(p.resetFilters);
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length === ${all}`, 'reset brings every offer back');
+    assert.equal(await b.evaluate<string>(`document.querySelector('.world-content input[type=search]').value`), '', 'the search box is cleared too');
+    // Только фильтр Money, которому ничего не подходит: это не «пустое пространство», ряд фильтров на месте
+    await go(`products/filter/${encodeURIComponent('money=CLEARANCE')}`);
+    await waitFor(b, `document.querySelector('.world-content').textContent.includes(${JSON.stringify(p.noMatch)})`, 'the empty money selection says so');
+    assert.ok(!(await body()).includes(en.ui.onboarding.empty.products), 'an empty selection is not an empty workspace');
+    assert.ok(await b.evaluate<boolean>(`document.querySelector('.world-content form.filters') !== null`), 'the filters stay to change or reset them');
+  } finally {
+    currentApi = euApi;
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
