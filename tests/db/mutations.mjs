@@ -3325,6 +3325,8 @@ const R192_DISTRUST = 'step 192 (1) [Р-258, Р-118]: a write that waited throug
 const R192_HALT = 'step 192 (1) [Р-258, Р-51]: a competitor-derived write that waited through a system halt is superseded after the release';
 const R192_RETRY = 'step 192 (3) [Р-258]: a retry during a stop stays PRICING_STOPPED and is decided again after the resume; a retry due after the resume is superseded';
 const R192_CONTROL = 'step 192 (control): a write created after the resume goes out; a halt does not touch a price that is not competitor-derived';
+const R1923 = 'services/pricing-worker/test/tenant-routing.pg.test.ts';
+const R1923_TEST = 'step 192.3 [Р-31]: a write of tenant A never leaves through the account or the keys of tenant B — one dispatcher, writes of both tenants at once';
 export const STEP192_ROWS = [
   {
     row: 'шаг 192 (Р-51: системная остановка витрины)', critical: true,
@@ -3378,6 +3380,15 @@ export const STEP192_ROWS = [
         node(R192, R192_TENANT, 'step 192: the database asks to decide the price again', '^none$')),
       m(replaceInFunction('tenant_data.request_floor_raise()', "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')", "NEW.end_reason IN ('CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')"),
         node(R192, R192_RETRY, 'step 192: a retry held by the stop asks to decide the price again', '^none$')),
+    ],
+  },
+  {
+    row: 'шаг 192.3 (Р-31: запись тенанта не уходит через аккаунт другого тенанта)', critical: true,
+    invariant: 'тенант из сообщения сверяется с аккаунтом канала под RLS: пара «тенант B, аккаунт A» не открывает сессию канала ключами A, запрос в канал не уходит',
+    mutations: [
+      // Политика изоляции аккаунтов пропускает любой тенант: каталог процесса отдал бы тенанту B аккаунт A, и адаптер подписал бы запрос ключами A
+      m('ALTER POLICY tenant_isolation ON tenant_data.channel_account USING (true)',
+        node(R1923, R1923_TEST, 'a call naming tenant B with the account of tenant A reached the channel', '^[1-9][0-9]*$')),
     ],
   },
 ];
