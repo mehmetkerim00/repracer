@@ -221,7 +221,7 @@ export function WorldList({ worlds }: { worlds: readonly WorldSummary[] }) {
             {/* Шаг 84: показатели — подпись мелко над числом, вместо строки через точки; роль — подписью под ними */}
             <dl className="world-metrics">
               <div><dt>{m.ui.app.metrics.offers}</dt><dd>{nf.format(w.scopes)}</dd></div>
-              <div><dt>{m.ui.app.metrics.decisions}</dt><dd>{nf.format(w.decisionsLastDay)}</dd></div>
+              <div title={m.ui.app.metrics.checksHint}><dt>{m.ui.app.metrics.decisions}</dt><dd>{nf.format(w.decisionsLastDay)}</dd></div>
               <div><dt>{m.ui.app.metrics.interventions}</dt><dd>{nf.format(w.interventionsLastWeek)}</dd></div>
             </dl>
             {w.role ? <p className="small muted world-meta">{w.role}</p> : null}

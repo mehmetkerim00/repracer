@@ -516,7 +516,8 @@ export const de: Messages = {
       maximizeTable: 'Tabelle maximieren', restoreTable: 'Tabelle wiederherstellen',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Breite der Spalte „${name}“ ändern`, resetColumns: 'Spaltenbreiten zurücksetzen',
-      metrics: { offers: 'Angebote', decisions: 'Entscheidungen 24 h', interventions: 'Eingriffe 7 Tage' },
+      metrics: { offers: 'Angebote', decisions: 'Preisprüfungen 24 h', interventions: 'Eingriffe 7 Tage',
+        checksHint: 'Jede Preisprüfung der letzten 24 Stunden, Wiederholungen eingeschlossen. Der Überblick zählt Entscheidungen im Preisjournal, seine Zahl ist daher kleiner.' },
       counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
         `Angebote ${scopes} · Entscheidungen (24 h) ${decisionsLastDay} · Eingriffe (7 Tage) ${interventionsLastWeek}`,
       diverged: (n: number) => `Szenario weicht von seinen Erwartungen ab: ${n}`,

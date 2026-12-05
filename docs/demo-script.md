@@ -90,7 +90,7 @@ the owner role», **Manager** «everything the owner does, except granting or re
 
 **Экран — список миров («Your workspaces»):** три карточки (шаг 91). Первая — «Demo store (simulator)», описание «Synthetic American
 seller on the channel simulator: offers on amazon.com, ebay.com and walmart.com, a warehouse in Newark, Delaware.», пометка **Demo**;
-под ними показатели (шаг 84) — **Offers** 36, **Decisions 24h** …, **Interventions 7d** … и подпись роли «Owner». Рядом — **Blue Ridge
+под ними показатели (шаг 84) — **Offers** 36, **Price checks 24h** …, **Interventions 7d** … и подпись роли «Owner». Рядом — **Blue Ridge
 Trading** (Offers 12, роль «Manager») и **Lakeside Home Goods** (Offers 10, роль «Manager»), описание «Synthetic American seller on the
 channel simulator: offers on amazon.com and ebay.com, in shadow mode.»; их показ — раздел «ж». Пометка «test environment, synthetic data» в шапке — только здесь и на входе: внутри магазина её роль играет
 жёлтая полоса.
@@ -433,7 +433,7 @@ does not change the price for you here.» — событие канала ряд
 
 1. **«← All workspaces»** над меню → **«Your workspaces»**: три карточки, у каждой свои показатели и своя роль подписью —
    «Demo store (simulator)» · Owner, «Blue Ridge Trading» · Manager, «Lakeside Home Goods» · Manager (числа — прожатая неделя, порядок
-   замера шага 91: Offers 12, Decisions 24h ~80, Interventions 7d ~260 у Blue Ridge; 10, ~65, ~220 у Lakeside).
+   замера шага 91: Offers 12, Price checks 24h ~80, Interventions 7d ~260 у Blue Ridge; 10, ~65, ~220 у Lakeside).
 2. Нажать **Blue Ridge Trading** → сразу **Shadow mode** этого продавца: в шапке меню «Blue Ridge Trading», аккаунты
    **Amazon · A1SYNSELLER…** и **eBay · syn_demo_ebay_us_…** в тени, плитки недели (Decisions, Price would change, Held back, Price reductions
    your floor prevented — шаг 144) и график «Decisions per day». Здесь вы менеджер — и можете всё, что владелец пространства, кроме

@@ -542,7 +542,8 @@ export const es: Messages = {
       maximizeTable: 'Ampliar la tabla', restoreTable: 'Restaurar la tabla',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Cambiar el ancho de la columna «${name}»`, resetColumns: 'Restablecer el ancho de las columnas',
-      metrics: { offers: 'Ofertas', decisions: 'Decisiones 24 h', interventions: 'Intervenciones 7 días' },
+      metrics: { offers: 'Ofertas', decisions: 'Revisiones de precio 24 h', interventions: 'Intervenciones 7 días',
+        checksHint: 'Cada revisión de precio de las últimas 24 horas, repeticiones incluidas. La pantalla Resumen cuenta las decisiones del registro de precios, por eso su número es menor.' },
       counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
         `Ofertas ${scopes} · decisiones (24 h) ${decisionsLastDay} · intervenciones (7 días) ${interventionsLastWeek}`,
       diverged: (n: number) => `el escenario no coincide con lo esperado: ${n}`,

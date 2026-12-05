@@ -542,7 +542,8 @@ export const fr: Messages = {
       maximizeTable: 'Agrandir le tableau', restoreTable: 'Rétablir le tableau',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Redimensionner la colonne « ${name} »`, resetColumns: 'Réinitialiser la largeur des colonnes',
-      metrics: { offers: 'Offres', decisions: 'Décisions 24 h', interventions: 'Interventions 7 j' },
+      metrics: { offers: 'Offres', decisions: 'Vérifications de prix 24 h', interventions: 'Interventions 7 j',
+        checksHint: 'Chaque vérification de prix des dernières 24 heures, répétitions comprises. L’écran Aperçu compte les décisions du journal des prix, son nombre est donc plus petit.' },
       counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
         `Offres ${scopes} · décisions (24 h) ${decisionsLastDay} · interventions (7 jours) ${interventionsLastWeek}`,
       diverged: (n: number) => `le scénario s’écarte de ses attentes : ${n}`,

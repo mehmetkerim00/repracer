@@ -544,7 +544,9 @@ export const en = {
       maximizeTable: 'Maximize the table', restoreTable: 'Restore the table',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Resize the column “${name}”`, resetColumns: 'Reset column widths',
-      metrics: { offers: 'Offers', decisions: 'Decisions 24h', interventions: 'Interventions 7d' },
+      metrics: { offers: 'Offers', decisions: 'Price checks 24h', interventions: 'Interventions 7d',
+        // Шаг 193 (п. 2): число — проверки цены с повторами [Р-241]; Overview считает строки журнала решений
+        checksHint: 'Every price check of the last 24 hours, repeats included. Overview counts decisions in the price journal, so its number is smaller.' },
       counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
         `Offers ${scopes} · decisions (24 h) ${decisionsLastDay} · interventions (7 days) ${interventionsLastWeek}`,
       diverged: (n: number) => `scenario differs from its expectations: ${n}`,

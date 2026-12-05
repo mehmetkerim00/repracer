@@ -5568,3 +5568,27 @@ test('step 193 (item 4): an empty filtered Offers view says so, keeps the counte
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 193 (п. 2, проверка QA-A владельцем 2026-12-04): карточка пространства называла «Decisions 24h» число проверок с повторами [Р-241]
+ * (642 = 154 строки журнала + 384 + 104 повтора), а Overview — строки журнала (154). Подпись теперь называет то, что считает число, а
+ * подсказка объясняет разницу с Overview
+ */
+test('step 193 (item 2): the workspace card calls its 24-hour figure «price checks» and explains how it differs from Overview', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  const cards = await b.evaluate<Array<{ labels: string[]; hint: string }>>(`[...document.querySelectorAll('dl.world-metrics')].map((dl) => ({
+    labels: [...dl.querySelectorAll('dt')].map((x) => x.textContent.trim()), hint: dl.children[1]?.getAttribute('title') ?? '' }))`);
+  assert.ok(cards.length > 1, 'several workspace cards');
+  for (const card of cards) {
+    assert.deepEqual(card.labels, ['Offers', 'Price checks 24h', 'Interventions 7d'], JSON.stringify(card));
+    assert.equal(card.hint, en.ui.app.metrics.checksHint);
+  }
+  assert.doesNotMatch(en.ui.app.metrics.checksHint, /Decisions 24h/);
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
