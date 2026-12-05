@@ -452,6 +452,7 @@ export const de: Messages = {
       demoWorldTitle: 'Demo-Shop (Simulator)', demoWorldDescription: 'Synthetischer Shop auf dem Kanalsimulator: jedes Angebot hat drei Wettbewerber — einer driftet, einer unterbietet, einer in Preiswellen.',
       demoWorldDescriptionUs: 'Synthetischer US-Händler auf dem Kanalsimulator: Angebote auf amazon.com, ebay.com und walmart.com, ein Lager in Newark, Delaware.',
       demoSellerDescription: 'Synthetischer US-Händler auf dem Kanalsimulator: Angebote auf amazon.com und ebay.com, im Schattenmodus.',
+      demoClientViewDescription: 'Synthetischer US-Händler auf dem Kanalsimulator, so wie ihn ein Kunde sieht: Angebote nur auf amazon.com, im Schattenmodus.',
       /** Шаг 121 (QA-A): подвал страницы — какой код работает; SHA короткий, полный — подсказкой */
       build: (sha: string, when: string | null) => `Version ${sha}${when ? ` · ${when}` : ''}`,
       demoBadge: 'Demo', demoBanner: 'Demo-Arbeitsbereich: synthetische Daten, echter Weg. Alle Beträge sind erfunden.',

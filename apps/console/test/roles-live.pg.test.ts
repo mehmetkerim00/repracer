@@ -154,7 +154,8 @@ test('step 91, step 98, step 186: the stand owner sees four workspaces — Owner
     [['Demo store (simulator)', 'Owner'], ['Blue Ridge Trading', 'Manager'], ['Lakeside Home Goods', 'Manager'], ['Demo store — Amazon US', 'Manager']]);
   for (const w of worlds.slice(1)) {
     assert.equal(w.demo, true, 'Р-151: a light seller is synthetic and marked as demo');
-    assert.equal(w.description, messagesFor('en').ui.app.demoSellerDescription);
+    // Шаг 193 (п. 5): у мира в виде клиента — своё описание, только amazon.com
+    assert.equal(w.description, w.title === 'Demo store — Amazon US' ? messagesFor('en').ui.app.demoClientViewDescription : messagesFor('en').ui.app.demoSellerDescription);
     assert.equal(w.landing, 'shadow');
     assert.ok(w.scopes > 0 && w.decisionsLastDay > 0 && w.interventionsLastWeek > 0, `live figures on the card: ${JSON.stringify(w)}`);
   }
@@ -198,6 +199,8 @@ test('step 186 (Merdan 28.11, §1): «Demo store — Amazon US» is the client v
     const found = OTHER.exec(text);
     assert.equal(found ? `«${found[0]}» in …${text.slice(Math.max(0, found.index - 80), found.index + 40)}…` : null, null, `${screen}: no other channel`);
   }
+  // Шаг 193 (п. 5, проверка QA-A владельцем): и карточка пространства в списке — описание называло «amazon.com and ebay.com»
+  assert.equal(OTHER.exec(JSON.stringify(client))?.[0] ?? null, null, `the workspace card names no other channel: ${client.description}`);
   assert.match(JSON.stringify((await call<unknown>('GET', `${base}/products`, owner)).body), /ATVPDKIKX0DER|amazon\.com/, 'the offers are on amazon.com');
   // Контроль: трёхканальное демо рядом показывает eBay — правило смотрит туда, где другие каналы есть
   const main = worlds.find((w) => w.title === 'Demo store (simulator)')!;

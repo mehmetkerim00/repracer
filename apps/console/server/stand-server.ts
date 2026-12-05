@@ -576,7 +576,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
           // Шаг 91: лёгкий продавец вида преп-центра — демо со своим именем; пометка демо остаётся (Р-151)
           id: live.id, title: c.demo && !live.ownName ? m.ui.app.demoWorldTitle : live.title,
           // Шаг 87: демо профиля us — американский продавец, а не магазин на симуляторе Kaufland с тремя конкурентами
-          description: c.demo ? (live.ownName ? m.ui.app.demoSellerDescription : market.profile === 'us' ? m.ui.app.demoWorldDescriptionUs : m.ui.app.demoWorldDescription) : live.description,
+          description: c.demo ? (live.ownName ? (live.clientView ? m.ui.app.demoClientViewDescription : m.ui.app.demoSellerDescription) : market.profile === 'us' ? m.ui.app.demoWorldDescriptionUs : m.ui.app.demoWorldDescription) : live.description,
           failures: live.failures, scopes: c.scopes, decisionsLastDay: c.decisionsLastDay,
           interventionsLastWeek: c.interventionsLastWeek, activeStops: c.activeStops, activeHalts: c.activeHalts, role: roleShown(viewer.role, m),
           // Р-151: демо помечается уже в списке миров; Р-150: сколько каналов ждёт доступа — видно до входа в мир
