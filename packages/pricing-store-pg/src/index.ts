@@ -1,4 +1,4 @@
-export { createPool, inTenant, isUuid, PG_TYPES, RollbackWith, type PgPool, type Tx } from './db.ts';
+export { createPool, inSequence, inTenant, isUuid, PG_TYPES, RollbackWith, type PgPool, type Tx } from './db.ts';
 export { PgPricingStore, PRICE_BOUNDS_SQL, type OrderReadPosition } from './store.ts';
 export { PgSellerRouter } from './inbound.ts';
 export { PgWriteQueueStore, type PgWriteQueueStoreOptions } from './write-queue.ts';

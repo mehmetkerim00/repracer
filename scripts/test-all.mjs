@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findUnincludedTests } from './check-test-inclusion.mjs';
+import { busyLedgerFindings } from './pg-concurrent-guard.mjs';
 import { CHAOS_FILES, FAST_SHARDS, fastShards, filesForScope, INFRASTRUCTURE_TESTS, MEASURED_FILES, runsRepositoryScripts, SCALE_FILES, SCOPES, SHADOW_FILES } from './test-scopes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,10 +27,13 @@ if (inclusion.total === 0 || inclusion.unincluded.length > 0 || inclusion.listed
 // Журнал выполненных файлов: каждый процесс node пишет путь своего тестового файла (scripts/test-ledger.mjs)
 const ledgerDir = mkdtempSync(join(tmpdir(), 'repracer-test-ledger-'));
 const ledger = join(ledgerDir, 'executed.txt');
+// Шаг 193 (п. 7): места, где запрос уходит на соединение pg, ещё выполняющее другой запрос (scripts/pg-concurrent-guard.mjs)
+const busyLedger = join(ledgerDir, 'pg-busy.jsonl');
 const ledgerEnv = {
   ...process.env,
   REPRACER_TEST_LEDGER: ledger,
-  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${pathToFileURL(join(root, 'scripts', 'test-ledger.mjs')).href}`.trim(),
+  REPRACER_PG_CONCURRENT_LEDGER: busyLedger,
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${pathToFileURL(join(root, 'scripts', 'test-ledger.mjs')).href} --import ${pathToFileURL(join(root, 'scripts', 'pg-concurrent-guard.mjs')).href}`.trim(),
 };
 
 /**
@@ -178,6 +182,11 @@ if (typecheck) {
 }
 // Р-89: каждый включённый в сборку файл действительно выполнился (скрипт мог назвать файл, но отфильтровать его или не дойти до него)
 const executed = new Set(existsSync(ledger) ? readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((f) => relative(root, f).split(sep).join('/')) : []);
+// Шаг 193 (п. 7): запрос на занятое соединение — место вызова и тест, в котором оно случилось
+const busyFindings = busyLedgerFindings(busyLedger);
+for (const f of busyFindings) console.error(`PG CONNECTION ALREADY BUSY: ${f.site.join(' < ')} — ${f.text} (×${f.count}, test ${f.file ?? 'unknown'})`);
+if (busyFindings.length > 0) problems.push(`${busyFindings.length} places send a query to a pg connection that is still executing one — await the previous query (inSequence), step 193`);
+console.log(`PG BUSY CONNECTION ${JSON.stringify({ places: busyFindings.length })}`);
 rmSync(ledgerDir, { recursive: true, force: true });
 const notExecuted = selected.filter((f) => !executed.has(f));
 for (const f of notExecuted) console.error(`INCLUDED BUT NOT EXECUTED: ${f}`);

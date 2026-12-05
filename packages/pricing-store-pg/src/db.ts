@@ -104,6 +104,19 @@ export async function inTenant<T>(pool: PgPool, tenantId: string, fn: (tx: Tx) =
   }
 }
 
+/**
+ * Шаг 193 (п. 7): запросы ОДНОЙ транзакции — строго по очереди. `Promise.all` над `tx.query` отправлял их на соединение, которое ещё
+ * выполняло предыдущий: pg 8 ставит такие запросы в свою очередь (предупреждение «client.query() when the client is already executing a
+ * query», в pg 9 очереди не будет). Гонки не было — соединение выполняет запросы по одному, — но порядок держала библиотека, а не код.
+ * Здесь каждый шаг начинается после ответа на предыдущий; результат — кортеж тех же типов, что у `Promise.all`.
+ * Правило — `scripts/pg-concurrent-guard.mjs`: в прогоне тестов запрос на занятое соединение делает сборку красной
+ */
+export async function inSequence<const T extends readonly (() => unknown)[]>(steps: T): Promise<{ -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const out: unknown[] = [];
+  for (const step of steps) out.push(await step());
+  return out as { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> };
+}
+
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }

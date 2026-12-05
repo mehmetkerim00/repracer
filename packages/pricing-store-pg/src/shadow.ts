@@ -1,5 +1,5 @@
 import type { Instant } from '@repracer/channel-port';
-import { inTenant, type PgPool } from './db.ts';
+import { inSequence, inTenant, type PgPool } from './db.ts';
 
 /**
  * Предел окна отчёта тени. Квартал — потому что решение «включать ли бой» принимается по неделям, а не по годам, и
@@ -192,14 +192,14 @@ export class PgShadowStore {
    */
   async readinessInputs(tenantId: string): Promise<Pick<ShadowPage, 'properties' | 'liveWritesRefused'>> {
     return inTenant(this.pools.adminPool, tenantId, async (tx) => {
-      const [properties, guard] = await Promise.all([
-        tx.query(
+      const [properties, guard] = await inSequence([
+        () => tx.query(
           `SELECT r.* FROM platform.marketplace_readiness() r
             WHERE EXISTS (SELECT 1 FROM tenant_data.channel_account ca
                            WHERE ca.tenant_id = $1 AND ca.disconnected_at IS NULL
                              AND ca.channel = r.channel AND r.marketplace = ANY (ca.marketplaces))
             ORDER BY r.channel, r.marketplace, r.property`, [tenantId]),
-        tx.query(`SELECT security.live_writes_refused($1) AS refused`, [tenantId]),
+        () => tx.query(`SELECT security.live_writes_refused($1) AS refused`, [tenantId]),
       ]);
       return { properties: properties.rows.map(propertyRow), liveWritesRefused: guard.rows[0]?.refused === true };
     });
@@ -228,9 +228,9 @@ export class PgShadowStore {
      */
     const upper = query.until ?? 'infinity';
     return inTenant(this.pools.adminPool, tenantId, async (tx) => {
-      const [decisions, held, list, accounts, savings, properties, digests, unconfirmed, byHour, guard] = await Promise.all([
+      const [decisions, held, list, accounts, savings, properties, digests, unconfirmed, byHour, guard] = await inSequence([
         // Решения тени: считает база, и только по окну отчёта [Р-154]
-        tx.query(
+        () => tx.query(
           /**
            * Находка 3 ревью шага 41: исходов `CLAMPED_FLOOR`/`CLAMPED_CEILING` не производит НИ ОДНА строка кода — Р-44
            * говорит «выход за границу — отказ, не округление», — и два числа сводки были структурными нулями. Считается
@@ -245,7 +245,7 @@ export class PgShadowStore {
                   count(*) FILTER (WHERE d.final_amount_minor IS NOT NULL AND d.final_amount_minor = d.effective_ceiling_minor)::int AS ceiling_held
              FROM channel_data.price_decision d
             WHERE d.tenant_id = $1 AND d.shadow AND d.decided_at >= $2 AND d.decided_at < $3`, [tenantId, since, upper]),
-        tx.query(
+        () => tx.query(
           /**
            * Шаг 96.1: удержанная запись относится к моменту своего повода (`trigger_received_at` — часы приложения), а без повода — к
            * моменту записи. В работе это одно и то же: повод, решение и удержанная запись — одна транзакция [Р-54]. На виртуальных часах
@@ -261,7 +261,7 @@ export class PgShadowStore {
              FROM tenant_data.channel_write_history h
             WHERE h.tenant_id = $1 AND h.final_status = 'SHADOW_HELD' AND h.finished_at >= $2
               AND coalesce(h.trigger_received_at, h.finished_at) >= $2 AND coalesce(h.trigger_received_at, h.finished_at) < $3`, [tenantId, since, upper]),
-        tx.query(
+        () => tx.query(
           /**
            * Шаг 68: сперва страница удержанных записей, затем подписи (товар, витрина) только её строк — подзапрос витрины не
            * исполняется на каждой удержанной записи окна, каким бы ни вышел план
@@ -284,7 +284,7 @@ export class PgShadowStore {
              LEFT JOIN tenant_data.product p ON p.tenant_id = ws.tenant_id AND p.product_id = ws.product_id
             ORDER BY page.finished_at DESC, page.channel_write_id`, [tenantId, since, query.limit, query.offset, upper]),
         // Режим каждого аккаунта и последнее переключение [Р-170]
-        tx.query(
+        () => tx.query(
           `SELECT ca.channel_account_id, ca.channel, ca.display_name, ca.external_account_id, ca.write_mode, ca.auth_status,
                   c.changed_at, c.changed_by_membership_id, c.from_mode,
                   (SELECT count(*)::int FROM tenant_data.offer_mapping om
@@ -307,32 +307,32 @@ export class PgShadowStore {
         // Окно — ТО ЖЕ, что у остальных счётчиков экрана, и от часов консоли: у живых прогонов они виртуальные [Р-128]
         // Шаг 96: свой диапазон — та же сумма с верхней границей (функция окна дайджеста, 0132); у пресета — прежняя, до часов базы
         // Шаг 144: события пола — эпизоды одной функцией базы с Protections и письмом (сумма письма — `shadow_floor_savings_between` по ним же)
-        tx.query(`SELECT savings, events, skus FROM platform.floor_hold_totals($1, $2::timestamptz, coalesce($3::timestamptz, now()), true)`,
+        () => tx.query(`SELECT savings, events, skus FROM platform.floor_hold_totals($1, $2::timestamptz, coalesce($3::timestamptz, now()), true)`,
           [tenantId, since, query.until ?? null]),
         /**
          * Р-172: свойства витрин аккаунтов тенанта — значение, статус и чем закрывается. Экран показывает их рядом с
          * кнопкой «включить бой», потому что именно они её и держат.
          */
-        tx.query(
+        () => tx.query(
           `SELECT r.* FROM platform.marketplace_readiness() r
             WHERE EXISTS (SELECT 1 FROM tenant_data.channel_account ca
                            WHERE ca.tenant_id = $1 AND ca.disconnected_at IS NULL
                              AND ca.channel = r.channel AND r.marketplace = ANY (ca.marketplaces))
             ORDER BY r.channel, r.marketplace, r.property`, [tenantId]),
         // Р-174: доставлен ли отчёт — свойство строки периода, а не надежда процесса
-        tx.query(
+        () => tx.query(
           `SELECT period_start, period_end, decisions, held_writes, floor_savings, delivered_at, delivery_kind
              FROM tenant_data.shadow_digest WHERE tenant_id = $1 ORDER BY period_start DESC LIMIT 8`, [tenantId]),
         // Р-188: «потратило бы» при неподтверждённой границе суток — приблизительно; окно — то же, что у счётчиков экрана
-        tx.query(`SELECT platform.shadow_would_spend_unconfirmed($1, $2::timestamptz, $3::timestamptz) AS n`, [tenantId, since, until]),
+        () => tx.query(`SELECT platform.shadow_would_spend_unconfirmed($1, $2::timestamptz, $3::timestamptz) AS n`, [tenantId, since, until]),
         // Шаг 82: те же решения, что у счётчика выше (то же условие и окно), — по часам UTC для графика экрана
-        tx.query(
+        () => tx.query(
           `SELECT to_char(date_trunc('hour', d.decided_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:00:00"Z"') AS hour, (count(*) + coalesce(sum(d.repeats_before), 0))::int AS decisions
              FROM channel_data.price_decision d
             WHERE d.tenant_id = $1 AND d.shadow AND d.decided_at >= $2 AND d.decided_at < $3
             GROUP BY 1 ORDER BY 1`, [tenantId, since, upper]),
         // Шаг 120 (P0-09): то же правило, что у стражей перевода в бой и отправки (0224), — одной функцией базы
-        tx.query(`SELECT security.live_writes_refused($1) AS refused`, [tenantId]),
+        () => tx.query(`SELECT security.live_writes_refused($1) AS refused`, [tenantId]),
       ]);
       const d = decisions.rows[0] ?? {};
       const h = held.rows[0] ?? {};

@@ -57,7 +57,7 @@ import type {
   DefaultStrategyResult, DefaultStrategyRow, StrategyAssignmentRef, DefaultRuleReason, PricingSwitchRef } from '@repracer/pricing-pipeline';
 import { ATTENTION_REASONS, CREEP_PAUSE_PERIODS, CREEP_STALE_PERIODS, DATA_QUALITY_CODES, DECISION_CAUSES, DECISION_OUTCOME_GROUPS, FLOOR_REJECTIONS, OFFER_MONEY_FILTERS, OVERVIEW_VISIT_GAP_MINUTES, FEED_IN_FLIGHT_STATUSES, FEED_NOT_SENT_STATUSES, INTERVENTION_SLICE_LIMIT, PRICING_MODE_OF_FILTER, prioritizedWindow } from '@repracer/pricing-pipeline';
 import type { AttentionCounts, AttentionFilter, AttentionReason, DecisionCauseCount, FreshnessRow, OfferMoneyFilter, OfferSetupFilter, ReadinessFacts } from '@repracer/pricing-pipeline';
-import { inTenant, RollbackWith, type PgPool, type Tx } from './db.ts';
+import { inSequence, inTenant, RollbackWith, type PgPool, type Tx } from './db.ts';
 import { PgWriteQueueStore } from './write-queue.ts';
 import { IMPORT_RUN_COLUMNS, importRunRow, insertImportRun } from './import-runs.ts';
 
@@ -3268,11 +3268,11 @@ export class PgPricingStore implements PricingStore {
     return inTenant(this.admin('competitionData'), tenantId, async (tx) => {
       const keys = `SELECT DISTINCT ON (o.price_write_scope_id) o.price_write_scope_id AS id, o.channel_account_id, o.marketplace, o.channel_product_ref, o.condition
                       FROM tenant_data.offer_mapping o WHERE o.tenant_id = $1 AND o.price_write_scope_id = ANY ($2::uuid[]) AND o.status <> 'ENDED'`;
-      const [{ rows: snaps }, { rows: spans }] = await Promise.all([
-        tx.query(`WITH m AS (${keys}) SELECT m.id, m.channel_account_id, m.marketplace, m.channel_product_ref, m.condition, ${STATE_JSON} AS state
+      const [{ rows: snaps }, { rows: spans }] = await inSequence([
+        () => tx.query(`WITH m AS (${keys}) SELECT m.id, m.channel_account_id, m.marketplace, m.channel_product_ref, m.condition, ${STATE_JSON} AS state
                     FROM m JOIN channel_data.competitor_state cs ON cs.tenant_id = $1 AND cs.channel_account_id = m.channel_account_id AND cs.marketplace = m.marketplace
                      AND cs.channel_product_ref = m.channel_product_ref AND cs.condition = m.condition`, [tenantId, ids]),
-        tx.query(`WITH m AS (${keys}) SELECT m.id, b.holder, b.winner_seller_ref, b.started_at, b.last_seen_at, b.snapshots FROM channel_data.buybox_span b JOIN m
+        () => tx.query(`WITH m AS (${keys}) SELECT m.id, b.holder, b.winner_seller_ref, b.started_at, b.last_seen_at, b.snapshots FROM channel_data.buybox_span b JOIN m
                      ON b.channel_account_id = m.channel_account_id AND b.marketplace = m.marketplace AND b.channel_product_ref = m.channel_product_ref AND b.condition = m.condition
                   WHERE b.tenant_id = $1 AND b.started_at < $4::timestamptz AND b.last_seen_at >= $3::timestamptz - interval '${BUYBOX_SPAN_HORIZON_HOURS} hours'
                   ORDER BY m.id, b.started_at`, [tenantId, ids, from, to]),
@@ -3503,10 +3503,10 @@ export class PgPricingStore implements PricingStore {
       };
       const page = conditions(4);
       const counted = conditions(2);
-      const [{ rows }, { rows: [count] }] = await Promise.all([
-        tx.query(`SELECT ${DECISION_COLUMNS} ${DECISION_FROM} WHERE ${page.sql} ORDER BY d.decided_at DESC, d.price_decision_id DESC LIMIT $2 OFFSET $3`,
+      const [{ rows }, { rows: [count] }] = await inSequence([
+        () => tx.query(`SELECT ${DECISION_COLUMNS} ${DECISION_FROM} WHERE ${page.sql} ORDER BY d.decided_at DESC, d.price_decision_id DESC LIMIT $2 OFFSET $3`,
           [tenantId, query.limit, query.offset, ...page.values]),
-        tx.query(`SELECT count(*)::int AS n FROM channel_data.price_decision d WHERE ${counted.sql}`, [tenantId, ...counted.values]),
+        () => tx.query(`SELECT count(*)::int AS n FROM channel_data.price_decision d WHERE ${counted.sql}`, [tenantId, ...counted.values]),
       ]);
       return { items: rows.map(decisionRow), total: Number(count!.n) };
     });
@@ -3598,10 +3598,10 @@ export class PgPricingStore implements PricingStore {
     return inTenant(this.admin('decisionDetail'), tenantId, async (tx) => {
       const { rows: [d] } = await tx.query(`SELECT ${DECISION_COLUMNS} ${DECISION_FROM} WHERE d.tenant_id = $1 AND d.price_decision_id = $2`, [tenantId, decisionId]);
       if (!d) return null;
-      const [{ rows: [i] }, { rows: writes }] = await Promise.all([
-        tx.query(`SELECT ${INTENT_COLUMNS} FROM channel_data.price_intent WHERE tenant_id = $1 AND write_scope_id = $2 AND price_intent_id = $3`,
+      const [{ rows: [i] }, { rows: writes }] = await inSequence([
+        () => tx.query(`SELECT ${INTENT_COLUMNS} FROM channel_data.price_intent WHERE tenant_id = $1 AND write_scope_id = $2 AND price_intent_id = $3`,
           [tenantId, d.write_scope_id, d.price_intent_id]),
-        tx.query(`SELECT * FROM (
+        () => tx.query(`SELECT * FROM (
                     SELECT ${WRITE_HOT_COLUMNS} FROM tenant_data.channel_write w LEFT JOIN channel_data.price_decision d ON d.tenant_id = w.tenant_id AND d.price_decision_id = w.price_decision_id
                      WHERE w.tenant_id = $1 AND w.price_decision_id = $2
                     UNION ALL
@@ -3638,9 +3638,9 @@ export class PgPricingStore implements PricingStore {
       const params = [tenantId, from, to];
       const limit = INTERVENTION_SLICE_LIMIT;
       // Частичные индексы 0117 отсекают «без изменения» и обычные намерения ещё в индексе — обходятся только вмешательства
-      const [decisions, intents, ended, rejected, holds, totals] = await Promise.all([
+      const [decisions, intents, ended, rejected, holds, totals] = await inSequence([
         // Свежие первыми и не больше предела: отчёт за 30 суток на живом каталоге иначе тянул бы сотни тысяч слепков
-        tx.query(`SELECT ${DECISION_COLUMNS} ${DECISION_FROM}
+        () => tx.query(`SELECT ${DECISION_COLUMNS} ${DECISION_FROM}
                    WHERE d.tenant_id = $1 AND d.outcome <> 'NO_CHANGE' AND d.decided_at > $2::timestamptz AND d.decided_at <= $3::timestamptz
                    ORDER BY d.decided_at DESC, d.price_decision_id DESC LIMIT ${limit + 1}`, params),
         /**
@@ -3648,7 +3648,7 @@ export class PgPricingStore implements PricingStore {
          * границе. Полный обход намерений окна здесь неизбежен: он и есть определение эпизода; но наружу не уходит
          * девять десятых строк, а окно — три дня горячего буфера.
          */
-        tx.query(`SELECT * FROM (
+        () => tx.query(`SELECT * FROM (
                     SELECT ${INTENT_COLUMNS},
                            (rationale -> 'reason' ->> 'code' = 'TARGET_OUTSIDE_BOUNDS_HOLD'
                             OR rationale -> 'explanation' @> '[{"code": "CAPPED_AT_MIN_PRICE"}]'::jsonb
@@ -3664,12 +3664,12 @@ export class PgPricingStore implements PricingStore {
                       FROM channel_data.price_intent
                      WHERE tenant_id = $1 AND created_at > $2::timestamptz AND created_at <= $3::timestamptz) t
                    WHERE capped ORDER BY created_at LIMIT ${limit + 1}`, params),
-        tx.query(`SELECT ${WRITE_HISTORY_COLUMNS} FROM tenant_data.channel_write_history h
+        () => tx.query(`SELECT ${WRITE_HISTORY_COLUMNS} FROM tenant_data.channel_write_history h
                    LEFT JOIN channel_data.price_decision d ON d.tenant_id = h.tenant_id AND d.price_decision_id = h.price_decision_id
                    WHERE h.tenant_id = $1 AND h.field = 'PRICE' AND h.end_reason IN ('WRITE_BLOCKED_BY_BOUND_RECHECK', 'PRICING_STOPPED')
                      AND h.created_at > $2::timestamptz AND h.created_at <= $3::timestamptz
                    ORDER BY h.created_at DESC LIMIT ${limit + 1}`, params),
-        tx.query(`SELECT rejected_snapshot_id, channel_account_id, marketplace, channel_product_ref, condition, source, source_event_id,
+        () => tx.query(`SELECT rejected_snapshot_id, channel_account_id, marketplace, channel_product_ref, condition, source, source_event_id,
                          observed_at, received_at, verdict, reason_code, alarm_class, details, ruleset_version
                     FROM channel_data.rejected_competitor_snapshot
                    WHERE tenant_id = $1 AND received_at > $2::timestamptz AND received_at <= $3::timestamptz ORDER BY received_at DESC LIMIT ${limit + 1}`, params),
@@ -3677,11 +3677,11 @@ export class PgPricingStore implements PricingStore {
          * Шаг 144: удержания пола — эпизоды той же функцией, что экран тени и письмо; решение строки с наибольшей разницей — по
          * уникальному ключу (тенант, момент намерения, намерение)
          */
-        tx.query(`SELECT e.write_scope_id, e.currency, e.clearance, e.shadow, e.started_at, e.below_minor, e.kept_minor, e.hold_reason, d.price_decision_id
+        () => tx.query(`SELECT e.write_scope_id, e.currency, e.clearance, e.shadow, e.started_at, e.below_minor, e.kept_minor, e.hold_reason, d.price_decision_id
                     FROM platform.floor_hold_episodes($1, $2::timestamptz, $3::timestamptz, $4) e
                     LEFT JOIN channel_data.price_decision d ON d.tenant_id = $1 AND d.intent_created_at = e.intent_created_at AND d.price_intent_id = e.price_intent_id
                    ORDER BY e.started_at DESC, e.write_scope_id LIMIT ${limit + 1}`, [...params, options.floorShadowOnly === true]),
-        tx.query(`SELECT savings, events, skus, clearance_events FROM platform.floor_hold_totals($1, $2::timestamptz, $3::timestamptz, $4)`, [...params, options.floorShadowOnly === true]),
+        () => tx.query(`SELECT savings, events, skus, clearance_events FROM platform.floor_hold_totals($1, $2::timestamptz, $3::timestamptz, $4)`, [...params, options.floorShadowOnly === true]),
       ]);
       const truncated = [decisions.rows, intents.rows, ended.rows, rejected.rows, holds.rows].some((r) => r.length > limit);
       const t = totals.rows[0] ?? {};
@@ -3725,9 +3725,9 @@ export class PgPricingStore implements PricingStore {
              AND ($4::timestamptz IS NULL OR ${WRITE_AT_HISTORY('h')} < $4) AND ($5::uuid[] IS NULL OR h.write_scope_id = ANY($5)))`;
       const base: unknown[] = [tenantId, query.writeScopeId ?? null, since, until, query.writeScopeIds ? [...query.writeScopeIds] : null];
       const groups: Record<FeedStatusGroup, number> = { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 };
-      const [counted, { rows }] = await Promise.all([
-        query.counts === false ? null : tx.query(`${scoped} SELECT ${groupSql} AS g, count(*)::int AS n FROM u GROUP BY 1`, base),
-        tx.query(`${scoped} SELECT u.* FROM u WHERE ($6::text IS NULL OR ${groupSql} = $6) ORDER BY u.at DESC, u.version DESC LIMIT $7 OFFSET $8`,
+      const [counted, { rows }] = await inSequence([
+        () => query.counts === false ? null : tx.query(`${scoped} SELECT ${groupSql} AS g, count(*)::int AS n FROM u GROUP BY 1`, base),
+        () => tx.query(`${scoped} SELECT u.* FROM u WHERE ($6::text IS NULL OR ${groupSql} = $6) ORDER BY u.at DESC, u.version DESC LIMIT $7 OFFSET $8`,
           [...base, query.status ?? null, query.limit, query.offset]),
       ]);
       for (const c of counted?.rows ?? []) groups[c.g as FeedStatusGroup] = Number(c.n);

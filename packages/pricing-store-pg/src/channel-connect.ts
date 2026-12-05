@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Instant } from '@repracer/channel-port';
-import { inTenant, type PgPool } from './db.ts';
+import { inSequence, inTenant, type PgPool } from './db.ts';
 
 /**
  * Р-175…Р-177 (шаг 43): подключение канала продавцом.
@@ -267,8 +267,8 @@ export class PgChannelConnectStore {
 
   async connections(tenantId: string): Promise<{ accounts: ConnectionRow[]; pending: PendingRequestRow[] }> {
     return inTenant(this.adminPool, tenantId, async (tx) => {
-      const [accounts, pending] = await Promise.all([
-        tx.query(
+      const [accounts, pending] = await inSequence([
+        () => tx.query(
           `SELECT ca.channel_account_id, ca.channel, ca.region, ca.marketplaces, ca.external_account_id, ca.auth_status, ca.access_blockers,
                   ca.write_mode, ca.connected_at,
                   -- Р-176: «нашли N офферов» — каталог, который записало ОБНАРУЖЕНИЕ (0134, 0140). Шаг 47: раньше считались наблюдения
@@ -304,7 +304,7 @@ export class PgChannelConnectStore {
                ON cr.tenant_id = ca.tenant_id AND cr.channel_account_id = ca.channel_account_id AND cr.superseded_at IS NULL
             WHERE ca.tenant_id = $1 AND ca.disconnected_at IS NULL
             ORDER BY ca.connected_at`, [tenantId]),
-        tx.query(
+        () => tx.query(
           `SELECT authorization_request_id, channel, marketplaces, requested_at, expires_at,
                   CASE WHEN status = 'PENDING' AND expires_at < now() THEN 'EXPIRED' ELSE status END AS status, failure_code
              FROM tenant_data.channel_authorization_request
