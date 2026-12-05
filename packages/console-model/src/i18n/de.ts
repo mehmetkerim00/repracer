@@ -1652,6 +1652,7 @@ export const de: Messages = {
       summaryLabels: { proposed: 'Vorschlag', decision: 'Entscheidung' },
       evidence: { show: (steps: number, remarks: number) => `Alle Belege zeigen – ${steps} Schritte${remarks > 0 ? `, ${remarks} mit Hinweisen` : ''}`, hide: 'Belege ausblenden' },
       headlineNoChange: (text: string) => `Der Preis blieb: ${text}`,
+      headlineShadowProposed: (held: string | null, store: string | null) => `Bereits ${held ?? 'früher'} vorgeschlagen, im Schattenmodus zurückgehalten; ${store ? `der Preis in Ihrem Shop bleibt ${store}` : 'der Preis in Ihrem Shop hat sich nicht geändert'}`,
       nothingSent: 'An den Kanal wurde nichts gesendet', noReply: 'Keine Antwort erwartet', replyNotShown: 'Die Antwort wird hier nicht mehr angezeigt', writeMissing: 'Der Preis wurde freigegeben; seine Übertragung wird hier nicht mehr gezeigt — abgeschlossene Übertragungen bleiben etwa einen Tag auf dieser Seite',
       writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,
       writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; Versuche ${attempts}${sent ? `; gesendet ${sent}` : ''}`,

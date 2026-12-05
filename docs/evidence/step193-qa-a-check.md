@@ -47,3 +47,23 @@
 | новый | пусто | 17 из 17 |
 
 Новый тест — 4 из 4. Проверка типов всего репозитория — 0 ошибок, правила репозитория и полоса CI — 41 из 41.
+
+## Пункт 1: квитанция в тени — «уже предложено и удержано», а не «цена осталась»
+
+Тень снова пришла к цене, которую уже держит (`SHADOW_ALREADY_PROPOSED`, Р-171). Квитанция говорила «No change. The price stayed: Already
+proposed in shadow mode», и выходило, будто движок ничего не хотел. Теперь итог квитанции и строка «Decision» карточки называют обе суммы:
+
+> Already proposed $18.99, held in shadow mode; your store price stays $21.99
+
+- Удержанная цена — параметр причины, цена магазина — та, от которой считало намерение. Обе — из горячего намерения (3 дня, Р-28).
+- У решения старше трёх суток сумм нет, и фраза их не выдумывает: «Already proposed earlier, held in shadow mode; your store price did not
+  change».
+- DE, ES и FR — своими фразами. Пилюля статуса — прежняя «No change» (Р-252): цена в магазине не менялась. Прочие причины «без изменения»
+  говорят по-прежнему.
+
+**Красное сначала:** `packages/console-model/src/shadow-receipt-step193.test.ts` — 0 из 3 на прежнем коде, фраза ровно та, что видел владелец
+(«The price stayed: Already proposed in shadow mode»). После: 3 из 3, модель консоли — 155 из 155.
+
+**Через консоль [Р-136]:** живой прогон демо США (`apps/console/test/demo-us-live.pg.test.ts`) находит в журнале решение тени «Already proposed in
+shadow mode» за последние сутки, открывает его квитанцию по HTTP и сверяет итог с образцом
+`Already proposed $X, held in shadow mode; your store price stays $Y` — 17 из 17.

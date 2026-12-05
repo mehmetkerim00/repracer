@@ -416,6 +416,18 @@ test('шаг 96: периоды и поиск через консоль — те
   assert.ok(parts[0]!.page.total > 0 && parts[1]!.page.total > 0, 'на прожатой неделе есть и изменения, и «без изменения»');
   const en = messagesFor('en');
   assert.ok(parts[1]!.items.every((d) => d.outcome === en.ui.outcomes.NO_CHANGE), JSON.stringify(parts[1]!.items.slice(0, 3).map((d) => d.outcome)));
+  // Шаг 193 (п. 1): квитанция решения тени, которое снова пришло к удержанной цене, называет обе суммы, а не «The price stayed». Решение — за
+  // последние сутки: суммы живут в горячем намерении три дня [Р-28]
+  let shadowProposed: string | null = null;
+  for (let offset = 0; offset < 2_000 && shadowProposed === null; offset += 50) {
+    const page = await get<DecisionListView>(`decisions?offset=${offset}&limit=50&period=24h&outcome=NO_CHANGE`);
+    shadowProposed = page.items.find((d) => d.reason === (en.titles as Record<string, string>).SHADOW_ALREADY_PROPOSED)?.decisionId ?? null;
+    if (page.items.length < 50) break;
+  }
+  assert.ok(shadowProposed, 'the shadow week of amazon.com has a decision «already proposed in shadow mode» within the last day');
+  const proposedTrace = (await call<DecisionTrace>('GET', `/api/worlds/${w}/decisions/${shadowProposed}`, token)).body;
+  assert.match(proposedTrace.headline, /^Already proposed \$\d+\.\d{2}, held in shadow mode; your store price stays \$\d+\.\d{2}$/, proposedTrace.headline);
+  assert.equal(proposedTrace.summary.decision, proposedTrace.headline);
   // окна пресетов вложены: сутки запрашиваются раньше недели, поэтому новое решение между запросами порядок не ломает
   const dayTotal = (await decisions('period=24h')).page.total;
   assert.ok(dayTotal <= (await decisions('period=7d')).page.total);

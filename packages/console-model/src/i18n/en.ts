@@ -1718,6 +1718,8 @@ export const en = {
       summaryLabels: { proposed: 'Proposed', decision: 'Decision' },
       evidence: { show: (steps: number, remarks: number) => `Show full evidence — ${steps} steps${remarks > 0 ? `, ${remarks} with remarks` : ''}`, hide: 'Hide full evidence' },
       headlineNoChange: (text: string) => `The price stayed: ${text}`,
+      // Шаг 193 (п. 1): тень снова пришла к удержанной цене — обе суммы; без горячего намерения — без сумм
+      headlineShadowProposed: (held: string | null, store: string | null) => `Already proposed ${held ?? 'earlier'}, held in shadow mode; ${store ? `your store price stays ${store}` : 'your store price did not change'}`,
       nothingSent: 'Nothing was sent to the channel', noReply: 'No reply expected', replyNotShown: 'The reply is no longer shown here', writeMissing: 'The price was approved; its update is no longer shown here — finished updates stay on this screen for about a day',
       writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,
       writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; attempts ${attempts}${sent ? `; sent ${sent}` : ''}`,

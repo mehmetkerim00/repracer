@@ -1707,6 +1707,7 @@ export const fr: Messages = {
       summaryLabels: { proposed: 'Proposition', decision: 'Décision' },
       evidence: { show: (steps: number, remarks: number) => `Afficher toutes les preuves — ${steps} étapes${remarks > 0 ? `, ${remarks} avec remarques` : ''}`, hide: 'Masquer les preuves' },
       headlineNoChange: (text: string) => `Le prix est resté inchangé : ${text}`,
+      headlineShadowProposed: (held: string | null, store: string | null) => `Déjà proposé ${held ?? 'plus tôt'}, retenu en mode fantôme ; ${store ? `le prix de votre boutique reste ${store}` : 'le prix de votre boutique n’a pas changé'}`,
       nothingSent: 'Rien n’a été envoyé au canal', noReply: 'Aucune réponse attendue', replyNotShown: 'La réponse n’est plus affichée ici', writeMissing: 'Le prix a été approuvé ; sa mise à jour n’est plus affichée ici — les mises à jour terminées restent sur cet écran environ une journée',
       writeVersion: (version: number, price: string) => `Version ${version} : ${price}`,
       writeDetail: (status: string, attempts: number, sent: string | null) => `${status} ; tentatives ${attempts}${sent ? ` ; envoyé le ${sent}` : ''}`,

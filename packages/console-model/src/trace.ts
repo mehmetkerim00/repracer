@@ -410,9 +410,20 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
 
   const last = writes[writes.length - 1];
   const status = (s: string) => (m.ui.writeStatus as Record<string, string | undefined>)[s] ?? s;
+  /**
+   * Шаг 193 (п. 1, проверка QA-A владельцем): тень снова пришла к цене, которую уже держит, — это не «цена осталась», а «уже предложено и
+   * удержано тенью, в магазине — прежняя». Суммы — из горячего намерения (3 дня, Р-28): удержанная — параметр причины, цена магазина — та,
+   * от которой считало намерение. Без намерения сумм нет, и фраза их не выдумывает
+   */
+  const noChangeCode = e ? e.strategy.reason.code : d.noChangeReason;
+  const shadowProposed = (): string => {
+    const heldMinor = fresh.get('SHADOW_ALREADY_PROPOSED')?.heldMinor;
+    const storeMinor = detail.intent?.currentMinor ?? e?.strategy.currentMinor ?? null;
+    return t.headlineShadowProposed(typeof heldMinor === 'number' ? money(heldMinor) : null, typeof storeMinor === 'number' ? money(storeMinor) : null);
+  };
   const headline = d.outcome === 'APPROVED'
     ? last?.status === 'APPLIED' ? t.headlineApplied(money(d.finalMinor)) : last ? t.headlineApproved(money(d.finalMinor), status(last.status)) : t.headlineNoWrite(money(d.finalMinor))
-    : d.outcome === 'NO_CHANGE' ? t.headlineNoChange(e ? say(e.strategy.reason).text : kept ?? say(d.reason).text)
+    : d.outcome === 'NO_CHANGE' ? noChangeCode === 'SHADOW_ALREADY_PROPOSED' ? shadowProposed() : t.headlineNoChange(e ? say(e.strategy.reason).text : kept ?? say(d.reason).text)
       : say(e?.gate.reason ?? d.reason).text;
   const clearanceStep = [...(e?.strategy.steps ?? []), ...(detail.intent?.explanation ?? [])].find((r) => r.code === 'CLEARANCE_FLOOR') ?? null;
   const cl = detail.clearance ?? null;
