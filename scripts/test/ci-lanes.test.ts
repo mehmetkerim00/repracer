@@ -4,10 +4,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ACTIONS_APP_ID, protectionBody, protectionFindings, REQUIRED_CHECKS } from '../branch-protection.mjs';
+import { ACTIONS_APP_ID, changesOutsideChecks, checksPatchBody, protectionBody, protectionFindings, REQUIRED_CHECKS, settingsOutsideChecks } from '../branch-protection.mjs';
 import { catalogTestRefs, laneOf, LIGHT_PLACES } from '../ci-lane.mjs';
 import { gate, isFastForward, mergeDecision } from '../merge-when-green.mjs';
 import { failedJobs, NIGHT_LABEL, nightIssueCommands, nightIssuePlan } from '../night-watch.mjs';
+import { FAST_SHARDS } from '../test-scopes.mjs';
 
 /**
  * Р-236 (шаг 110): две полосы CI. Полосу шага решает скрипт по списку путей диффа, а не суждение: лёгкая — только явный список мест
@@ -102,7 +103,11 @@ test('Р-236, шаг 110.1: защита main — обязательные пр�
   assert.deepEqual([...REQUIRED_CHECKS].sort(), pushChecks(ci), 'обязательные проверки защиты = задания каждого push в ci.yml');
   // Зубы [Р-94]: третий шард или новое задание каждого push без строки в защите — расхождение (push в main ждал бы проверку, которой
   // нет, или новое задание не держало бы main)
-  assert.notDeepEqual([...REQUIRED_CHECKS].sort(), pushChecks(ci.replace('shard: [1, 2]', 'shard: [1, 2, 3]').replace('/2)', '/3)')));
+  // Шаг 194.2: зубы — от числа шардов, а не от двух (с тремя шардами прежняя замена «[1, 2] → [1, 2, 3]» ничего не меняла бы)
+  const shardsIn = (n: number) => Array.from({ length: n }, (_, i) => i + 1).join(', ');
+  const oneMore = ci.replace(`shard: [${shardsIn(FAST_SHARDS)}]`, `shard: [${shardsIn(FAST_SHARDS + 1)}]`).replace(`/${FAST_SHARDS})`, `/${FAST_SHARDS + 1})`);
+  assert.notEqual(oneMore, ci, 'зубы меняют ci.yml');
+  assert.notDeepEqual([...REQUIRED_CHECKS].sort(), pushChecks(oneMore));
   assert.notDeepEqual([...REQUIRED_CHECKS].sort(), pushChecks(ci.replace(/^ {2}full:\n((?: {4}.*\n|\n)*)/m, (job) => job.replace(/^ {4}if:.*\n/m, ''))));
 
   // Живая защита в форме ответа GET …/protection
@@ -124,6 +129,37 @@ test('Р-236, шаг 110.1: защита main — обязательные пр�
   assert.deepEqual(without({ allow_force_pushes: { enabled: true } }), ['force-push разрешён']);
   assert.deepEqual(without({ allow_deletions: { enabled: true } }), ['удаление ветки разрешено']);
   assert.deepEqual(without({ required_pull_request_reviews: { required_approving_review_count: 0 } }), ['требуется pull request — ворота пушат напрямую и упрутся в защиту']);
+});
+
+/**
+ * Шаг 194.2 (решение владельца по #46): смена числа шардов меняет у защиты main ТОЛЬКО имена обязательных проверок. `set-checks` шлёт
+ * PATCH одного раздела (а не PUT всей защиты, который сбросил бы настройки, которых нет в protectionBody) и после сверяет снимки
+ */
+test('шаг 194.2: set-checks меняет только список обязательных проверок; всё остальное в защите сверяется до и после', () => {
+  const live = {
+    url: 'https://api.github.test/protection',
+    required_status_checks: { url: 'https://api.github.test/rsc', strict: false, contexts: ['guards', 'fast (1/2)'],
+      checks: [{ context: 'guards', app_id: ACTIONS_APP_ID }, { context: 'fast (1/2)', app_id: ACTIONS_APP_ID }] },
+    enforce_admins: { url: 'https://api.github.test/ea', enabled: true },
+    allow_force_pushes: { enabled: false }, allow_deletions: { enabled: false }, required_linear_history: { enabled: false },
+  };
+  // Тело PATCH: новые проверки, strict — как у живой защиты (у main — false; true сделал бы push зависимым от «ветка обновлена»)
+  assert.deepEqual(checksPatchBody(live), { strict: false, checks: REQUIRED_CHECKS.map((context) => ({ context, app_id: ACTIONS_APP_ID })) });
+  assert.equal(checksPatchBody({ ...live, required_status_checks: { ...live.required_status_checks, strict: true } }).strict, true);
+  assert.ok(REQUIRED_CHECKS.includes(`fast (${FAST_SHARDS}/${FAST_SHARDS})`) && REQUIRED_CHECKS.filter((c) => c.startsWith('fast (')).length === FAST_SHARDS);
+  // Смена только проверок (и их зеркала contexts, и служебных ссылок) — не изменение вне списка
+  const swapped = { ...live, url: 'https://api.github.test/other', required_status_checks: { ...live.required_status_checks, contexts: ['x'], checks: [{ context: 'x', app_id: ACTIONS_APP_ID }] } };
+  assert.deepEqual(changesOutsideChecks(live, swapped), []);
+  // Зубы [Р-94]: любое другое изменение названо путём и значениями
+  assert.deepEqual(changesOutsideChecks(live, { ...swapped, enforce_admins: { enabled: false } }), ['enforce_admins.enabled: true → false']);
+  assert.deepEqual(changesOutsideChecks(live, { ...swapped, required_status_checks: { ...swapped.required_status_checks, strict: true } }),
+    ['required_status_checks.strict: false → true']);
+  assert.deepEqual(changesOutsideChecks(live, { ...swapped, required_pull_request_reviews: { required_approving_review_count: 1 } }),
+    ['required_pull_request_reviews.required_approving_review_count: — → 1']);
+  assert.deepEqual(changesOutsideChecks(live, { ...swapped, required_linear_history: undefined }), ['required_linear_history.enabled: false → —']);
+  // Dry-run показывает остающиеся настройки без списка проверок и без ссылок
+  assert.deepEqual(settingsOutsideChecks(live), ['allow_deletions.enabled: false', 'allow_force_pushes.enabled: false', 'enforce_admins.enabled: true',
+    'required_linear_history.enabled: false', 'required_status_checks.strict: false']);
 });
 
 test('Р-236, шаг 110.3: режим исправления — при красной ночи сливается только исправление открытого Issue и только по обоим зелёным прогонам', () => {

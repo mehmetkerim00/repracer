@@ -948,13 +948,42 @@ test('шаг 106: быстрая область делится на шарды �
   assert.equal(shards.length, FAST_SHARDS);
   assert.deepEqual(partition(shards), { lost: [], twice: [], empty: 0 }, 'каждый файл быстрой области — ровно в одном шарде');
   // Зубы [Р-94]: потерянный и повторённый файл правило видит
-  assert.deepEqual(partition([shards[0]!.slice(1), shards[1]!]).lost, [shards[0]![0]]);
-  assert.deepEqual(partition([shards[0]!, [...shards[1]!, shards[0]![0]!]]).twice, [shards[0]![0]]);
+  // Шаг 194.2: зубы — при любом числе шардов (прежние брали только шарды 1 и 2, и с третьим «теряли» весь третий)
+  assert.deepEqual(partition([shards[0]!.slice(1), ...shards.slice(1)]).lost, [shards[0]![0]]);
+  assert.deepEqual(partition([...shards.slice(0, -1), [...shards.at(-1)!, shards[0]![0]!]]).twice, [shards[0]![0]]);
 
   const ci = read('.github/workflows/ci.yml');
   const matrix = /shard:\s*\[([0-9,\s]+)\]/.exec(ci)?.[1]?.split(',').map((s) => Number(s.trim()));
   assert.deepEqual(matrix, Array.from({ length: FAST_SHARDS }, (_, i) => i + 1), 'матрица задания fast — шарды 1…FAST_SHARDS');
   assert.ok(ci.includes(`--scope=fast --ci --shard=\${{ matrix.shard }}/${FAST_SHARDS}`), 'задание fast передаёт свой шард test-all');
+});
+
+/**
+ * Шаг 194.2 (красная ночь 2026-12-06, Issue #46; решение владельца — три шарда): `fast (2/2)` снят пределом задания 40 минут без упавших
+ * тестов — шарды выросли до 38 минут на медленном раннере, и снятие решала одна медленная машина. Правило [Р-146]: самый тяжёлый шард по
+ * весам, растянутый медленным раннером, вместе с подготовкой задания укладывается в предел задания fast из ci.yml. Красное на двух шардах
+ * с весами шага; зубы — те же файлы и веса двумя шардами.
+ */
+test('шаг 194.2: самый тяжёлый быстрый шард на медленном раннере укладывается в предел задания', async () => {
+  const { FAST_JOB_LIMIT_MINUTES, FAST_SETUP_MINUTES, FAST_SLOW_RUNNER_FACTOR, fastShardPlan, filesForScope } = await import('../test-scopes.mjs');
+  const { includedTestFiles } = await import('../check-test-inclusion.mjs');
+  const { fileURLToPath } = await import('node:url');
+  const { existsSync } = await import('node:fs');
+  const { dirname, join, relative } = await import('node:path');
+  const rootPath = fileURLToPath(root);
+  const workspaceOf = (file: string) => {
+    let dir = dirname(join(rootPath, file));
+    while (dir !== rootPath.replace(/\/$/, '') && !existsSync(join(dir, 'package.json'))) dir = dirname(dir);
+    return relative(rootPath, dir) || '.';
+  };
+  const fast: string[] = filesForScope([...includedTestFiles(rootPath).included], 'fast');
+  const fastJob = /^ {2}fast:\n((?: {4}.*\n|\n)*)/m.exec(read('.github/workflows/ci.yml'))?.[1] ?? '';
+  assert.equal(Number(/^ {4}timeout-minutes: (\d+)$/m.exec(fastJob)?.[1]), FAST_JOB_LIMIT_MINUTES, 'предел задания fast в ci.yml — FAST_JOB_LIMIT_MINUTES');
+  const slowMinutes = (plan: Array<{ minutes: number }>) => plan.map((s) => Math.round((s.minutes * FAST_SLOW_RUNNER_FACTOR + FAST_SETUP_MINUTES) * 10) / 10);
+  const now = slowMinutes(fastShardPlan(fast, workspaceOf));
+  assert.ok(Math.max(...now) <= FAST_JOB_LIMIT_MINUTES, `шарды на медленном раннере: ${now.join(' / ')} мин при пределе ${FAST_JOB_LIMIT_MINUTES}`);
+  // Зубы [Р-94]: те же файлы и веса двумя шардами предел не держат — так было в ночь 2026-12-06
+  assert.ok(Math.max(...slowMinutes(fastShardPlan(fast, workspaceOf, 2))) > FAST_JOB_LIMIT_MINUTES, 'двумя шардами — сверх предела');
 });
 
 /**

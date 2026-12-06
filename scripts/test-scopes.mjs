@@ -144,45 +144,77 @@ export function filesForScope(included, scope) {
  * Единице без веса — FAST_UNIT_DEFAULT_MINUTES. Деление жадное: тяжёлые
  * единицы первыми в более лёгкий шард, при равенстве — в меньший номер; каждый файл — ровно в одном шарде (правило репозитория).
  * Веса — не предел и не обещание: при сильном перекосе шардов в CI таблицу обновляют по свежему журналу.
+ *
+ * Шаг 194.2 (красная ночь 2026-12-06, Issue #46; решение владельца — три шарда): `fast (2/2)` снят пределом 40 минут без упавших тестов —
+ * шарды выросли до 38 минут на медленном раннере. Шардов три, и `tests/contract` больше не одна единица (FAST_SPLIT_WORKSPACES): одна она
+ * шла 17–31 минуту, из них 15–27 — один файл `scheduler-live.pg.test.ts`; с единицей рабочего пространства третий шард ничего бы не дал.
+ * Файлы такого пространства, попавшие в один шард, по-прежнему идут ОДНИМ прогоном node (test-all группирует по рабочему пространству).
+ * Веса — журнал быстрого прогона по запросу 47671012430 (оба шарда на раннерах одной скорости: 23,0 и 23,7 мин тестов); у рабочего
+ * пространства — длительность его прогона, у файла `tests/contract` — сумма его тестов верхнего уровня (последовательно, с запасом).
+ * Предел держит правило репозитория: самый тяжёлый шард × FAST_SLOW_RUNNER_FACTOR + FAST_SETUP_MINUTES ≤ FAST_JOB_LIMIT_MINUTES.
  */
-export const FAST_SHARDS = 2;
-const FAST_UNIT_DEFAULT_MINUTES = 0.1;
+export const FAST_SHARDS = 3;
+/** Шаг 194.2: предел задания fast в ci.yml (`timeout-minutes`, правило сверяет), подготовка задания до тестов (установка, база, сборка
+ * интерфейса, у одного шарда — проверка типов: 2–3,3 мин в журналах 6 декабря) и во сколько медленный раннер медленнее того, по которому
+ * взяты веса (те же единицы 6 декабря: ×1,3–1,9, шард целиком ×1,5) */
+export const FAST_JOB_LIMIT_MINUTES = 40;
+export const FAST_SETUP_MINUTES = 4;
+export const FAST_SLOW_RUNNER_FACTOR = 1.6;
+/** Шаг 194.2: рабочие пространства, которые делятся на шарды по файлам, а не целиком */
+const FAST_SPLIT_WORKSPACES = new Set(['tests/contract']);
+/** Единица без веса: в журнале 47671012430 мелкие рабочие пространства и остальные файлы `tests/contract` — 0,00–0,02 мин */
+const FAST_UNIT_DEFAULT_MINUTES = 0.05;
 const FAST_UNIT_MINUTES = {
-  'tests/contract': 17.6,
-  'apps/console': 8.4,
-  'apps/console/test/console-live.pg.test.ts': 4.1,
+  'tests/contract/src/scheduler-live.pg.test.ts': 17.3,
+  'apps/console': 9.1,
+  '.': 4.8,
+  'apps/console/test/console-live.pg.test.ts': 3.4,
   'apps/console/test/onboarding-live.pg.test.ts': 3.1,
-  '.': 1.7,
+  'tests/contract/src/amazon-summary-priority-live.pg.test.ts': 2.8,
+  'tests/contract/src/killtest.pg.test.ts': 1.7,
   'apps/operator': 1.7,
+  'tests/contract/src/amazon-report-discovery.pg.test.ts': 1.6,
+  'tests/contract/src/amazon-summary-poll-live.pg.test.ts': 1.2,
+  'tests/contract/src/background-live.pg.test.ts': 1.1,
   'apps/console/test/pilot-live.pg.test.ts': 0.9,
   'tests/contract/src/cost-import-live.pg.test.ts': 0.8,
-  'packages/pricing-store-pg': 0.6,
+  'packages/pricing-store-pg': 0.7,
   'apps/console/test/connect-live.pg.test.ts': 0.6,
   'apps/console/test/pilot-us-live.pg.test.ts': 0.3,
   'apps/console/test/pilot-ebay-live.pg.test.ts': 0.3,
   'apps/console/test/stock-only-live.pg.test.ts': 0.2,
+  'apps/operator/test/operator-live.pg.test.ts': 0.2,
   'apps/console/test/guest-demo-live.pg.test.ts': 0.1,
-  'apps/operator/test/operator-live.pg.test.ts': 0.1,
+  'packages/pricing-store-pg/test/console-fresh-stats.pg.test.ts': 0.1,
+  'services/scheduler': 0.1,
+  'tests/contract/src/console.pg.test.ts': 0.1,
 };
 
 /**
- * Шарды быстрой области: массив из FAST_SHARDS списков файлов. `workspaceOf(file)` — рабочее пространство файла относительно корня
- * ('.' — корень), как его считает test-all
+ * План шардов быстрой области: по шарду — вес в минутах и файлы. `workspaceOf(file)` — рабочее пространство файла относительно корня
+ * ('.' — корень), как его считает test-all. `shards` — только для правила репозитория (сравнение с другим числом шардов)
  */
-export function fastShards(files, workspaceOf) {
+export function fastShardPlan(files, workspaceOf, shards = FAST_SHARDS) {
   const units = new Map();
   for (const f of files) {
-    const key = MEASURED_FILES.has(f) ? f : workspaceOf(f);
+    const workspace = workspaceOf(f);
+    const key = MEASURED_FILES.has(f) || FAST_SPLIT_WORKSPACES.has(workspace) ? f : workspace;
     units.set(key, [...(units.get(key) ?? []), f]);
   }
-  const order = [...units.keys()].sort((a, b) => ((FAST_UNIT_MINUTES[b] ?? FAST_UNIT_DEFAULT_MINUTES) - (FAST_UNIT_MINUTES[a] ?? FAST_UNIT_DEFAULT_MINUTES)) || a.localeCompare(b));
-  const shards = Array.from({ length: FAST_SHARDS }, () => ({ minutes: 0, files: [] }));
+  const weight = (key) => FAST_UNIT_MINUTES[key] ?? FAST_UNIT_DEFAULT_MINUTES;
+  const order = [...units.keys()].sort((a, b) => (weight(b) - weight(a)) || a.localeCompare(b));
+  const plan = Array.from({ length: shards }, () => ({ minutes: 0, files: [] }));
   for (const key of order) {
-    const lightest = shards.reduce((best, s, i) => (s.minutes < shards[best].minutes ? i : best), 0);
-    shards[lightest].minutes += FAST_UNIT_MINUTES[key] ?? FAST_UNIT_DEFAULT_MINUTES;
-    shards[lightest].files.push(...units.get(key));
+    const lightest = plan.reduce((best, s, i) => (s.minutes < plan[best].minutes ? i : best), 0);
+    plan[lightest].minutes += weight(key);
+    plan[lightest].files.push(...units.get(key));
   }
-  return shards.map((s) => s.files);
+  return plan;
+}
+
+/** Шарды быстрой области: массив из FAST_SHARDS списков файлов */
+export function fastShards(files, workspaceOf) {
+  return fastShardPlan(files, workspaceOf).map((s) => s.files);
 }
 
 /**

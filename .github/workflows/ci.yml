@@ -41,11 +41,13 @@ jobs:
     # Шаг 106 (решение владельца после шага 105): быстрая область — FAST_SHARDS параллельными заданиями, у каждого прежние 40 минут.
     # Предел не поднят: быстрый прогон растёт с каждым шагом (30–37 мин одним заданием), и push-прогон шага 105 снят на 40-й минуте
     # медленным раннером. Деление — scripts/test-scopes.mjs (fastShards), что шарды покрывают область без потерь — правило репозитория
-    name: fast (${{ matrix.shard }}/2)
+    # Шаг 194.2 (красная ночь 2026-12-06, Issue #46; решение владельца): ТРИ шарда — fast (2/2) снят пределом на 40-й минуте без упавших
+    # тестов; tests/contract делится по файлам. Предел прежний; что самый тяжёлый шард в него укладывается — правило репозитория
+    name: fast (${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     timeout-minutes: 40
     services:
       postgres:
@@ -94,7 +96,7 @@ jobs:
       - name: Console UI build (Р-159)
         run: npm run build -w apps/console
       - name: Tests without infrastructure beyond PostgreSQL (Р-137), shard of the fast scope (step 106)
-        run: node scripts/test-all.mjs --scope=fast --ci --shard=${{ matrix.shard }}/2
+        run: node scripts/test-all.mjs --scope=fast --ci --shard=${{ matrix.shard }}/3
 
   # Задача E шага 30 [OQ-203]: быстрый прогон не должен пропускать регрессию в защитах, которыми держится цена
   guards:

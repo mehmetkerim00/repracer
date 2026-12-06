@@ -9,6 +9,8 @@
 //   node scripts/branch-protection.mjs check [ветка]    — сверить живую защиту с этой; печатает находки, код 1 при расхождении
 //   node scripts/branch-protection.mjs apply [ветка]    — включить (PUT, права admin на репозиторий)
 //   node scripts/branch-protection.mjs remove <ветка>   — снять (только не main: снятие защиты main — решение владельца руками)
+//   node scripts/branch-protection.mjs set-checks [ветка] [--dry-run] — заменить ТОЛЬКО список обязательных проверок (PATCH раздела
+//       required_status_checks, `strict` как был); после — сверка: вне списка проверок защита та же, находок нет (шаг 194.2)
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +54,40 @@ export function protectionFindings(live, checks = REQUIRED_CHECKS) {
   return findings;
 }
 
+/**
+ * Шаг 194.2 (решение владельца по #46 — три шарда): у защиты меняются только имена обязательных проверок fast. Снимок защиты для
+ * сравнения «до/после» — ответ GET …/protection без служебных ссылок (`*url`) и без `contexts` (устаревшее зеркало `checks`)
+ */
+export function protectionShape(live) {
+  const strip = (v) => (Array.isArray(v) ? v.map(strip)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !/url$/.test(k) && k !== 'contexts').map(([k, x]) => [k, strip(x)]))
+      : v);
+  return strip(live);
+}
+
+const flatten = (v, path = '', out = {}) => {
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of Object.keys(v)) flatten(v[k], path ? `${path}.${k}` : k, out);
+  else out[path] = JSON.stringify(v);
+  return out;
+};
+
+/** Шаг 194.2: настройки защиты, кроме списка обязательных проверок, — «путь: значение»; их смена проверок не трогает */
+export function settingsOutsideChecks(live) {
+  return Object.entries(flatten(protectionShape(live))).filter(([p]) => p !== 'required_status_checks.checks').sort(([a], [b]) => a.localeCompare(b)).map(([p, v]) => `${p}: ${v}`);
+}
+
+/** Шаг 194.2: что изменилось между двумя снимками защиты вне списка обязательных проверок — после `set-checks` должно быть пусто */
+export function changesOutsideChecks(before, after) {
+  const a = flatten(protectionShape(before)), b = flatten(protectionShape(after));
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((p) => p !== 'required_status_checks.checks' && a[p] !== b[p]).sort()
+    .map((p) => `${p}: ${a[p] ?? '—'} → ${b[p] ?? '—'}`);
+}
+
+/** Шаг 194.2: тело PATCH …/protection/required_status_checks — новые проверки, `strict` как у живой защиты */
+export function checksPatchBody(live, checks = REQUIRED_CHECKS) {
+  return { strict: live.required_status_checks?.strict ?? false, checks: checks.map((context) => ({ context, app_id: ACTIONS_APP_ID })) };
+}
+
 const repo = () => execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], { encoding: 'utf8', timeout: 60_000 }).trim();
 
 function liveProtection(branch) {
@@ -64,7 +100,23 @@ function liveProtection(branch) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [command, branch = 'main'] = process.argv.slice(2);
+  const [command, branch = 'main'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+  if (command === 'set-checks') {
+    const before = liveProtection(branch);
+    if (before === null) throw new Error('ветка не защищена — сначала apply');
+    const names = (p) => (p?.required_status_checks?.checks ?? []).map((c) => c.context);
+    const body = checksPatchBody(before);
+    if (process.argv.includes('--dry-run')) {
+      console.log(JSON.stringify({ branch, dryRun: true, checks: { before: names(before), after: body.checks.map((c) => c.context) }, unchanged: settingsOutsideChecks(before) }, null, 1));
+      process.exit(0);
+    }
+    execFileSync('gh', ['api', '--method', 'PATCH', `repos/${repo()}/branches/${branch}/protection/required_status_checks`, '--input', '-'], { input: JSON.stringify(body), stdio: ['pipe', 'ignore', 'inherit'], timeout: 60_000 });
+    const after = liveProtection(branch);
+    const outside = changesOutsideChecks(before, after);
+    const findings = protectionFindings(after);
+    console.log(JSON.stringify({ branch, checks: { before: names(before), after: names(after) }, changedOutsideChecks: outside, findings }, null, 1));
+    process.exit(outside.length > 0 || findings.length > 0 ? 1 : 0);
+  }
   if (command === 'apply') {
     execFileSync('gh', ['api', '--method', 'PUT', `repos/${repo()}/branches/${branch}/protection`, '--input', '-'], { input: JSON.stringify(protectionBody()), stdio: ['pipe', 'ignore', 'inherit'], timeout: 60_000 });
   } else if (command === 'remove') {
@@ -73,7 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(JSON.stringify({ branch, removed: true }));
     process.exit(0);
   } else if (command !== 'check') {
-    throw new Error('usage: branch-protection.mjs check|apply|remove [branch]');
+    throw new Error('usage: branch-protection.mjs check|apply|remove|set-checks [branch] [--dry-run]');
   }
   const findings = protectionFindings(liveProtection(branch));
   console.log(JSON.stringify({ branch, required: REQUIRED_CHECKS, findings }));
