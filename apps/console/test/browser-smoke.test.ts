@@ -2166,8 +2166,22 @@ test('step 102 (C): the floor page enables clearance with the loss per piece; th
   await b.evaluate(`(document.querySelector('section.clearance input[type=checkbox]').click(), true)`);
   await type('section.clearance input[placeholder]', 'Clearing summer stock');
   await new Promise((x) => setTimeout(x, 200));
-  await b.click(t.enable, 'section.clearance button');
-  await b.waitText(t.on);
+  /**
+   * Шаг 194 (красная ночь #45, 2026-12-06): ответ на включение несёт «Clearance is on.», а страница пола перечитывается позже — с прежними данными
+   * на экране (`keepPrevious`, без скелета), и `settled` её не ждёт. Ожидание текста ловило ответ, пилюля заголовка проверялась до перечитывания.
+   * Перечитывание задержано — гонка ночи воспроизводится на каждом прогоне; ждём состояние раздела, которое рисует только перечитанная страница
+   */
+  const base102 = currentApi;
+  currentApi = (req) => (req.method === 'GET' && /\/bounds\/[^/?]+(\?|$)/.test(req.url) ? new Promise((r) => setTimeout(r, 1_500)).then(() => base102(req)) : base102(req));
+  try {
+    await b.click(t.enable, 'section.clearance button');
+    await b.waitText(t.enabled);
+    await waitFor(b, `document.querySelector('section.clearance .clearance-state') !== null`, 'the re-read floor page shows clearance as on');
+    assert.match(await b.evaluate<string>(`document.querySelector('section.clearance .clearance-state strong').textContent`), new RegExp(`^${t.on}: `),
+      'the state line comes from the re-read page');
+  } finally {
+    currentApi = base102;
+  }
   const pillColour = `(() => { const pill = document.querySelector('h2 .badge.tone-warn'); if (!pill) return null;
     const probe = document.createElement('span'); probe.style.color = 'var(--warning)'; document.body.append(probe); const attention = getComputedStyle(probe).color; probe.remove();
     return { text: pill.textContent.trim(), attention: getComputedStyle(pill).color === attention }; })()`;
