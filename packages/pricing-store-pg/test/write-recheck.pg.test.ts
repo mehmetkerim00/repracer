@@ -76,6 +76,9 @@ before(async () => {
         scope(7), // повтор после временной ошибки — тоже отправка
         scope(8), // Р-207: цена ровно на полу маржи — стратегия теперь ставит её туда сама
         scope(9), // Р-141 + Р-207: две оценки комиссии — пол стратегии по наибольшему полу, как у базы
+        scope(10), // шаг 195 (P0-10): заблокированная единица записи — запись не уходит ни диспетчером, ни мимо него
+        scope(11), // шаг 195 (P0-08b): потолок опустили между решением и отправкой — запись не уходит у самого диспетчера
+        scope(12), // шаг 195 (P0-08b): оценка комиссии истекла между решением и отправкой — пол не вычисляется, запись не уходит
       ],
       accounts: [{ channelAccountId: US_ACCOUNT, channel: 'AMAZON', region: 'NA', marketplaces: ['ATVPDKIKX0DER'] }],
       marketplaces: { ATVPDKIKX0DER: { currency: 'USD', basis: 'NET' } },
@@ -222,6 +225,46 @@ test('Р-83: min_price rose between decision and dispatch — the absolute floor
   await assertBlocked(await dispatcher().dispatchScope(world.tenantId, ws(3)), pendingWriteId, 'min_price');
 });
 
+/**
+ * Шаг 195 (P0-08b передачи QA): потолок перепроверяет сам диспетчер, а не только смоук прямым UPDATE. Максимальную цену опустили ниже
+ * ждущей записи между решением и отправкой — запись завершается перепроверкой границ (CEILING), в канал не уходит, поднимается алерт
+ */
+test('step 195 (P0-08b): max_price was lowered between decision and dispatch — the dispatcher itself does not send the write', async () => {
+  const { inFlight, pendingWriteId } = await queueBehindInFlight(11, 1600, 1610);
+  // Владелец со вторым фактором: правка без него вошла бы в окно массовой правки (Р-135) и закрыла бы его соседним тестам файла
+  await inTenant(db.pool('svc_admin', 1), world.tenantId, (tx) => tx.query(
+    `INSERT INTO tenant_data.max_price (tenant_id, scope_type, write_scope_id, currency, price_basis, amount_minor, is_active, version, created_by_membership_id)
+     VALUES ($1, 'WRITE_SCOPE', $2, 'EUR', 'GROSS', 1605, true,
+             (SELECT max(version) + 1 FROM tenant_data.max_price WHERE tenant_id = $1 AND scope_type = 'WRITE_SCOPE' AND write_scope_id = $2), $3)`,
+    [world.tenantId, ws(11), world.ownerMembershipId]), world.userId, { mfa: true });
+  await finishInFlight(inFlight);
+  const report = await dispatcher().dispatchScope(world.tenantId, ws(11));
+  const row = await writeRow(pendingWriteId);
+  // Факт — строкой: проверка мутаций читает фактическое значение утверждения
+  const fact = `${sent.some((w) => w.channelWriteId === pendingWriteId) ? 'sent' : 'not sent'}; ${row?.status} ${row?.end_reason} ${row?.end_params?.violated}`;
+  assert.equal(fact, 'not sent; DISCARDED_STALE WRITE_BLOCKED_BY_BOUND_RECHECK CEILING', 'step 195 (P0-08b): the dispatcher does not send a write above the lowered max_price');
+  assert.ok(alerts.some((a) => a.code === 'PRICE_WRITE_NOT_SENT' && a.details.channelWriteId === pendingWriteId), `ceiling: no alert — ${JSON.stringify(report.steps)}`);
+});
+
+/**
+ * Шаг 195 (P0-08b, Р-244): оценка комиссии истекла между решением и отправкой. Без действующей оценки пол маржи не вычисляется, и цена
+ * замерзает (fail-closed): диспетчер завершает запись перепроверкой границ с причиной «нет оценки комиссии», в канал ничего не уходит.
+ * Истечение — сокращением срока той же ролью и тем же путём, что посев оценки (upsert по источнику)
+ */
+test('step 195 (P0-08b): the fee estimate expired between decision and dispatch — the floor cannot be computed and the write does not go out', async () => {
+  const { inFlight, pendingWriteId } = await queueBehindInFlight(12, 1600, 1610);
+  await inTenant(db.pool('svc_admin', 1), world.tenantId, (tx) => tx.query(
+    `UPDATE channel_data.fee_estimate SET valid_until = now() - interval '1 millisecond' WHERE tenant_id = $1 AND write_scope_id = $2`,
+    [world.tenantId, ws(12)]), world.userId);
+  await finishInFlight(inFlight);
+  const report = await dispatcher().dispatchScope(world.tenantId, ws(12));
+  const row = await writeRow(pendingWriteId);
+  const fact = `${sent.some((w) => w.channelWriteId === pendingWriteId) ? 'sent' : 'not sent'}; ${row?.status} ${row?.end_reason} ${row?.end_params?.violated} ${row?.end_params?.cause}`;
+  assert.equal(fact, 'not sent; DISCARDED_STALE WRITE_BLOCKED_BY_BOUND_RECHECK FLOOR_UNRESOLVABLE FEE_ESTIMATE_MISSING',
+    'step 195 (P0-08b): the dispatcher does not send a write once the fee estimate has expired');
+  assert.ok(alerts.some((a) => a.code === 'PRICE_WRITE_NOT_SENT' && a.details.channelWriteId === pendingWriteId), `fee expiry: no alert — ${JSON.stringify(report.steps)}`);
+});
+
 test('Р-83: a retry is a dispatch too — the cost rose after a transient channel error, the retry does not go out', async () => {
   const r = await commit(store, world.tenantId, approved(await contextOf(store, world.tenantId, ws(7)), 1610));
   assert.ok(r.status === 'COMMITTED' && r.decisions[0]!.write, JSON.stringify(r));
@@ -274,4 +317,44 @@ test('Р-83: the floor arithmetic in the database equals the code — margin pri
     assert.ok(code.ok);
     assert.equal(Number(converted[i]!.v), code.amountMinor, `fx case ${JSON.stringify(f)}`);
   });
+});
+
+/**
+ * Шаг 195 (P0 передачи QA, п. 10): заблокированное предложение не пишется. Единицу блокирует путь решения (неизвестная ошибка,
+ * чужой репрайсер Р-115, рамки канала без значений Р-250, ответ не о том SKU Р-205). Требование из письма: «blocked offers are not
+ * written». Две стороны: диспетчер такую запись не отправляет, а прямая отправка мимо диспетчера (роль диспетчера, тот же UPDATE,
+ * что делает его захват) отказывает база своей причиной — страж `channel_write_before_update` [Р-94].
+ */
+test('step 195 (P0-10): a blocked write scope sends nothing — the dispatcher holds the write and a direct dispatch is refused by the database', async () => {
+  const { inFlight, pendingWriteId } = await queueBehindInFlight(10, 1600, 1610);
+  const dispatcherPool = db.pool('svc_dispatcher', 1);
+  const asDispatcher = (sql: string, id: string) => inTenant(dispatcherPool, world.tenantId, async (tx) => {
+    try {
+      await tx.query(sql, [world.tenantId, id]);
+      return 'accepted';
+    } catch (error) {
+      return (error as Error).message;
+    }
+  });
+  // Канал отказал записи в полёте (временная ошибка — она ждёт повтора), затем путь решения блокирует единицу (его право —
+  // только ACTIVE → BLOCKED, шаг 17); ждущая запись становится BLOCKED сама
+  assert.equal(await asDispatcher(`UPDATE tenant_data.channel_write SET status = 'FAILED', last_error_code = 'KFL_TIMEOUT' WHERE tenant_id = $1 AND channel_write_id = $2`,
+    inFlight.channelWriteId), 'accepted');
+  await inTenant(pool, world.tenantId, (tx) => tx.query(
+    `UPDATE tenant_data.write_scope SET status = 'BLOCKED' WHERE tenant_id = $1 AND write_scope_id = $2`, [world.tenantId, ws(10)]));
+  const report = await dispatcher().dispatchScope(world.tenantId, ws(10));
+  // Сообщение утверждения постоянное (метка проверки каталога мутаций), шаги диспетчера — в диагностике ниже
+  if (sent.some((w) => w.channelWriteId === pendingWriteId || w.channelWriteId === inFlight.channelWriteId)) console.error(JSON.stringify(report.steps));
+  assert.deepEqual(sent.filter((w) => w.channelWriteId === pendingWriteId || w.channelWriteId === inFlight.channelWriteId)
+    .map((w) => (w.channelWriteId === pendingWriteId ? 'the queued write was sent' : 'the failed write was retried')), [],
+  'step 195 (P0-10): the dispatcher sends nothing of a blocked scope');
+  // Мимо диспетчера, тем же UPDATE, что делает его захват: повтор отказавшей записи и вывод ждущей из BLOCKED — отказ базы своей причиной
+  const refused = [
+    await asDispatcher(`UPDATE tenant_data.channel_write SET status = 'DISPATCHED', attempt_count = attempt_count + 1 WHERE tenant_id = $1 AND channel_write_id = $2`, inFlight.channelWriteId),
+    await asDispatcher(`UPDATE tenant_data.channel_write SET status = 'PENDING' WHERE tenant_id = $1 AND channel_write_id = $2`, pendingWriteId),
+  ];
+  assert.deepEqual(refused.map((r) => r.replace(/^write_scope \S+ is /, 'write_scope … is ')),
+    ['write_scope … is BLOCKED: write cannot proceed', 'write_scope … is BLOCKED: write cannot proceed'],
+    'step 195 (P0-10): a direct dispatch of a write in a blocked scope');
+  assert.deepEqual([(await writeRow(inFlight.channelWriteId))?.status, (await writeRow(pendingWriteId))?.status], ['FAILED', 'BLOCKED']);
 });

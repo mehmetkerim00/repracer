@@ -1105,6 +1105,19 @@ SELECT pg_temp.expect_fail('tenant opt-out while scopes in Smart Pricing', $q$
   UPDATE tenant_data.tenant SET kaufland_smart_pricing_opt_in_at = NULL, kaufland_smart_pricing_opt_in_by = NULL $q$, 'switch all write scopes out of KAUFLAND_SMART_PRICING before opting out');
 COMMIT;
 
+-- Шаг 195 (P0-04b) [Р-258]: порог цены канала, ждавший в очереди всю остановку, после снятия не уходит — как цена. Запись создана
+-- прошлой транзакцией (выше), остановка поставлена и снята этой: момент снятия позже создания записи. Всё откатывается
+BEGIN;
+SELECT set_config('app.tenant_id', :tA, true), set_config('app.user_id', :uA, true), set_config('app.auth_mfa', 'on', true) \gset
+INSERT INTO tenant_data.price_stop (tenant_id, scope_type, stopped_by_membership_id, stop_note)
+VALUES ('a0000000-0000-0000-0000-00000000000a', 'TENANT', 'a2000000-0000-0000-0000-00000000000a', 'smoke stop released before the channel floor is sent');
+UPDATE tenant_data.price_stop SET released_at = now(), released_by_membership_id = 'a2000000-0000-0000-0000-00000000000a', release_note = 'smoke resume'
+ WHERE tenant_id = 'a0000000-0000-0000-0000-00000000000a' AND stop_note = 'smoke stop released before the channel floor is sent';
+SELECT pg_temp.expect_fail('dispatch of a channel price floor write queued before a released stop (Р-258, step 195)', $q$
+  UPDATE tenant_data.channel_write SET status = 'DISPATCHED', attempt_count = 1 WHERE field = 'CHANNEL_MIN_PRICE' AND status = 'PENDING' $q$,
+  'is superseded by it');
+ROLLBACK;
+
 -- Р-118, OQ-166 (ревью шага 23, находка 7): недоверие каналу держит и порог цены канала — создание и отправку CHANNEL_MIN_PRICE.
 -- Недоверие ставит путь решения — отдельной сессией роли пути решения, всё откатывается
 \c - svc_app

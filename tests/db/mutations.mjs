@@ -3440,4 +3440,75 @@ export const STEP195_ROWS = [
         verify('role repracer_retention owns a function')),
     ],
   },
+  {
+    // Шаг 195.2 (P0-10 передачи QA): заблокированное предложение не пишется — у стража статуса единицы не было ни теста, ни строки
+    row: 'шаг 195 (P0-10: заблокированная единица записи не пишется)', critical: true,
+    invariant: 'запись единицы в статусе BLOCKED не отправляется и не выходит из BLOCKED: повтор отказавшей записи и вывод ждущей отклоняет база',
+    mutations: [
+      m(replaceInFunction('tenant_data.channel_write_before_update()', "OR (s.status IN ('HELD', 'CONTESTED', 'BLOCKED') AND NOT", "OR (s.status IN ('HELD', 'CONTESTED') AND NOT"),
+        node('packages/pricing-store-pg/test/write-recheck.pg.test.ts',
+          'step 195 (P0-10): a blocked write scope sends nothing — the dispatcher holds the write and a direct dispatch is refused by the database',
+          // Без стража сам диспетчер отправляет запись заблокированной единицы — его захват держится на этом страже
+          'step 195 (P0-10): the dispatcher sends nothing of a blocked scope', 'was sent|was retried')),
+    ],
+  },
+  {
+    // Шаг 195.2 (P0-02b, P0-04b, P0-05b передачи QA): остановки РАЗНЫХ видов держат цену каждая сама — шаг 191 проверял перекрытие одного
+    // вида, шаг 192 — каждый вид по отдельности. Дефектов не нашлось: красное сначала заменено мутациями (заявлено в доказательстве шага)
+    row: 'шаг 195 (P0-02b, P0-04b, P0-05b: остановки разных видов, запрос после остановки, запись своей транзакции)', critical: true,
+    invariant: 'снятие остановки человеком оставляет в силе недоверие каналу и системную остановку (и наоборот); запись, завершённая действующим недоверием, ставит запрос на переоценку, действующей системной остановкой — нет; запись транзакции, начавшейся до снятия, уходит этой транзакцией; порог цены канала после снятой остановки не уходит (Р-69, Р-118, Р-51, Р-258)',
+    mutations: [
+      // Страж отправки недоверия: после снятия остановки человеком ждавшая запись ушла бы (или была бы вытеснена снятой остановкой —
+      // но не названа действующим недоверием)
+      m(replaceInFunction('tenant_data.channel_write_distrust_guard()', 'IF distrust_id IS NOT NULL THEN', 'IF false THEN'),
+        node(T('stop-overlap-step195.pg.test.ts'),
+          'step 195 (P0-02b, P0-05b): a person stop and a channel distrust hold on their own — resuming the stop leaves the distrust in force; the write it ends asks to decide the price again',
+          'step 195 (P0-02b): after the person stop is resumed the distrust still holds the queued write', '^(DISPATCH|ENDED WRITE_SUPERSEDED_BY_STOP)$')),
+      // Страж отправки системной остановки: цена из данных конкурентов после снятия остановки человеком ушла бы мимо действующей остановки
+      m(replaceInFunction('tenant_data.channel_write_ceiling_guard()', 'IF halt_id IS NOT NULL AND EXISTS (', 'IF false AND EXISTS ('),
+        node(T('stop-overlap-step195.pg.test.ts'),
+          'step 195 (P0-02b, P0-05b): a person stop and a system halt hold on their own — resuming the stop leaves the halt holding competitor-derived prices; the halt asks for nothing',
+          'step 195 (P0-02b): after the person stop is resumed the system halt still holds the competitor-derived write', '^(DISPATCH|ENDED WRITE_SUPERSEDED_BY_STOP)$')),
+      // Запрос на переоценку после действующего недоверия: без него после снятия цена ждала бы следующего снимка
+      m(replaceInFunction('tenant_data.request_floor_raise()', "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')", "NEW.end_reason IN ('PRICING_STOPPED', 'WRITE_SUPERSEDED_BY_STOP')"),
+        node(T('stop-overlap-step195.pg.test.ts'),
+          'step 195 (P0-02b, P0-05b): a person stop and a channel distrust hold on their own — resuming the stop leaves the distrust in force; the write it ends asks to decide the price again',
+          'step 195 (P0-05b): a write ended by an active distrust asks to decide the price again', '^none$')),
+      // Действующая системная остановка запроса не ставит (0241, п. 3): цены из данных конкурентов решает следующий снимок
+      m(replaceInFunction('tenant_data.request_floor_raise()', "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP')", "NEW.end_reason IN ('PRICING_STOPPED', 'CHANNEL_DISTRUSTED', 'WRITE_SUPERSEDED_BY_STOP', 'CHANNEL_HALTED')"),
+        node(T('stop-overlap-step195.pg.test.ts'),
+          'step 195 (P0-02b, P0-05b): a person stop and a system halt hold on their own — resuming the stop leaves the halt holding competitor-derived prices; the halt asks for nothing',
+          'step 195 (P0-05b): a write ended by an active system halt asks for nothing — the next snapshot decides the price', 'STOP_HELD')),
+      // Исключение «запись своей транзакции»: без него решение, начатое до снятия и пропущенное стражем решения, вытеснялось бы снятием
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', 'IF NEW.created_at >= now() THEN', 'IF false THEN'),
+        node(T('stop-overlap-step195.pg.test.ts'),
+          'step 195 (P0-04b): a decision whose transaction began before the resume and sends its own write in that transaction goes out — the guard does not supersede it',
+          'step 195 (P0-04b): the write of a transaction that began before the resume is sent by that transaction', '^(QUEUED|CONTEXT_CHANGED|COMMITTED|ENDED)')),
+      // Порог цены канала (Smart Pricing): без своей ветки поля он ушёл бы после снятой остановки по данным до неё
+      m(replaceInFunction('tenant_data.channel_write_superseded_by_stop()', "IF NEW.field NOT IN ('PRICE', 'CHANNEL_MIN_PRICE') THEN", "IF NEW.field NOT IN ('PRICE') THEN"),
+        smoke('dispatch of a channel price floor write queued before a released stop (Р-258, step 195)')),
+    ],
+  },  {
+    // Шаг 195.2 (P0-08b передачи QA): потолок перепроверяет сам диспетчер (прежде — только смоук прямым UPDATE), а у веток пола перед
+    // отправкой — срока оценки комиссии, перевода курсом ЕЦБ и ставки НДС — свои мутации своими проверками
+    row: 'шаг 195 (P0-08b: потолок у диспетчера, срок комиссии, курс и НДС перед отправкой)', critical: true,
+    invariant: 'перед каждой отправкой цены база заново считает потолок и пол маржи по текущим оценке комиссии (только действующей), курсу ЕЦБ и ставке НДС; запись вне границ диспетчер завершает перепроверкой границ (Р-44, Р-83, Р-244)',
+    mutations: [
+      m(dropTrigger('ba_channel_write_ceiling_dispatch', 'tenant_data.channel_write'),
+        node(T('write-recheck.pg.test.ts'), 'step 195 (P0-08b): max_price was lowered between decision and dispatch — the dispatcher itself does not send the write',
+          'step 195 (P0-08b): the dispatcher does not send a write above the lowered max_price', '^sent')),
+      // Истёкшая оценка комиссии считалась бы действующей: пол — по устаревшей комиссии, а не «цена замерзает» [Р-244]
+      m(replaceInFunction('tenant_data.effective_price_floor(uuid,uuid,timestamptz)', 'fe.valid_until > p_at', 'true'),
+        node(T('write-recheck.pg.test.ts'), 'step 195 (P0-08b): the fee estimate expired between decision and dispatch — the floor cannot be computed and the write does not go out',
+          'step 195 (P0-08b): the dispatcher does not send a write once the fee estimate has expired', '^sent')),
+      // Себестоимость в другой валюте без перевода курсом: число евро считалось бы долларами — пол ниже настоящего [Р-61]
+      m(replaceInFunction('tenant_data.effective_price_floor(uuid,uuid,timestamptz)', 'unit := tenant_data.convert_cost_up(unit, c.currency, s.currency, micros);', 'NULL;'),
+        node(T('write-recheck.pg.test.ts'), 'Р-83: the ECB rate changed between decision and dispatch — the converted cost blocks the write',
+          { re: 'FX: the write reached the channel: .*' }, '^false$')),
+      // Ставка НДС не входит в пол: пол цены брутто ниже настоящего [Р-53]
+      m(replaceInFunction('tenant_data.effective_price_floor(uuid,uuid,timestamptz)', 't := vat;', 't := 0;'),
+        node(T('write-recheck.pg.test.ts'), 'Р-83: the VAT rate rose between decision and dispatch — the margin floor blocks the write',
+          { re: 'VAT: the write reached the channel: .*' }, '^false$')),
+    ],
+  },
 ];

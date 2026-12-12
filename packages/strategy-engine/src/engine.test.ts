@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CompetitorSnapshot, CompetitorSourceDescriptor } from '@repracer/channel-port';
 import { markAcceptedBySanity, type CostInputs, type StrategyParams } from '@repracer/pricing-model';
-import { runStrategy, strategyAvailability, type EngineInput } from './index.ts';
+import { LADDER_PACE_TOLERANCE_SECONDS, runStrategy, strategyAvailability, type EngineInput } from './index.ts';
 
 const NOW = '2026-09-14T10:00:00.000Z';
 const eur = (amountMinor: number) => ({ amountMinor, currency: 'EUR', basis: 'GROSS' as const });
@@ -315,4 +315,50 @@ test('step 75: with no competitors and no current price the hold is at the strat
   const bounds = { minMinor: 500, maxMinor: 3000, marginFloor: { amountMinor: 1524, minMarginBp: 1000 } };
   const r = runStrategy(input(beat, { bounds, currentPriceMinor: null, snapshot: markAcceptedBySanity(snapshot({ offers: [] }), 'test') }));
   assert.ok(r.kind === 'INTENT' && r.intent.intentClass === 'NO_OP' && r.intent.proposedMinor === 1524, JSON.stringify(r));
+});
+
+/**
+ * Шаг 195.2 (решение владельца 2026-12-13 по P0-09b): темп лестницы держит код, база — только то, что ступень выше нынешней цены
+ * [Р-208]. Проверка базой не нужна: лестница только поднимает цену к полу. Поэтому — прогон лестницы во времени на уровне кода:
+ * шесть часов, оценка каждые 30 секунд, наблюдения конкурентов вперемешку с плановым пересчётом. Утверждается:
+ *  - ступени не чаще одной за период планового пересчёта (15 минут); плановому пересчёту — допуск в минуту на собственный ход
+ *    захода (Р-212), наблюдению конкурента — без допуска;
+ *  - каждая ступень выше нынешней цены и не выше пола, шаг не больше предела;
+ *  - лестница кончается на полу, и дальше подъёмов нет.
+ */
+test('step 195 (P0-09b): the ladder climbs at most one step per 15 minutes, every step above the current price — six hours of evaluations every 30 seconds', () => {
+  const bounds = { minMinor: 500, maxMinor: 3000, marginFloor: { amountMinor: 1524, minMarginBp: 1000 } };
+  const PACE = 900;
+  const start = Date.parse(NOW);
+  let current = 1000;
+  let lastStepAt: string | null = null;
+  const steps: Array<{ at: number; from: number; to: number; trigger: string }> = [];
+  for (let at = start; at <= start + 6 * 3_600_000; at += 30_000) {
+    const now = new Date(at).toISOString();
+    // Плановый пересчёт — раз в 5 минут, между ними — наблюдения конкурентов (часто, как у горячего яруса)
+    const trigger = (at - start) % 300_000 === 0 ? { type: 'SCHEDULE' as const } : { type: 'COMPETITOR_CHANGE' as const, sourceEventId: `evt-${at}` };
+    const r = runStrategy(input(matchBuybox({ undercutMinor: 0 }), {
+      bounds, currentPriceMinor: current, stepLimitBp: 1000, now, trigger, ladderPace: { lastStepAt, paceSeconds: PACE },
+      snapshot: markAcceptedBySanity(snapshot({ observedAt: now, buybox: { price: eur(1300), isSelf: false } }), 'test'),
+    }));
+    assert.ok(r.kind === 'INTENT', `${now}: ${JSON.stringify(r)}`);
+    if (r.intent.intentClass !== 'CHANGED') continue;
+    steps.push({ at, from: current, to: r.intent.proposedMinor, trigger: trigger.type });
+    current = r.intent.proposedMinor;
+    lastStepAt = now;
+  }
+  assert.deepEqual(steps.map((s) => s.to), [1100, 1210, 1331, 1464, 1524], 'the ladder reaches the floor and stops there');
+  const violations: string[] = [];
+  steps.forEach((s, i) => {
+    if (!(s.to > s.from)) violations.push(`step ${i + 1}: ${s.from} → ${s.to} is not above the current price`);
+    if (s.to > 1524) violations.push(`step ${i + 1}: ${s.to} is above the floor 1524`);
+    if (Math.ceil(((s.to - s.from) * 10_000) / s.from) > 1000) violations.push(`step ${i + 1}: ${s.from} → ${s.to} is larger than the step limit`);
+    if (i === 0) return;
+    const gap = (s.at - steps[i - 1]!.at) / 1000;
+    const allowed = s.trigger === 'SCHEDULE' ? PACE - LADDER_PACE_TOLERANCE_SECONDS : PACE;
+    if (gap < allowed) violations.push(`step ${i + 1} (${s.trigger}) came ${gap} s after the previous one, fewer than ${allowed} s`);
+  });
+  assert.deepEqual(violations, [], 'step 195 (P0-09b): ladder steps keep the pace and climb');
+  // Положительный контроль частоты: за шесть часов оценок было 720 с лишним, а ступеней — ровно пять, с промежутками
+  assert.ok(steps.every((s, i) => i === 0 || s.at - steps[i - 1]!.at >= (PACE - LADDER_PACE_TOLERANCE_SECONDS) * 1000));
 });
