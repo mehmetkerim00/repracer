@@ -86,17 +86,17 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
   const repricer = scenario(
     'amazon/pipeline/channel-repricer-blocks-scope',
     'Р-115: правило автоматического ценообразования Amazon у оффера — единица записи блокируется, продавец получает действие',
-    'Первый товар: чтение перед записью показывает привязку automated_pricing_merchandising_rule_plan — PATCH не отправляется, запись отклонена CHANNEL_REPRICER_ACTIVE (REQUIRES_HUMAN), единица BLOCKED, CRITICAL-алерт с кодом и действием «выключить репрайсер канала». Второй товар: запись принята, а правило привязано в кабинете позже — изменения правил асинхронны, поэтому обратное чтение getListingsItem видит его уже после записи: сверка не повторяется час, единица блокируется сразу, принятая запись остаётся принятой.',
+    'Первый товар: чтение перед записью показывает привязку automated_pricing_merchandising_rule_plan — PATCH не отправляется, запись отклонена CHANNEL_REPRICER_ACTIVE (REQUIRES_HUMAN), единица BLOCKED, CRITICAL-алерт с кодом и действием «выключить репрайсер канала». Второй товар: запись принята, а правило привязано в кабинете позже — изменения правил асинхронны, поэтому обратное чтение getListingsItem видит его уже после записи: сверка не повторяется час, единица блокируется сразу, принятая запись остаётся принятой. Шаг 196.1 (D-04, решение владельца 2026-12-13): заблокированную под Automate Pricing единицу движок больше не оценивает — следующий пересчёт пропущен с причиной SCOPE_NOT_ACTIVE и действием, решения (прежде — удержание Gate HELD) нет.',
     ['pipeline', 'dispatcher', 'r115', 'mandatory:channel-repricer-pipeline'],
     [fixedScope(8201, 1999, 1850), fixedScope(8202, 2100, 2000)],
     [
       recompute('repricer-rule-before-write', 8201, { decision: { outcome: 'APPROVED', finalMinor: 1999 } }),
-      recompute('scope-blocked-next-decision-held', 8201, { decision: { outcome: 'HELD', rejectionReason: 'SCOPE_NOT_ACTIVE' } }),
+      recompute('scope-blocked-next-evaluation-skipped', 8201, { decision: { $absent: true }, stages: { $contains: [{ stage: 'SCOPE', outcome: 'SKIPPED', reason: { code: 'SCOPE_NOT_ACTIVE', params: { status: 'BLOCKED', blockedByErrorCode: 'CHANNEL_REPRICER_ACTIVE', action: 'DISABLE_CHANNEL_REPRICER' } } }] } }),
       recompute('second-accepted', 8202, { decision: { outcome: 'APPROVED', finalMinor: 2100 } }),
       { id: 'in-flight-window-passes', kind: 'advanceClock', ms: 121_000 },
       { id: 'readback-sees-rule-after-write', kind: 'pipelineDispatchDue', expect: { due: 1, reports: [{ writeScopeId: 'ws-price-de-8202', steps: [
         { action: 'RECONCILED', version: 1, result: 'UNKNOWN', recorded: 'ACCEPTED' }] }] } } as Step,
-      recompute('second-scope-blocked-next-decision-held', 8202, { decision: { outcome: 'HELD', rejectionReason: 'SCOPE_NOT_ACTIVE' } }),
+      recompute('second-scope-blocked-next-evaluation-skipped', 8202, { decision: { $absent: true }, stages: { $contains: [{ stage: 'SCOPE', outcome: 'SKIPPED', reason: { code: 'SCOPE_NOT_ACTIVE', params: { status: 'BLOCKED', blockedByErrorCode: 'CHANNEL_REPRICER_ACTIVE', action: 'DISABLE_CHANNEL_REPRICER' } } }] } }),
     ],
     [
       tokenExchange(),
@@ -109,8 +109,8 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
       alerts: [{ code: 'PRICE_WRITE_SCOPE_BLOCKED', severity: 'CRITICAL', count: 2, details: { code: 'CHANNEL_REPRICER_ACTIVE' } }],
       pipeline: {
         decisions: [
-          { outcome: 'APPROVED', finalMinor: 1999 }, { outcome: 'HELD', rejectionReason: 'SCOPE_NOT_ACTIVE', reasonParams: { status: 'BLOCKED', blockedByErrorCode: 'CHANNEL_REPRICER_ACTIVE', action: 'DISABLE_CHANNEL_REPRICER' } },
-          { outcome: 'APPROVED', finalMinor: 2100 }, { outcome: 'HELD', rejectionReason: 'SCOPE_NOT_ACTIVE', reasonParams: { status: 'BLOCKED', blockedByErrorCode: 'CHANNEL_REPRICER_ACTIVE', action: 'DISABLE_CHANNEL_REPRICER' } },
+          // Шаг 196.1 (D-04): после блока решений нет — прежде здесь стояли два удержания Gate HELD SCOPE_NOT_ACTIVE
+          { outcome: 'APPROVED', finalMinor: 1999 }, { outcome: 'APPROVED', finalMinor: 2100 },
         ],
         writes: [{ amountMinor: 1999, status: 'FAILED' }, { amountMinor: 2100, status: 'ACCEPTED' }],
         // Р-120 (ревью шага 23, находка 2): найденное при записи и сверке правило — наблюдение оффера, как при обнаружении

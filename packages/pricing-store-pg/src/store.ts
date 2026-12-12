@@ -176,10 +176,28 @@ SELECT m.price_write_scope_id AS write_scope_id, o.channel_min_minor, o.channel_
  WHERE m.tenant_id = $1 AND m.price_write_scope_id = ANY ($2::uuid[]) AND m.external_sku IS NOT NULL
    AND o.channel_bounds AND o.bounds_currency = s.currency`;
 
+/**
+ * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: заблокированные единицы, у которых последнее наблюдение канала называет Amazon
+ * Automate Pricing, — движок их не оценивает. Только у заблокированных единиц Amazon: у остальных запроса нет вовсе
+ */
+const AUTOMATE_PRICING_BLOCKED_SQL = `
+SELECT m.price_write_scope_id AS write_scope_id
+  FROM tenant_data.offer_mapping m
+  JOIN LATERAL (SELECT x.automated_pricing FROM channel_data.offer_channel_pricing x
+                 WHERE x.tenant_id = m.tenant_id AND x.channel_account_id = m.channel_account_id AND x.marketplace = m.marketplace AND x.external_sku = m.external_sku
+                 ORDER BY x.observed_at DESC, x.recorded_at DESC LIMIT 1) o ON true
+ WHERE m.tenant_id = $1 AND m.price_write_scope_id = ANY ($2::uuid[]) AND m.external_sku IS NOT NULL AND o.automated_pricing`;
+
 async function withChannelBounds(tx: Tx, tenantId: string, contexts: ScopeEvaluationContext[]): Promise<void> {
-  for (const c of contexts) c.channelBounds = null;
+  for (const c of contexts) { c.channelBounds = null; c.automatePricingBlocked = false; }
   const amazon = contexts.filter((c) => channelOfContext.get(c) === 'AMAZON');
   if (amazon.length === 0) return;
+  const blocked = amazon.filter((c) => c.scope.status === 'BLOCKED');
+  if (blocked.length > 0) {
+    const { rows } = await tx.query(AUTOMATE_PRICING_BLOCKED_SQL, [tenantId, blocked.map((c) => c.scope.writeScopeId)]);
+    const automated = new Set((rows as Row[]).map((r) => String(r.write_scope_id)));
+    for (const c of blocked) c.automatePricingBlocked = automated.has(c.scope.writeScopeId);
+  }
   const { rows } = await tx.query(CHANNEL_BOUNDS_SQL, [tenantId, amazon.map((c) => c.scope.writeScopeId)]);
   const byScope = new Map((rows as Row[]).map((r) => [String(r.write_scope_id), r]));
   for (const c of amazon) {
@@ -1571,6 +1589,18 @@ export class PgPricingStore implements PricingStore {
       const bounds = (r?.bounds ?? []) as Row[];
       return { bounds: toBounds(bounds, r?.currency ?? '', r?.price_basis ?? 'GROSS'), version: contextVersion(bounds, null, null, null) };
     });
+  }
+
+  /**
+   * Шаг 196.1 (D-04) [Р-115]: снять блок предложения — человек сессии административного сервиса (правило шага 17: держать и снимать блок —
+   * действие человека, `write_scope_path_status_guard`); событие аудита ставят триггеры административной записи
+   */
+  async resumeScope(tenantId: string, writeScopeId: string, userId: string): Promise<'RESUMED' | 'NOT_BLOCKED'> {
+    return inTenant(this.admin('resumeScope'), tenantId, async (tx) => {
+      const { rowCount } = await tx.query(
+        `UPDATE tenant_data.write_scope SET status = 'ACTIVE' WHERE tenant_id = $1 AND write_scope_id = $2 AND status = 'BLOCKED'`, [tenantId, writeScopeId]);
+      return rowCount === 1 ? 'RESUMED' : 'NOT_BLOCKED';
+    }, userId);
   }
 
   async setPricingMode(tenantId: string, writeScopeId: string, mode: PriceScopeContext['pricingMode'], userId?: string, note?: string | null): Promise<void> {

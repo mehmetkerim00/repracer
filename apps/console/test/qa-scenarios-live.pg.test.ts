@@ -114,13 +114,14 @@ test('step 196 (E1.29, E1.16): repricing On / Off and the Stopped counter — bo
   const on = await offers({ pricing: 'ON' });
   assert.equal(on.counts.total, 12 + QA_STOPPED_ACCOUNT_OFFERS - 2);
   /**
-   * Stopped: счётчик — строки со статусом остановки [шаг 191, E1], и среди них оба предложения аккаунта, остановленного человеком [Р-69].
-   * Предложение с Automate Pricing здесь не утверждается: в тени движок его ещё оценивает, а по Р-115 не должен — дефект D-04, свой тест
+   * Stopped: счётчик — строки со статусом остановки [шаг 191, E1]; среди них оба предложения аккаунта, остановленного человеком [Р-69],
+   * и (шаг 196.1, D-04) предложение, заблокированное Amazon Automate Pricing, — ровно эти три
    */
   const all = await offers();
   const stopped = all.rows.filter((r) => r.enabled.tone === 'stop').map((r) => r.unit.channelProductRef);
-  assert.deepEqual({ counter: all.counts.stopped, humanStopped: STOPPED.filter((x) => stopped.includes(x)).join(' ') },
-    { counter: stopped.length, humanStopped: STOPPED.join(' ') }, 'step 196 (E1.29): the Stopped counter equals the stopped rows, and both offers stopped by a person are among them');
+  assert.deepEqual({ counter: all.counts.stopped, rows: [...stopped].sort().join(' ') },
+    { counter: stopped.length, rows: [...STOPPED, asin(k.automatePricing)].sort().join(' ') },
+    'step 196 (E1.29): the Stopped counter equals the stopped rows — both offers stopped by a person and the offer blocked by Automate Pricing');
   const byPerson = all.rows.filter((r) => STOPPED.includes(r.unit.channelProductRef));
   assert.ok(byPerson.every((r) => /^by /.test(r.enabled.short ?? '')), `the stop names who and when: ${byPerson.map((r) => r.enabled.short).join(' | ')}`);
 });
@@ -133,4 +134,31 @@ test('step 196 (E1.30): below the channel minimum and price limits unknown are t
   assert.deepEqual({ below: row(k.belowChannelMinimum).channelBounds !== null, unknown: row(k.limitsUnknown).channelBounds },
     { below: true, unknown: null }, 'the below-minimum offer carries the bounds mark; the unknown-limits offer has no amounts to compare');
   assert.equal(refs(await offers({ attention: 'CHANNEL_BOUNDS' })).includes(asin(k.belowChannelMinimum)), false, 'known channel bounds are not «price limits unknown»');
+});
+
+/**
+ * Шаг 196.1 (D-04, решение владельца 2026-12-13, вариант «б») [Р-115]: Amazon сообщил, что у предложения включён Automate Pricing, — наш
+ * движок для него не работает и в тени: решений нет, предложение остановлено, продавцу — одна простая фраза на строке, в Health и в «Why
+ * didn't my price change?». Снимает блок только человек — Resume с обычными правами (здесь — менеджер); тень = бой
+ */
+const AUTOMATE_TEXT = 'Amazon Automate Pricing is on for this offer. TMPrice does not change its price. Turn it off in Seller Central, then click Resume.';
+
+test('step 196.1 (D-04) [Р-115]: an offer with Amazon Automate Pricing gets no price decisions in shadow mode; it is stopped and says why in one plain sentence; a person resumes it', async () => {
+  const k = QA_SCENARIO_PRODUCTS;
+  const row = (await offers()).rows.find((r) => r.unit.channelProductRef === asin(k.automatePricing))!;
+  const ws = row.unit.writeScopeId;
+  const decisions = await fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/decisions?writeScopeId=${ws}&offset=0&limit=50`,
+    { headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' } }).then((r) => r.json()) as { page: { total: number } };
+  const why = await fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/unchanged/${ws}?period=7d`,
+    { headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' } }).then((r) => r.json()) as { headline: string };
+  // Факт — строкой: проверка мутаций читает фактическое значение утверждения
+  const fact = `decisions ${decisions.page.total}; ${row.enabled.tone}; ${row.enabled.short ?? row.enabled.detail}; health ${row.health?.detail ?? row.health?.text}; why ${why.headline}`;
+  assert.equal(fact, `decisions 0; stop; ${AUTOMATE_TEXT}; health ${AUTOMATE_TEXT}; why ${AUTOMATE_TEXT}`,
+    'step 196.1 (D-04): shadow mode makes no decision for an offer with Amazon Automate Pricing and says so in plain words');
+  // Resume — менеджер, без второго фактора; второй раз — нечего снимать
+  const resume = () => fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/scopes/${ws}/resume`,
+    { method: 'POST', headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en', 'content-type': 'application/json' }, body: '{}' });
+  assert.deepEqual([(await resume()).status, (await resume()).status], [200, 409], 'Resume unblocks once; a second Resume has nothing to unblock');
+  const after = (await offers()).rows.find((r) => r.unit.channelProductRef === asin(k.automatePricing))!;
+  assert.notEqual(after.enabled.tone, 'stop', 'after Resume the offer is no longer stopped');
 });

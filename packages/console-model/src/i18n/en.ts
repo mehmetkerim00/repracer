@@ -657,6 +657,8 @@ export const en = {
       haltedButWorks: 'The storefront is halted for competitor-derived prices, this strategy does not use them', on: 'On', onDetail: 'The price is calculated automatically',
       distrusted: 'Held: channel distrusted', distrustedDetail: (when: string) => `The channel does not apply our prices as sent — all prices of this storefront are held since ${when} until a person releases it`,
       offBy: (who: string, when: string) => `Turned off by ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Turned off by ${who}, ${when}. Note: ${note}`,
+      /** Шаг 196.1 (D-04): снять блок предложения — человек; заблокировать снова может следующее наблюдение канала */
+      resume: { button: 'Resume', notBlocked: 'This offer is not blocked — there is nothing to resume.' },
       disable: {
         button: 'Turn off', title: (unit: string) => `Turn off repricing: ${unit}?`, done: (unit: string) => `Repricing turned off: ${unit}`, doneBadge: 'Off',
         body: 'We stop calculating this offer. Its current price stays in the channel, and prices still waiting to be sent are not sent. You can turn it back on with Enable at any time.',
@@ -666,6 +668,8 @@ export const en = {
     },
     channelNotes: {
       automatedPricing: 'Channel repricer active',
+      /** Шаг 196.1 (D-04): блок Automate Pricing — что случилось и что сделать, одной фразой на строке, в Health и в «Why didn't my price change?» */
+      automatedPricingBlocked: 'Amazon Automate Pricing is on for this offer. TMPrice does not change its price. Turn it off in Seller Central, then click Resume.',
       automatedPricingDetail: (when: string) => `Automate Pricing is attached to this offer (seen ${when}): our engine cannot price it — switch it off in the channel first`,
       channelBounds: 'Price held: Amazon bounds',
       // Шаг 127 [Р-250] (П1): рамки без прочитанных значений — решения считаются, новая цена удержана (в бою — тоже: её не отправит адаптер)

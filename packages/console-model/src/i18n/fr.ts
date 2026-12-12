@@ -654,6 +654,7 @@ export const fr: Messages = {
       haltedButWorks: 'Le site est suspendu pour les prix basés sur la concurrence ; cette stratégie ne les utilise pas', on: 'Activé', onDetail: 'Le prix est calculé automatiquement',
       distrusted: 'Bloqué : défiance envers le canal', distrustedDetail: (when: string) => `Le canal n’applique pas nos prix tels qu’envoyés — tous les prix de ce site sont bloqués depuis ${when}, jusqu’à ce qu’une personne lève le blocage`,
       offBy: (who: string, when: string) => `Désactivé par ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Désactivé par ${who}, ${when}. Note : ${note}`,
+      resume: { button: 'Reprendre', notBlocked: 'Cette offre n’est pas bloquée : il n’y a rien à reprendre.' },
       disable: {
         button: 'Désactiver', title: (unit: string) => `Désactiver la tarification automatique : ${unit} ?`, done: (unit: string) => `Tarification automatique désactivée : ${unit}`, doneBadge: 'Désactivé',
         body: 'Nous cessons de calculer cette offre. Son prix actuel reste sur le canal, et les prix qui attendent encore d’être envoyés ne sont pas envoyés. Vous pouvez la réactiver à tout moment avec Activer.',
@@ -663,6 +664,7 @@ export const fr: Messages = {
     },
     channelNotes: {
       automatedPricing: 'Tarification automatique du canal active',
+      automatedPricingBlocked: 'Amazon Automate Pricing est activé pour cette offre. TMPrice ne modifie pas son prix. Désactivez-le dans Seller Central, puis cliquez sur «Reprendre».',
       automatedPricingDetail: (when: string) => `Automate Pricing est rattaché à cette offre (constaté le ${when}) : notre moteur ne peut pas en fixer le prix — désactivez-le d’abord sur le canal`,
       channelBounds: 'Prix retenu : limites Amazon',
       channelBoundsDetail: (when: string) => `Cette offre a sur Amazon des prix minimum et maximum autorisés du vendeur (constatés le ${when}) dont nous n’avons pas pu lire les valeurs. Les décisions sont calculées et affichées, mais un nouveau prix pour cette offre est retenu et n’est pas envoyé, en réel aussi : nous n’envoyons pas un prix qui pourrait sortir de limites que nous ne voyons pas. Retirez les limites dans Seller Central pour que les prix partent.`,

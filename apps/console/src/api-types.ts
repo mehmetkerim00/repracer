@@ -142,6 +142,11 @@ export interface DisableResult {
   disabled: true;
 }
 
+/** Шаг 196.1 (D-04): блок предложения снят человеком */
+export interface ResumeResult {
+  resumed: true;
+}
+
 /** Шаг 21: сохранение стратегии — только с токеном показанного превью */
 export interface StrategySaveRequest {
   draft: unknown;

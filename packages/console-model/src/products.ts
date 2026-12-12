@@ -65,6 +65,8 @@ export interface ProductRow {
   canEnable: boolean;
   /** Шаг 118: можно ли выключить автоцену — движок включён и роль с тем же правом (владелец и менеджер) */
   canDisable: boolean;
+  /** Шаг 196.1 (D-04): снять блок предложения — человек с правом включения (владелец, менеджер), без второго фактора */
+  canResume: boolean;
   /** Шаг 23: что канал делает с оффером сам — правило автоматического ценообразования [Р-120], выбытие из Featured Offer (PRICING_HEALTH) */
   channelNotes: ChannelNote[];
   /** Шаг 102 [Р-227]: пилюля «Clearance» — у предложения включён режим распродажи (пол ниже безубыточности намеренно) */
@@ -232,6 +234,11 @@ export function enabledCell(scope: ConsoleScope, m: Messages, world?: StandWorld
   }
   // Р-118: недоверие каналу — все цены, включая фиксированные и маржинальные, до снятия человеком
   if (scope.channelDistrust) return { tone: 'stop', label: e.distrusted, detail: e.distrustedDetail(m.when(scope.channelDistrust.detectedAt)) };
+  // Шаг 196.1 (D-04): блок Automate Pricing — одной фразой, что случилось и что сделать
+  if (world && automatePricingBlocked(world, scope)) {
+    const t = m.ui.channelNotes.automatedPricingBlocked;
+    return { tone: 'stop', label: e.inactive(m.values[scope.status]), detail: t, short: t };
+  }
   if (scope.status !== 'ACTIVE') return { tone: 'stop', label: e.inactive(m.values[scope.status]), detail: e.inactiveDetail };
   if (scope.channelHalt && scope.strategy && COMPETITOR_DERIVED_RULES.has(scope.strategy.params.type)) {
     return { tone: 'stop', label: e.halted, detail: e.haltedDetail(m.when(scope.channelHalt.haltedAt)) };
@@ -292,11 +299,26 @@ export function noteBlocksPricing(n: Pick<ChannelNote, 'code'>): boolean {
   return n.code !== 'PRICING_HEALTH' && n.code !== 'CHANNEL_BOUNDS';
 }
 
+/**
+ * Шаг 196.1 (D-04) [Р-115]: предложение заблокировано, и последнее наблюдение канала называет Amazon Automate Pricing — наш движок для него не
+ * работает ни в тени, ни в бою (блок ставит база, 0245), снимает человек кнопкой Resume. Одна фраза — на строке, в Health и в «Why didn't my
+ * price change?»
+ */
+export function automatePricingBlocked(world: StandWorld, scope: ConsoleScope): boolean {
+  if (scope.status !== 'BLOCKED') return false;
+  return world.state.offerChannelPricing.find((o) => o.channelAccountId === scope.channelAccountId && o.marketplace === scope.marketplace
+    && o.externalSku === scope.externalUnitId)?.automatedPricing === true;
+}
+
 export function channelNotes(world: StandWorld, scope: ConsoleScope, m: Messages): ChannelNote[] {
   const n = m.ui.channelNotes;
   const notes: ChannelNote[] = [];
   const pricing = world.state.offerChannelPricing.find((o) => o.channelAccountId === scope.channelAccountId && o.marketplace === scope.marketplace && o.externalSku === scope.externalUnitId);
-  if (pricing?.automatedPricing) notes.push({ code: 'AUTOMATED_PRICING', tone: 'stop', label: n.automatedPricing, detail: n.automatedPricingDetail(m.when(pricing.observedAt)) });
+  if (pricing?.automatedPricing) {
+    notes.push(automatePricingBlocked(world, scope)
+      ? { code: 'AUTOMATED_PRICING', tone: 'stop', label: n.automatedPricing, detail: n.automatedPricingBlocked, short: n.automatedPricingBlocked }
+      : { code: 'AUTOMATED_PRICING', tone: 'stop', label: n.automatedPricing, detail: n.automatedPricingDetail(m.when(pricing.observedAt)) });
+  }
   // Шаг 107 [Р-231]: рамки со значениями в валюте предложения — не блок; их конфликт — пилюля строки и блок страницы пола [Р-233].
   // Шаг 127 [Р-250]: рамки без значений — тоже не блок, а пометка «цена удержана»: решения считаются, новую цену не отправит адаптер
   if (pricing && channelBoundsUnread(pricing, scope.currency)) {
@@ -468,6 +490,7 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
       canEnable: scope.pricingMode === 'OFF' && can(world.viewer.role, 'ENABLE_REPRICING') && !channelNotes(world, scope, m).some(noteBlocksPricing),
       // Шаг 118: выключить можно всегда, когда движок включён — ценообразование канала выключению не мешает (как база, Р-120)
       canDisable: scope.pricingMode === 'ENGINE' && can(world.viewer.role, 'ENABLE_REPRICING'),
+      canResume: scope.status === 'BLOCKED' && can(world.viewer.role, 'ENABLE_REPRICING'),
       channelNotes: notes,
       clearance: clearancePill,
       frozen: frozenPill,

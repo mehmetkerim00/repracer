@@ -231,6 +231,12 @@ test('Р-160: гость не может НИЧЕГО изменить — от�
     { token: guest, body: { note: 'Gast versucht auszuschalten' } });
   assert.equal(off.status, 403, off.text);
   assert.equal(off.body.error.code, 'FORBIDDEN', `выключение автоцены гостем: ${off.text.slice(0, 200)}`);
+  // Шаг 196.1 (D-04): снятие блока предложения — то же право; кнопки у гостя нет, маршрут — 403 раньше любой проверки состояния
+  assert.equal(engineRow.canResume, false, 'гостю кнопка «Resume» не предлагается');
+  const resume = await walk<{ error: { code: string } }>('scopes/resume (снять блок предложения)', 'POST', `/api/worlds/${w}/scopes/${encodeURIComponent(engineRow.unit.writeScopeId)}/resume`,
+    { token: guest, body: {} });
+  assert.equal(resume.status, 403, resume.text);
+  assert.equal(resume.body.error.code, 'FORBIDDEN', `снятие блока гостем: ${resume.text.slice(0, 200)}`);
 
   /**
    * Выгрузка доказательной истории — задание, которое «ничего не меняет», и право на него есть у ЛЮБОГО наблюдателя

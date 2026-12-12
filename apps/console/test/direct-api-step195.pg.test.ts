@@ -62,12 +62,18 @@ async function stateOf(tenantId: string): Promise<Record<string, unknown>> {
             (SELECT count(*) FROM tenant_data.cost_profile WHERE tenant_id = $1)::int AS cost_versions`, [tenantId]);
   return r!;
 }
+/**
+ * Включённое предложение канала. Шаг 196.1: прежде — «первое по идентификатору» среди всех, а идентификатор случаен; у демо США среди
+ * предложений amazon.com есть невключённые (новые, правило умолчания назначает, но не включает, Р-228), и выключение отвечало 409 —
+ * полный прогон шага 195.3 краснел на `fast (2/3)`. Тесту нужно включённое — оно и выбирается
+ */
 async function priceScopeOf(tenantId: string, channel: string): Promise<{ writeScopeId: string; channelAccountId: string; externalAccountId: string }> {
   const [r] = await db.rows<{ write_scope_id: string; channel_account_id: string; external_account_id: string }>(
     `SELECT s.write_scope_id, a.channel_account_id, a.external_account_id
        FROM tenant_data.write_scope s JOIN tenant_data.channel_account a ON a.tenant_id = s.tenant_id AND a.channel_account_id = s.channel_account_id
-      WHERE s.tenant_id = $1 AND s.field = 'PRICE' AND a.channel = $2 ORDER BY s.write_scope_id LIMIT 1`, [tenantId, channel]);
-  assert.ok(r, `the ${channel} account of the world has a price write scope`);
+      WHERE s.tenant_id = $1 AND s.field = 'PRICE' AND a.channel = $2 AND s.pricing_mode = 'ENGINE' AND s.status = 'ACTIVE'
+      ORDER BY s.write_scope_id LIMIT 1`, [tenantId, channel]);
+  assert.ok(r, `the ${channel} account of the world has an enabled price write scope`);
   return { writeScopeId: r.write_scope_id, channelAccountId: r.channel_account_id, externalAccountId: r.external_account_id };
 }
 
@@ -116,6 +122,8 @@ test('step 195 (P0, item 12): without a sign-in every write route is refused 401
     [api(world, 'shadow', 'mode'), { channelAccountId: amazon.channelAccountId, toMode: 'LIVE', typedConfirmation: amazon.externalAccountId }],
     [api(world, 'scopes', amazon.writeScopeId, 'disable'), {}],
     [api(world, 'scopes', amazon.writeScopeId, 'enable'), { acknowledgeWarnings: true }],
+    // Шаг 196.1 (D-04): снятие блока предложения — тот же отказ без входа
+    [api(world, 'scopes', amazon.writeScopeId, 'resume'), {}],
     [api(world, 'bounds', amazon.writeScopeId, 'clearance'), { floorMinor: 100, acknowledged: true, note: 'Anonymous clearance', endsAt: null }],
     [api(world, 'bounds', amazon.writeScopeId, 'cost'), { unitCost: '1.00' }],
   ];
@@ -188,6 +196,7 @@ test('step 195 (P0, items 6 and 12): another workspace is not reachable — not 
     ['resume', await call(outsider, 'POST', api(seller.id, 'stops', theirStop.stopId, 'resume'), { note, confirmed: true })],
     ['live', await call(outsider, 'POST', api(seller.id, 'shadow', 'mode'), { channelAccountId: theirs.channelAccountId, toMode: 'LIVE', typedConfirmation: theirs.externalAccountId })],
     ['disable', await call(outsider, 'POST', api(seller.id, 'scopes', theirs.writeScopeId, 'disable'), {})],
+    ['resume offer', await call(outsider, 'POST', api(seller.id, 'scopes', theirs.writeScopeId, 'resume'), {})],
     ['clearance', await call(outsider, 'POST', api(seller.id, 'bounds', theirs.writeScopeId, 'clearance'), { floorMinor: 100, acknowledged: true, note, endsAt: null })],
     ['cost', await call(outsider, 'POST', api(seller.id, 'bounds', theirs.writeScopeId, 'cost'), { unitCost: '1.00' })],
   ] as const;
@@ -199,6 +208,7 @@ test('step 195 (P0, items 6 and 12): another workspace is not reachable — not 
     ['stop their account', await call(owner, 'POST', api(mine, 'stop'), { target: { kind: 'CHANNEL_ACCOUNT', channelAccountId: theirs.channelAccountId }, note, confirmed: true }), /^400 BAD_TARGET$/],
     ['live for their account', await call(owner, 'POST', api(mine, 'shadow', 'mode'), { channelAccountId: theirs.channelAccountId, toMode: 'LIVE', typedConfirmation: theirs.externalAccountId }), /^403 FORBIDDEN$/],
     ['disable their offer', await call(owner, 'POST', api(mine, 'scopes', theirs.writeScopeId, 'disable'), {}), /^404 SCOPE_NOT_FOUND$/],
+    ['resume their offer', await call(owner, 'POST', api(mine, 'scopes', theirs.writeScopeId, 'resume'), {}), /^404 SCOPE_NOT_FOUND$/],
     ['clearance on their offer', await call(owner, 'POST', api(mine, 'bounds', theirs.writeScopeId, 'clearance'), { floorMinor: 100, acknowledged: true, note, endsAt: null }), /^404 SCOPE_NOT_FOUND$/],
     ['cost of their offer', await call(owner, 'POST', api(mine, 'bounds', theirs.writeScopeId, 'cost'), { unitCost: '1.00' }), /^404 SCOPE_NOT_FOUND$/],
   ] as const;

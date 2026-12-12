@@ -3515,4 +3515,18 @@ export const STEP195_ROWS = [
           { re: 'VAT: the write reached the channel: .*' }, '^false$')),
     ],
   },
+  {
+    row: 'шаг 196.1 (D-04: Automate Pricing блокирует включённое предложение)', critical: true,
+    invariant: 'наблюдение Amazon Automate Pricing у включённого предложения блокирует его единицу записи в базе — в тени и в бою одинаково; выключенное предложение и наблюдение без Automate Pricing не блокируют ничего; снимает блок только человек (Р-115, решение владельца 2026-12-13)',
+    mutations: [
+      // Блока нет вовсе: тень считала бы решения у предложения, которое оценивает Amazon (D-04)
+      m(dropTrigger('zb_offer_channel_pricing_blocks_engine', 'channel_data.offer_channel_pricing'),
+        node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (D-04) [Р-115]: Automate Pricing seen on an enabled offer blocks it in the database; an offer that is off and an observation without Automate Pricing block nothing',
+          'step 196.1 (D-04): Automate Pricing blocks the enabled offer', '^ACTIVE ')),
+      // Блок и выключенного предложения: «Enable» отказывал бы, а снять было бы нечем — у выключенного нет Resume
+      m(replaceInFunction('channel_data.offer_channel_pricing_blocks_engine()', "AND ws.pricing_mode = 'ENGINE'", ''),
+        node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (D-04) [Р-115]: Automate Pricing seen on an enabled offer blocks it in the database; an offer that is off and an observation without Automate Pricing block nothing',
+          'step 196.1 (D-04): Automate Pricing blocks the enabled offer', '^BLOCKED BLOCKED ')),
+    ],
+  },
 ];

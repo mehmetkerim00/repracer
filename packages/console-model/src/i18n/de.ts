@@ -628,6 +628,7 @@ export const de: Messages = {
       haltedButWorks: 'Die Storefront ist für Preise aus Wettbewerbsdaten angehalten, diese Strategie verwendet sie nicht', on: 'An', onDetail: 'Der Preis wird automatisch berechnet',
       distrusted: 'Gehalten: Kanal misstraut', distrustedDetail: (when: string) => `Der Kanal übernimmt unsere Preise nicht wie gesendet — alle Preise dieser Storefront sind seit ${when} gehalten, bis eine Person es aufhebt`,
       offBy: (who: string, when: string) => `Ausgeschaltet von ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Ausgeschaltet von ${who}, ${when}. Notiz: ${note}`,
+      resume: { button: 'Fortsetzen', notBlocked: 'Dieses Angebot ist nicht blockiert — es gibt nichts fortzusetzen.' },
       disable: {
         button: 'Ausschalten', title: (unit: string) => `Repricing ausschalten: ${unit}?`, done: (unit: string) => `Repricing ausgeschaltet: ${unit}`, doneBadge: 'Aus',
         body: 'Wir berechnen dieses Angebot nicht mehr. Sein aktueller Preis bleibt im Kanal, und Preise, die noch auf das Senden warten, werden nicht gesendet. Mit „Aktivieren“ schalten Sie es jederzeit wieder ein.',
@@ -637,6 +638,7 @@ export const de: Messages = {
     },
     channelNotes: {
       automatedPricing: 'Kanal-Repricer aktiv',
+      automatedPricingBlocked: 'Amazon Automate Pricing ist für dieses Angebot aktiv. TMPrice ändert seinen Preis nicht. Schalten Sie es in Seller Central aus und klicken Sie dann auf „Fortsetzen“.',
       automatedPricingDetail: (when: string) => `An diesem Angebot hängt Automate Pricing (gesehen ${when}): unsere Engine kann es nicht bepreisen — zuerst im Kanal abschalten`,
       channelBounds: 'Preis angehalten: Amazon-Grenzen',
       channelBoundsDetail: (when: string) => `Für dieses Angebot sind bei Amazon ein minimaler und ein maximaler zulässiger Verkäuferpreis gesetzt (gesehen ${when}), deren Werte wir nicht lesen konnten. Entscheidungen werden berechnet und angezeigt, ein neuer Preis wird aber angehalten und nicht gesendet — auch scharf: Wir senden keinen Preis, der außerhalb von Grenzen liegen könnte, die wir nicht sehen. Entfernen Sie die Grenzen in Seller Central, damit Preise gesendet werden.`,

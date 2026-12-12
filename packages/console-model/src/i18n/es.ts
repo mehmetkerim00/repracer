@@ -654,6 +654,7 @@ export const es: Messages = {
       haltedButWorks: 'El sitio está suspendido para precios basados en la competencia; esta estrategia no los usa', on: 'Activado', onDetail: 'El precio se calcula automáticamente',
       distrusted: 'Retenido: canal no confiable', distrustedDetail: (when: string) => `El canal no aplica nuestros precios tal como los enviamos: todos los precios de este sitio están retenidos desde ${when} hasta que una persona levante la retención`,
       offBy: (who: string, when: string) => `Desactivado por ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Desactivado por ${who}, ${when}. Nota: ${note}`,
+      resume: { button: 'Reanudar', notBlocked: 'Esta oferta no está bloqueada: no hay nada que reanudar.' },
       disable: {
         button: 'Desactivar', title: (unit: string) => `¿Desactivar los precios automáticos: ${unit}?`, done: (unit: string) => `Precios automáticos desactivados: ${unit}`, doneBadge: 'Desactivado',
         body: 'Dejamos de calcular esta oferta. Su precio actual se queda en el canal, y los precios que aún esperan ser enviados no se envían. Puede volver a activarla con Activar en cualquier momento.',
@@ -663,6 +664,7 @@ export const es: Messages = {
     },
     channelNotes: {
       automatedPricing: 'Precios automáticos del canal activos',
+      automatedPricingBlocked: 'Amazon Automate Pricing está activado en esta oferta. TMPrice no cambia su precio. Desactívelo en Seller Central y después haga clic en «Reanudar».',
       automatedPricingDetail: (when: string) => `Automate Pricing está vinculado a esta oferta (visto ${when}): nuestro motor no puede fijar su precio; primero desactívelo en el canal`,
       channelBounds: 'Precio retenido: límites de Amazon',
       channelBoundsDetail: (when: string) => `Esta oferta tiene en Amazon un precio mínimo y uno máximo permitidos al vendedor (visto ${when}) cuyos valores no pudimos leer. Las decisiones se calculan y se muestran, pero un precio nuevo para esta oferta se retiene y no se envía, también en vivo: no enviamos un precio que podría quedar fuera de límites que no vemos. Quite los límites en Seller Central para que los precios se envíen.`,

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { canPickMore, NO_SELECTION, toggleOffer, type OfferSelection, ATTENTION_FILTERS, LIST_PAGE_DEFAULT, OFFER_HOLDER_FILTERS, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type AttentionFilter, type BuyboxCells, type MissingSetup, type ListQuery, type OfferSort, type OfferSortKeyValue, type ProductListView, type ProductRow } from '@repracer/console-model';
-import { PRICING_SWITCH_NOTE_MAX, type DisableRequest, type DisableResult, type EnableResult } from '../api-types.ts';
+import { PRICING_SWITCH_NOTE_MAX, type DisableRequest, type DisableResult, type EnableResult, type ResumeResult } from '../api-types.ts';
 import { requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, Cell, ColorVariant, ErrorBox, errorText, Gaps, Help, href, Load, Pager, ProductRef, ReasonLine, SellerName, UnitName, useMessages } from '../components.tsx';
 import { CheckField, Field, FormActions, RowCheck } from '../forms.tsx';
@@ -154,8 +154,8 @@ function StatusCounters({ counts }: { counts: ProductListView['counts'] }) {
   );
 }
 
-export function ProductsView({ view, onEnable, onDisable, query, onQuery, offerQuery = NO_OFFER_QUERY, onOfferQuery, onBuyboxColumns, pick, selectionUi, reviewList }: {
-  view: ProductListView; onEnable?: (row: ProductRow) => void; onDisable?: (row: ProductRow) => void; query?: ListQuery; onQuery?: (q: ListQuery) => void;
+export function ProductsView({ view, onEnable, onDisable, onResume, query, onQuery, offerQuery = NO_OFFER_QUERY, onOfferQuery, onBuyboxColumns, pick, selectionUi, reviewList }: {
+  view: ProductListView; onEnable?: (row: ProductRow) => void; onDisable?: (row: ProductRow) => void; onResume?: (row: ProductRow) => void; query?: ListQuery; onQuery?: (q: ListQuery) => void;
   /** Шаг 105: фильтр и сортировка — у экрана; без обработчика (тесты экранов) — без ряда фильтров */
   offerQuery?: OfferUiQuery; onOfferQuery?: (q: OfferUiQuery) => void; onBuyboxColumns?: (on: boolean) => void;
   /** Шаг 179 (#39): выбор для массовых операций — галочка в ячейке предложения, строка выбора и «Review selection» вместо таблицы */
@@ -328,6 +328,8 @@ export function ProductsView({ view, onEnable, onDisable, query, onQuery, offerQ
                   {r.canEnable && onEnable ? <button type="button" onClick={() => onEnable(r)}>{p.enable}</button> : null}
                   {/* Шаг 118: «этот SKU не трогай» — выключение автоцены одного предложения, обратно — «Enable» */}
                   {r.canDisable && onDisable ? <button type="button" onClick={() => onDisable(r)}>{m.ui.enabled.disable.button}</button> : null}
+                  {/* Шаг 196.1 (D-04): блок предложения (Amazon Automate Pricing) снимает только человек — «Resume» тем же правом */}
+                  {r.canResume && onResume ? <button type="button" onClick={() => onResume(r)}>{m.ui.enabled.resume.button}</button> : null}
                 </td>
               </tr>
             ))}
@@ -555,15 +557,27 @@ export function ProductsScreen({ worldId, initialAttention, initialQuery }: { wo
     }
   };
   const closeOff = () => { setOff(null); setError(null); };
+  // Шаг 196.1 (D-04): снять блок предложения — одним нажатием, без окна; отказ — сообщением над таблицей
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const resume = async (target: ProductRow) => {
+    setResumeError(null);
+    try {
+      await requestJson<ResumeResult>(worldPath(worldId, 'scopes', target.unit.writeScopeId, 'resume'), { method: 'POST', body: {}, locale: m.locale });
+      retry();
+    } catch (e) {
+      setResumeError(errorText(e, m));
+    }
+  };
 
   return (
     <>
       {row ? <EnableResultView unit={row.unit.label} worldId={worldId} result={result} busy={busy} error={error} onAcknowledge={() => void enable(row, true)} onClose={close}
         missing={{ writeScopeId: row.unit.writeScopeId, items: row.missing }} /> : null}
+      {resumeError ? <ErrorBox message={resumeError} /> : null}
       {off ? <DisableView unit={off.row.unit.label} done={off.done} busy={busy} error={error} onConfirm={(note) => void disable(off.row, note)} onClose={closeOff} /> : null}
       <Load shape="table" resource={resource} retry={retry}>
         {(view) => <OffersWithSelection view={view} worldId={worldId} query={query} onQuery={setQuery} onEnable={(r) => { setRow(r); setResult(null); void enable(r, false); }}
-          onDisable={(r) => { setRow(null); setError(null); setOff({ row: r, done: false }); }} selection={selection} onSelection={setSelection} review={review} onReview={setReview}
+          onDisable={(r) => { setRow(null); setError(null); setOff({ row: r, done: false }); }} onResume={(r) => void resume(r)} selection={selection} onSelection={setSelection} review={review} onReview={setReview}
           offerQuery={offerQuery} onOfferQuery={(q) => { setOfferQuery(q); setQuery({ ...query, offset: 0 }); }} onBuyboxColumns={setBb} />}
       </Load>
     </>

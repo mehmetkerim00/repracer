@@ -1,6 +1,7 @@
 import type { DecisionPage } from '@repracer/pricing-pipeline';
 import type { Messages } from './i18n/index.ts';
 import { periodPhrase, type Period } from './period.ts';
+import { automatePricingBlocked } from './products.ts';
 import { decisionItems, type DecisionListItem, type DecisionTrace } from './trace.ts';
 import { unitOf, type ConsoleDecision, type ConsoleScope, type StandWorld, type Tone, type UnitRef } from './world.ts';
 
@@ -56,8 +57,13 @@ export function unchangedView(
   const history = decisionItems(world, items, m);
   const base = { worldId: world.id, unit: unitOf(world, scope, m), periodPhrase: phrase, clipped, history, total: page.total };
   const first = items[0];
+  /**
+   * Шаг 196.1 (D-04) [Р-115]: предложение остановлено блоком Amazon Automate Pricing — решения не считаются; ответ — та же фраза, что на строке
+   * Offers и в Health (что случилось и что сделать), прежние решения периода — доказательствами ниже
+   */
+  const blocked = automatePricingBlocked(world, scope) ? m.ui.channelNotes.automatedPricingBlocked : null;
   if (!first) {
-    return { ...base, state: 'NONE', lead: null, headline: t.none(phrase), status: null, facts: [], decisionId: null, evidence: null, noneText: t.noneWhen };
+    return { ...base, state: 'NONE', lead: null, headline: blocked ?? t.none(phrase), status: null, facts: [], decisionId: null, evidence: null, noneText: blocked ? null : t.noneWhen };
   }
   const evidence = latest && latest.decisionId === first.decisionId ? latest : null;
   const state: UnchangedState = keptPrice(first, evidence) ? 'UNCHANGED' : 'CHANGED';
@@ -78,7 +84,7 @@ export function unchangedView(
   }
   return {
     ...base, state, lead: t.lead[state](phrase),
-    headline: evidence?.headline ?? history[0]!.reason,
+    headline: blocked ?? evidence?.headline ?? history[0]!.reason,
     status: evidence ? { label: evidence.status.label, tone: evidence.status.tone } : { label: history[0]!.outcome, tone: history[0]!.tone },
     facts, decisionId: first.decisionId, evidence, noneText: null,
   };

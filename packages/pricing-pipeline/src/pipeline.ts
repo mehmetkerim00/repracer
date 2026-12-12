@@ -258,6 +258,16 @@ export function createPricingPipeline(deps: PipelineDeps) {
       stages.push({ stage: 'SCOPE', outcome: 'SKIPPED', reason: { code: 'SCOPE_NOT_ENGINE', params: { mode: scope.pricingMode } } });
       return { report, toCommit: null, invoked: 0 };
     }
+    /**
+     * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: у предложения Amazon Automate Pricing, и единица заблокирована (обнаружением — 0245,
+     * или записью в бою) — две автоматики на одну цену не работают: движок её не оценивает, решений и удержаний Gate нет ни в тени, ни в бою.
+     * Продавец видит причину на предложении; блок снимает человек (Resume)
+     */
+    if (sc.automatePricingBlocked) {
+      stages.push({ stage: 'SCOPE', outcome: 'SKIPPED', reason: { code: 'SCOPE_NOT_ACTIVE', params: { status: scope.status, mode: scope.pricingMode,
+        blockedByErrorCode: 'CHANNEL_REPRICER_ACTIVE', blockedSince: sc.blocking?.since ?? null, action: sellerActionFor('CHANNEL_REPRICER_ACTIVE') } } });
+      return { report, toCommit: null, invoked: 0 };
+    }
     // Шаг 53: бюджет правок последней записи ещё не обновился — решение уйти некуда, и оно не создаётся (ни ядра, ни записи, ни алерта)
     if (sc.budgetExhausted) {
       stages.push({ stage: 'SCOPE', outcome: 'SKIPPED', reason: { code: 'WRITE_EDIT_BUDGET_EXHAUSTED', params: { source: 'CHANNEL',
@@ -1222,6 +1232,17 @@ export function createPricingPipeline(deps: PipelineDeps) {
       await store.setPricingMode(ctx.tenantId, writeScopeId, 'OFF', options.userId, note);
       await emit(ctx, [{ kind: 'log', level: 'INFO', code: 'REPRICING_DISABLED', message: 'REPRICING_DISABLED', details: { writeScopeId } }]);
       return { disabled: true, mode: 'OFF' };
+    },
+
+    /**
+     * Шаг 196.1 (D-04) [Р-115]: снять блок предложения (Automate Pricing выключен в Seller Central, ошибка канала разобрана) — человек, с
+     * обычными правами; снова заблокировать может следующее наблюдение канала или запись
+     */
+    async resumeRepricing(ctx: AdapterCallContext, writeScopeId: string, options: { userId: string }): Promise<{ resumed: boolean }> {
+      const result = await store.resumeScope(ctx.tenantId, writeScopeId, options.userId);
+      if (result !== 'RESUMED') return { resumed: false };
+      await emit(ctx, [{ kind: 'log', level: 'INFO', code: 'REPRICING_RESUMED', message: 'REPRICING_RESUMED', details: { writeScopeId } }]);
+      return { resumed: true };
     },
 
     /** Kill switch [Р-69, Р-70]: все изменения цен; права и заметку проверяют хранилище и БД */

@@ -28,7 +28,7 @@ import { parseAmountInput, parsePercentInput, storefrontChoices, type ClientChan
 import type { ChannelConnectService } from './connect.ts';
 import { descriptorOf, strategyAvailableOn } from './channel-descriptors.ts';
 import {
-  NOTE_MAX, NOTE_MIN, PRICING_SWITCH_NOTE_MAX, type BoundsIndexItem, type BoundsIndexView, type DisableResult, type EnableResult, type NoteRequest, type SessionView, type StopRequest, type StrategySaveResponse, type WorldSummary,
+  NOTE_MAX, NOTE_MIN, PRICING_SWITCH_NOTE_MAX, type BoundsIndexItem, type BoundsIndexView, type DisableResult, type EnableResult, type ResumeResult, type NoteRequest, type SessionView, type StopRequest, type StrategySaveResponse, type WorldSummary,
 } from '../src/api-types.ts';
 
 /**
@@ -1421,7 +1421,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
     const tenantOnlyRoute = (screen === 'shadow' && param === 'mode') || (screen === 'stock' && param !== null)
       || (screen === 'onboarding' && (param === 'path' || param === 'narrow')) || (screen === 'jobs' && param !== null && parts[5] === 'cancel')
       || (screen === 'bounds' && (param === 'apply' || param === 'selection')) || screen === 'imports' || screen === 'exports';
-    const oneUnit = (screen === 'scopes' && param !== null && (parts[5] === 'enable' || parts[5] === 'disable')) || (screen === 'bounds' && param !== null && (parts[5] === 'clearance' || parts[5] === 'cost')) ? [param]
+    const oneUnit = (screen === 'scopes' && param !== null && (parts[5] === 'enable' || parts[5] === 'disable' || parts[5] === 'resume')) || (screen === 'bounds' && param !== null && (parts[5] === 'clearance' || parts[5] === 'cost')) ? [param]
       : screen === 'compliance' && (param === 'check' || param === 'announce' || param === 'evidence') ? [body.writeScopeId] : null;
     const world = stopRoute ? await load([], { facts: await facts({ stopImpact: true }) })
       : tenantOnlyRoute ? await load([])
@@ -2255,6 +2255,19 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       const result = await live.pipeline.disableRepricing(ctx(scope.channelAccountId), scope.writeScopeId, { userId: principal.userId, note });
       if (!result.disabled) return fail(409, 'NOT_ENABLED', m.ui.enabled.disable.notOn);
       return ok({ disabled: true } satisfies DisableResult);
+    }
+    /**
+     * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: снять блок предложения (Amazon Automate Pricing выключен в Seller Central) —
+     * тем же правом, что включение и выключение (владелец и менеджер), без второго фактора; база пускает только человека сессии и пишет аудит.
+     * Снова заблокировать может следующее наблюдение канала. Не заблокировано — 409
+     */
+    if (screen === 'scopes' && param !== null && parts[5] === 'resume') {
+      const scope = world.state.scopes.find((x) => x.writeScopeId === param);
+      if (!scope) return fail(404, 'SCOPE_NOT_FOUND', s.notFound);
+      if (!can(viewer.role, 'ENABLE_REPRICING')) return fail(403, 'FORBIDDEN', s.forbidden);
+      const result = await live.pipeline.resumeRepricing(ctx(scope.channelAccountId), scope.writeScopeId, { userId: principal.userId });
+      if (!result.resumed) return fail(409, 'NOT_BLOCKED', m.ui.enabled.resume.notBlocked);
+      return ok({ resumed: true } satisfies ResumeResult);
     }
     return fail(404, 'NOT_FOUND', s.notFound);
   };

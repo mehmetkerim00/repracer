@@ -134,6 +134,11 @@ export interface ScopeEvaluationContext {
    * предложение блокируется целиком, Р-120, и до оценки не доходит); null — рамок нет
    */
   channelBounds?: { minMinor: number | null; maxMinor: number | null } | null;
+  /**
+   * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: единица заблокирована, и последнее наблюдение канала называет Amazon Automate
+   * Pricing — движок её не оценивает вовсе (ни решения, ни удержания Gate), в тени и в бою одинаково; блок снимает человек (Resume)
+   */
+  automatePricingBlocked?: boolean;
 }
 
 /** Шаг 102 [Р-227]: включённый режим распродажи — строка журнала включения (`tenant_data.clearance_change`) */
@@ -911,6 +916,11 @@ export interface PricingStore {
    * выключения автоцены (0222) с необязательной запиской — той же транзакцией
    */
   setPricingMode(tenantId: string, writeScopeId: string, mode: PriceScopeContext['pricingMode'], userId?: string, note?: string | null): Promise<void>;
+  /**
+   * Шаг 196.1 (D-04) [Р-115]: снять блок предложения — действие человека (правило шага 17), с обычными правами, событие аудита. Блок ставят
+   * путь записи и наблюдение «Automate Pricing включён» (0245); снимается только заблокированное
+   */
+  resumeScope(tenantId: string, writeScopeId: string, userId: string): Promise<'RESUMED' | 'NOT_BLOCKED'>;
   /** Шаг 21: PREVIEW — те же проверки и действующие границы после правки без сохранения; APPLY — всё или ничего */
   editBounds(tenantId: string, edits: readonly BoundsEditInput[], actor: AdminActor, mode: 'PREVIEW' | 'APPLY'): Promise<BoundsEditResult>;
   /** Р-134, Р-135: массовый импорт себестоимости — предпросмотр без записи, применение целиком и со вторым фактором */

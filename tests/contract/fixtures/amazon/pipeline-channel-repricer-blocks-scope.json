@@ -4,7 +4,7 @@
   "channel": "AMAZON",
   "apiVersion": "listings-items-2021-08-01",
   "title": "Р-115: правило автоматического ценообразования Amazon у оффера — единица записи блокируется, продавец получает действие",
-  "description": "Первый товар: чтение перед записью показывает привязку automated_pricing_merchandising_rule_plan — PATCH не отправляется, запись отклонена CHANNEL_REPRICER_ACTIVE (REQUIRES_HUMAN), единица BLOCKED, CRITICAL-алерт с кодом и действием «выключить репрайсер канала». Второй товар: запись принята, а правило привязано в кабинете позже — изменения правил асинхронны, поэтому обратное чтение getListingsItem видит его уже после записи: сверка не повторяется час, единица блокируется сразу, принятая запись остаётся принятой.",
+  "description": "Первый товар: чтение перед записью показывает привязку automated_pricing_merchandising_rule_plan — PATCH не отправляется, запись отклонена CHANNEL_REPRICER_ACTIVE (REQUIRES_HUMAN), единица BLOCKED, CRITICAL-алерт с кодом и действием «выключить репрайсер канала». Второй товар: запись принята, а правило привязано в кабинете позже — изменения правил асинхронны, поэтому обратное чтение getListingsItem видит его уже после записи: сверка не повторяется час, единица блокируется сразу, принятая запись остаётся принятой. Шаг 196.1 (D-04, решение владельца 2026-12-13): заблокированную под Automate Pricing единицу движок больше не оценивает — следующий пересчёт пропущен с причиной SCOPE_NOT_ACTIVE и действием, решения (прежде — удержание Gate HELD) нет.",
   "tags": [
     "pipeline",
     "dispatcher",
@@ -151,7 +151,7 @@
       }
     },
     {
-      "id": "scope-blocked-next-decision-held",
+      "id": "scope-blocked-next-evaluation-skipped",
       "kind": "pipelineRecompute",
       "writeScopeId": "ws-price-de-8201",
       "trigger": {
@@ -159,8 +159,23 @@
       },
       "expect": {
         "decision": {
-          "outcome": "HELD",
-          "rejectionReason": "SCOPE_NOT_ACTIVE"
+          "$absent": true
+        },
+        "stages": {
+          "$contains": [
+            {
+              "stage": "SCOPE",
+              "outcome": "SKIPPED",
+              "reason": {
+                "code": "SCOPE_NOT_ACTIVE",
+                "params": {
+                  "status": "BLOCKED",
+                  "blockedByErrorCode": "CHANNEL_REPRICER_ACTIVE",
+                  "action": "DISABLE_CHANNEL_REPRICER"
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -204,7 +219,7 @@
       }
     },
     {
-      "id": "second-scope-blocked-next-decision-held",
+      "id": "second-scope-blocked-next-evaluation-skipped",
       "kind": "pipelineRecompute",
       "writeScopeId": "ws-price-de-8202",
       "trigger": {
@@ -212,8 +227,23 @@
       },
       "expect": {
         "decision": {
-          "outcome": "HELD",
-          "rejectionReason": "SCOPE_NOT_ACTIVE"
+          "$absent": true
+        },
+        "stages": {
+          "$contains": [
+            {
+              "stage": "SCOPE",
+              "outcome": "SKIPPED",
+              "reason": {
+                "code": "SCOPE_NOT_ACTIVE",
+                "params": {
+                  "status": "BLOCKED",
+                  "blockedByErrorCode": "CHANNEL_REPRICER_ACTIVE",
+                  "action": "DISABLE_CHANNEL_REPRICER"
+                }
+              }
+            }
+          ]
         }
       }
     }
@@ -477,26 +507,8 @@
           "finalMinor": 1999
         },
         {
-          "outcome": "HELD",
-          "rejectionReason": "SCOPE_NOT_ACTIVE",
-          "reasonParams": {
-            "status": "BLOCKED",
-            "blockedByErrorCode": "CHANNEL_REPRICER_ACTIVE",
-            "action": "DISABLE_CHANNEL_REPRICER"
-          }
-        },
-        {
           "outcome": "APPROVED",
           "finalMinor": 2100
-        },
-        {
-          "outcome": "HELD",
-          "rejectionReason": "SCOPE_NOT_ACTIVE",
-          "reasonParams": {
-            "status": "BLOCKED",
-            "blockedByErrorCode": "CHANNEL_REPRICER_ACTIVE",
-            "action": "DISABLE_CHANNEL_REPRICER"
-          }
         }
       ],
       "writes": [

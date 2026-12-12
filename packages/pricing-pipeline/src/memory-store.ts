@@ -769,6 +769,8 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
       unitCostMinor: cost?.unitCostMinor ?? null,
       clearance: this.activeClearance(row.writeScopeId, now),
       channelBounds: this.channelBoundsOf(row),
+      // Шаг 196.1 (D-04): заблокированная единица под Amazon Automate Pricing движком не оценивается (как `withChannelBounds` у базы)
+      automatePricingBlocked: row.status === 'BLOCKED' && this.channel !== 'KAUFLAND' && this.latestChannelPricing(row)?.automatedPricing === true,
       costUnavailableCause: converted && !converted.ok ? converted.cause : null,
       costMissingCause: !row.cost ? 'COST_PROFILE_MISSING' : converted && !converted.ok ? converted.cause : null,
       guardrails: { ...NO_GUARDRAILS, ...row.guardrails },
@@ -1310,6 +1312,13 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
       const named = o.channelBounds && o.boundValues && (o.boundValues.minMinor !== null || o.boundValues.maxMinor !== null) ? o.boundValues : null;
       const { boundValues: _drop, ...rest } = o;
       this.offerChannelPricing.push({ ...rest, ...(named ? { boundValues: { ...named } } : {}), channelAccountId });
+      // Шаг 196.1 (D-04), как триггер 0245: Automate Pricing у включённого предложения блокирует его и в тени [Р-115]
+      if (o.automatedPricing) {
+        for (const row of this.scopes.values()) {
+          if (row.channelAccountId === channelAccountId && row.marketplace === o.marketplace && row.externalUnitId === o.externalSku
+            && row.pricingMode === 'ENGINE' && row.status === 'ACTIVE') row.status = 'BLOCKED';
+        }
+      }
     }
     return observations.length;
   }
@@ -1675,6 +1684,15 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
   private pricingSwitchOf(writeScopeId: string): PricingSwitchRef | null {
     const last = this.pricingSwitchLog.filter((j) => j.writeScopeId === writeScopeId).sort((a, b) => b.seq - a.seq)[0];
     return last ? { action: last.action, note: last.note, at: last.at, membershipId: last.membershipId, byName: null, byEmail: null } : null;
+  }
+
+  /** Шаг 196.1 (D-04): снять блок — человек сессии (как правило шага 17 в базе), только заблокированное */
+  async resumeScope(_tenantId: string, writeScopeId: string, userId: string): Promise<'RESUMED' | 'NOT_BLOCKED'> {
+    const row = this.scope(writeScopeId);
+    if (!this.members.some((m) => m.userId === userId && m.status === 'ACTIVE')) throw new Error(`the session user ${userId} is not a person of the tenant: a person resumes an offer`);
+    if (row.status !== 'BLOCKED') return 'NOT_BLOCKED';
+    row.status = 'ACTIVE';
+    return 'RESUMED';
   }
 
   async setPricingMode(_tenantId: string, writeScopeId: string, mode: PriceScopeContext['pricingMode'], userId?: string, note?: string | null): Promise<void> {
