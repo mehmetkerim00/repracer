@@ -29,6 +29,7 @@ import type {
   OfferCostResult,
   ConsoleDecisionRow,
   ConsoleScopeRow,
+  ResumeScopeResult,
   ConsoleState,
   ConsoleStopRow,
   StopRecord,
@@ -177,16 +178,13 @@ SELECT m.price_write_scope_id AS write_scope_id, o.channel_min_minor, o.channel_
    AND o.channel_bounds AND o.bounds_currency = s.currency`;
 
 /**
- * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: заблокированные единицы, у которых последнее наблюдение канала называет Amazon
- * Automate Pricing, — движок их не оценивает. Только у заблокированных единиц Amazon: у остальных запроса нет вовсе
+ * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: заблокированные единицы, причина блока которых — Amazon Automate Pricing, движок
+ * не оценивает. Причину называет база (`tenant_data.write_scope_block_reason`, 0245) — то же правило у стража снятия и у кнопки Resume.
+ * Только у заблокированных единиц Amazon: у остальных запроса нет вовсе
  */
 const AUTOMATE_PRICING_BLOCKED_SQL = `
-SELECT m.price_write_scope_id AS write_scope_id
-  FROM tenant_data.offer_mapping m
-  JOIN LATERAL (SELECT x.automated_pricing FROM channel_data.offer_channel_pricing x
-                 WHERE x.tenant_id = m.tenant_id AND x.channel_account_id = m.channel_account_id AND x.marketplace = m.marketplace AND x.external_sku = m.external_sku
-                 ORDER BY x.observed_at DESC, x.recorded_at DESC LIMIT 1) o ON true
- WHERE m.tenant_id = $1 AND m.price_write_scope_id = ANY ($2::uuid[]) AND m.external_sku IS NOT NULL AND o.automated_pricing`;
+SELECT id AS write_scope_id FROM unnest($2::uuid[]) AS id
+ WHERE tenant_data.write_scope_block_reason($1, id) = 'CHANNEL_REPRICER_ACTIVE'`;
 
 async function withChannelBounds(tx: Tx, tenantId: string, contexts: ScopeEvaluationContext[]): Promise<void> {
   for (const c of contexts) { c.channelBounds = null; c.automatePricingBlocked = false; }
@@ -1592,15 +1590,24 @@ export class PgPricingStore implements PricingStore {
   }
 
   /**
-   * Шаг 196.1 (D-04) [Р-115]: снять блок предложения — человек сессии административного сервиса (правило шага 17: держать и снимать блок —
-   * действие человека, `write_scope_path_status_guard`); событие аудита ставят триггеры административной записи
+   * Шаг 196.1 (D-04) [Р-115, Р-257]: снять блок предложения — человек сессии административного сервиса (правило шага 17: держать и снимать
+   * блок — действие человека, `write_scope_path_status_guard`), со вторым фактором и только при причине из списка устранимых продавцом —
+   * проверяет база (`write_scope_resume_guard`, 0245), её отказ переводится в итог. Событие аудита ставят триггеры административной записи
    */
-  async resumeScope(tenantId: string, writeScopeId: string, userId: string): Promise<'RESUMED' | 'NOT_BLOCKED'> {
-    return inTenant(this.admin('resumeScope'), tenantId, async (tx) => {
-      const { rowCount } = await tx.query(
-        `UPDATE tenant_data.write_scope SET status = 'ACTIVE' WHERE tenant_id = $1 AND write_scope_id = $2 AND status = 'BLOCKED'`, [tenantId, writeScopeId]);
-      return rowCount === 1 ? 'RESUMED' : 'NOT_BLOCKED';
-    }, userId);
+  async resumeScope(tenantId: string, writeScopeId: string, actor: { userId: string; mfa: boolean }): Promise<ResumeScopeResult> {
+    try {
+      return await inTenant(this.admin('resumeScope'), tenantId, async (tx) => {
+        const { rowCount } = await tx.query(
+          `UPDATE tenant_data.write_scope SET status = 'ACTIVE' WHERE tenant_id = $1 AND write_scope_id = $2 AND status = 'BLOCKED'`, [tenantId, writeScopeId]);
+        return rowCount === 1 ? { status: 'RESUMED' } as const : { status: 'NOT_BLOCKED' } as const;
+      }, actor.userId, { mfa: actor.mfa });
+    } catch (error) {
+      const message = (error as { message?: string }).message ?? '';
+      if (/^resuming the blocked write scope .* requires a second factor/.test(message)) return { status: 'MFA_REQUIRED' };
+      const cause = /^write scope \S+ is blocked for (.+?) — not a cause the seller resolves/.exec(message)?.[1];
+      if (cause !== undefined) return { status: 'NOT_SELF_RESOLVABLE', reason: cause === 'an unknown cause' ? null : cause };
+      throw error;
+    }
   }
 
   async setPricingMode(tenantId: string, writeScopeId: string, mode: PriceScopeContext['pricingMode'], userId?: string, note?: string | null): Promise<void> {
@@ -2985,6 +2992,17 @@ export class PgPricingStore implements PricingStore {
       // Шаг 118 (0222): последняя строка журнала автоцены показанных единиц — «Turned off by …» в статусе Offers
       const switches = await pricingSwitchRefs(tx, tenantId, scopes.map((sc) => sc.writeScopeId));
       for (const sc of scopes) sc.pricingSwitch = switches.get(sc.writeScopeId) ?? null;
+      // Шаг 196.1: причина блока и «снимает ли её Resume» — функциями базы (0245), только у заблокированных показанных единиц
+      const blocked = scopes.filter((sc) => sc.status === 'BLOCKED').map((sc) => sc.writeScopeId);
+      const reasons = blocked.length === 0 ? new Map<string, Row>() : new Map((await q(
+        `SELECT id AS write_scope_id, r.reason, coalesce(r.reason = ANY (security.self_resolvable_block_reasons()), false) AS resumable
+           FROM unnest($2::uuid[]) AS id CROSS JOIN LATERAL (SELECT tenant_data.write_scope_block_reason($1, id) AS reason) r`, [tenantId, blocked]))
+        .map((r) => [String(r.write_scope_id), r]));
+      for (const sc of scopes) {
+        const r = reasons.get(sc.writeScopeId);
+        sc.blockReason = r ? (r.reason as string | null) ?? null : null;
+        sc.resumable = r ? r.resumable === true : false;
+      }
       // Р-154: только записи в полёте — одна на единицу; завершённые читаются лентой страницами
       const writes = (await q(`SELECT ${WRITE_HOT_COLUMNS} FROM tenant_data.channel_write w
                                  LEFT JOIN channel_data.price_decision d ON d.tenant_id = w.tenant_id AND d.price_decision_id = w.price_decision_id

@@ -628,7 +628,11 @@ export const de: Messages = {
       haltedButWorks: 'Die Storefront ist für Preise aus Wettbewerbsdaten angehalten, diese Strategie verwendet sie nicht', on: 'An', onDetail: 'Der Preis wird automatisch berechnet',
       distrusted: 'Gehalten: Kanal misstraut', distrustedDetail: (when: string) => `Der Kanal übernimmt unsere Preise nicht wie gesendet — alle Preise dieser Storefront sind seit ${when} gehalten, bis eine Person es aufhebt`,
       offBy: (who: string, when: string) => `Ausgeschaltet von ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Ausgeschaltet von ${who}, ${when}. Notiz: ${note}`,
-      resume: { button: 'Fortsetzen', notBlocked: 'Dieses Angebot ist nicht blockiert — es gibt nichts fortzusetzen.' },
+      resume: {
+        button: 'Fortsetzen', notBlocked: 'Dieses Angebot ist nicht blockiert — es gibt nichts fortzusetzen.',
+        mfa: 'Das Fortsetzen eines Angebots erfordert eine Anmeldung mit Zwei-Faktor-Authentifizierung (2FA).',
+        notSelfResolvable: (cause: string | null) => `Dieses Angebot lässt sich hier nicht fortsetzen: Es ist gestoppt, weil ${cause ?? 'eine Ursache vorliegt, die wir nicht bestimmen konnten'}. Diese Art von Stopp hebt unser Team auf — wenden Sie sich an den Support.`,
+      },
       disable: {
         button: 'Ausschalten', title: (unit: string) => `Repricing ausschalten: ${unit}?`, done: (unit: string) => `Repricing ausgeschaltet: ${unit}`, doneBadge: 'Aus',
         body: 'Wir berechnen dieses Angebot nicht mehr. Sein aktueller Preis bleibt im Kanal, und Preise, die noch auf das Senden warten, werden nicht gesendet. Mit „Aktivieren“ schalten Sie es jederzeit wieder ein.',

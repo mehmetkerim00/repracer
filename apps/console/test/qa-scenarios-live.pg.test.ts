@@ -27,6 +27,8 @@ let sellers: RunningDemoSellers;
 let server: Server;
 let origin = '';
 let token = '';
+/** Шаг 196.1: тот же владелец, вход одним паролем — Resume без второго фактора [Р-257] */
+let passwordToken = '';
 let worldId = '';
 
 const asin = (k: number) => `B0DEMOUS${String(k + 1).padStart(2, '0')}`;
@@ -68,6 +70,7 @@ before(async () => {
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const t = await fetch(`${origin}/api/stand-issuer/token?locale=en`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role: 'OWNER' }) });
   token = ((await t.json()) as StandToken).accessToken;
+  passwordToken = await issuer.token(owner.subject, { email: owner.email, amr: ['pwd'], extra: { name: owner.displayName } });
   const worlds = await fetch(`${origin}/api/worlds`, { headers: { authorization: `Bearer ${token}` } });
   const summary = ((await worlds.json()) as WorldSummary[]).find((w) => w.title === 'QA scenarios — Amazon US');
   assert.ok(summary, 'the QA scenarios workspace is listed');
@@ -139,8 +142,17 @@ test('step 196 (E1.30): below the channel minimum and price limits unknown are t
 /**
  * Шаг 196.1 (D-04, решение владельца 2026-12-13, вариант «б») [Р-115]: Amazon сообщил, что у предложения включён Automate Pricing, — наш
  * движок для него не работает и в тени: решений нет, предложение остановлено, продавцу — одна простая фраза на строке, в Health и в «Why
- * didn't my price change?». Снимает блок только человек — Resume с обычными правами (здесь — менеджер); тень = бой
+ * didn't my price change?». Снимает блок только человек — Resume (владелец или менеджер) со вторым фактором [Р-257] и только у блока, причину
+ * которого продавец устраняет сам в канале (список — в базе, 0245); тень = бой
  */
+/** Resume через HTTP, как браузер: код и текст отказа — строкой */
+async function resumeOf(ws: string, bearer: string): Promise<{ status: number; code: string; message: string }> {
+  const r = await fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/scopes/${ws}/resume`,
+    { method: 'POST', headers: { authorization: `Bearer ${bearer}`, cookie: 'repracer_locale=en', 'content-type': 'application/json' }, body: '{}' });
+  const body = (await r.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+  return { status: r.status, code: body.error?.code ?? '', message: body.error?.message ?? '' };
+}
+
 const AUTOMATE_TEXT = 'Amazon Automate Pricing is on for this offer. TMPrice does not change its price. Turn it off in Seller Central, then click Resume.';
 
 test('step 196.1 (D-04) [Р-115]: an offer with Amazon Automate Pricing gets no price decisions in shadow mode; it is stopped and says why in one plain sentence; a person resumes it', async () => {
@@ -155,10 +167,41 @@ test('step 196.1 (D-04) [Р-115]: an offer with Amazon Automate Pricing gets no 
   const fact = `decisions ${decisions.page.total}; ${row.enabled.tone}; ${row.enabled.short ?? row.enabled.detail}; health ${row.health?.detail ?? row.health?.text}; why ${why.headline}`;
   assert.equal(fact, `decisions 0; stop; ${AUTOMATE_TEXT}; health ${AUTOMATE_TEXT}; why ${AUTOMATE_TEXT}`,
     'step 196.1 (D-04): shadow mode makes no decision for an offer with Amazon Automate Pricing and says so in plain words');
-  // Resume — менеджер, без второго фактора; второй раз — нечего снимать
-  const resume = () => fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/scopes/${ws}/resume`,
-    { method: 'POST', headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en', 'content-type': 'application/json' }, body: '{}' });
-  assert.deepEqual([(await resume()).status, (await resume()).status], [200, 409], 'Resume unblocks once; a second Resume has nothing to unblock');
+  assert.equal(row.canResume, true, 'the Resume button is offered for an Automate Pricing block');
+  // Одним паролем — отказ [Р-257]: предложение остаётся остановленным; со вторым фактором — снимается; второй раз — нечего снимать
+  const password = await resumeOf(ws, passwordToken);
+  assert.equal(`${password.status} ${password.code}`, '403 MFA_REQUIRED', 'step 196.1 (2FA): Resume without a second factor is refused');
+  assert.equal((await offers()).rows.find((r) => r.unit.channelProductRef === asin(k.automatePricing))!.enabled.tone, 'stop', 'and the offer stays stopped');
+  assert.deepEqual([(await resumeOf(ws, token)).status, (await resumeOf(ws, token)).status], [200, 409], 'Resume with a second factor unblocks once; a second Resume has nothing to unblock');
   const after = (await offers()).rows.find((r) => r.unit.channelProductRef === asin(k.automatePricing))!;
   assert.notEqual(after.enabled.tone, 'stop', 'after Resume the offer is no longer stopped');
+});
+
+/**
+ * Шаг 196.1 (поправка владельца): Resume снимает только блок, причину которого продавец устраняет сам в канале. Блок по другой причине —
+ * как путь записи в бою: последняя запись цены завершена ответом канала о чужом предложении (Р-205). Кнопки нет, запрос со вторым фактором —
+ * отказ с названной причиной, предложение остаётся заблокированным. Блок ставит суперпользователь стенда, в обход стражей, — только в
+ * изолированной базе теста
+ */
+test('step 196.1 (cause): a block for a cause the seller cannot resolve in Amazon is not lifted by Resume — no button, a refusal that names the cause', async () => {
+  const k = QA_SCENARIO_PRODUCTS;
+  const row = (await offers()).rows.find((r) => r.unit.channelProductRef === asin(k.belowChannelMinimum))!;
+  const ws = row.unit.writeScopeId;
+  await db.superuser(`BEGIN; SET LOCAL session_replication_role = replica;
+    INSERT INTO tenant_data.channel_write (tenant_id, write_scope_id, field, amount_minor, currency, price_basis, version, idempotency_key, origin, status,
+                                           last_error_code, price_decision_id, dispatched_at)
+    SELECT s.tenant_id, s.write_scope_id, 'PRICE', 1800, s.currency, s.price_basis,
+           coalesce((SELECT max(w.version) FROM tenant_data.channel_write w WHERE w.tenant_id = s.tenant_id AND w.write_scope_id = s.write_scope_id AND w.field = 'PRICE'), 0) + 1,
+           'syn-196-1-mismatch', 'PRICE_DECISION', 'FAILED', 'RESPONSE_MISMATCH', gen_random_uuid(), now()
+      FROM tenant_data.write_scope s WHERE s.write_scope_id = '${ws}';
+    UPDATE tenant_data.write_scope SET status = 'BLOCKED' WHERE write_scope_id = '${ws}';
+    COMMIT;`);
+  const blocked = (await offers()).rows.find((r) => r.unit.writeScopeId === ws)!;
+  assert.equal(blocked.canResume, false, 'no Resume button for a block the seller cannot resolve in Amazon');
+  const r = await resumeOf(ws, token);
+  // Факт — строкой: код отказа и названная словами причина
+  assert.equal(`${r.status} ${r.code} ${/stopped because the channel answered about a different offer/.test(r.message)}`, '409 BLOCK_NOT_SELF_RESOLVABLE true',
+    `step 196.1 (cause): Resume refuses a block the seller cannot resolve and names the cause — ${r.message}`);
+  const [after] = await db.rows<{ status: string }>(`SELECT status FROM tenant_data.write_scope WHERE write_scope_id = $1`, [ws]);
+  assert.equal(after!.status, 'BLOCKED', 'the offer stays blocked');
 });

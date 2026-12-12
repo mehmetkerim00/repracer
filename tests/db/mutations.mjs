@@ -3516,8 +3516,8 @@ export const STEP195_ROWS = [
     ],
   },
   {
-    row: 'шаг 196.1 (D-04: Automate Pricing блокирует включённое предложение)', critical: true,
-    invariant: 'наблюдение Amazon Automate Pricing у включённого предложения блокирует его единицу записи в базе — в тени и в бою одинаково; выключенное предложение и наблюдение без Automate Pricing не блокируют ничего; снимает блок только человек (Р-115, решение владельца 2026-12-13)',
+    row: 'шаг 196.1 (D-04: Automate Pricing блокирует включённое предложение, снятие — с 2FA и только устранимой причины)', critical: true,
+    invariant: 'наблюдение Amazon Automate Pricing у включённого предложения блокирует его единицу записи в базе — в тени и в бою одинаково; выключенное предложение и наблюдение без Automate Pricing не блокируют ничего; снимает блок только человек — со вторым фактором и только при причине из списка базы, которую продавец устраняет сам в канале (Р-115, Р-257, решения владельца 2026-12-13)',
     mutations: [
       // Блока нет вовсе: тень считала бы решения у предложения, которое оценивает Amazon (D-04)
       m(dropTrigger('zb_offer_channel_pricing_blocks_engine', 'channel_data.offer_channel_pricing'),
@@ -3527,6 +3527,21 @@ export const STEP195_ROWS = [
       m(replaceInFunction('channel_data.offer_channel_pricing_blocks_engine()', "AND ws.pricing_mode = 'ENGINE'", ''),
         node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (D-04) [Р-115]: Automate Pricing seen on an enabled offer blocks it in the database; an offer that is off and an observation without Automate Pricing block nothing',
           'step 196.1 (D-04): Automate Pricing blocks the enabled offer', '^BLOCKED BLOCKED ')),
+      // Поправки владельца к 196.1: снять блок — только со вторым фактором [Р-257] и только устранимой продавцом причины
+      m(dropTrigger('a2_write_scope_resume_guard', 'tenant_data.write_scope'),
+        node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (2FA) [Р-257]: without a second factor the database refuses to resume a blocked offer',
+          'step 196.1 (2FA): the database refuses to resume without a second factor', '^resumed$')),
+      m(replaceInFunction('tenant_data.write_scope_resume_guard()', 'IF NOT security.session_mfa() THEN', 'IF false THEN'),
+        node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (2FA) [Р-257]: without a second factor the database refuses to resume a blocked offer',
+          'step 196.1 (2FA): the database refuses to resume without a second factor', '^resumed$')),
+      // «Снять любой блок»: причина не сверяется со списком — продавец снимал бы блок, который должна разобрать команда платформы
+      m(replaceInFunction('tenant_data.write_scope_resume_guard()', 'IF reason IS NULL OR NOT reason = ANY (security.self_resolvable_block_reasons()) THEN', 'IF false THEN'),
+        node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (cause): a block for a cause the seller cannot resolve in the channel is not resumed — not in the database, not by Resume',
+          'step 196.1 (cause): the database refuses to resume a block the seller cannot resolve', '^resumed$')),
+      // Список шире: причина, которую продавец в канале не устраняет, стала бы снимаемой
+      m(replaceInFunction('security.self_resolvable_block_reasons()', "ARRAY['CHANNEL_REPRICER_ACTIVE']", "ARRAY['CHANNEL_REPRICER_ACTIVE', 'RESPONSE_MISMATCH']"),
+        node(T('automate-pricing-block-step196.pg.test.ts'), 'step 196.1 (cause): a block for a cause the seller cannot resolve in the channel is not resumed — not in the database, not by Resume',
+          'step 196.1 (cause): the database refuses to resume a block the seller cannot resolve', '^resumed$')),
     ],
   },
 ];

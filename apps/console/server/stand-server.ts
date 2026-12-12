@@ -2258,16 +2258,26 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
     }
     /**
      * Шаг 196.1 (D-04, решение владельца 2026-12-13) [Р-115]: снять блок предложения (Amazon Automate Pricing выключен в Seller Central) —
-     * тем же правом, что включение и выключение (владелец и менеджер), без второго фактора; база пускает только человека сессии и пишет аудит.
-     * Снова заблокировать может следующее наблюдение канала. Не заблокировано — 409
+     * тем же правом, что включение и выключение (владелец и менеджер). Поправки владельца до слияния: со вторым фактором, как любое
+     * возобновление цен [Р-88, Р-257], и только блок, причину которого продавец устраняет сам в канале (список — в базе, 0245); иначе — отказ с
+     * названной причиной. Хранилище и база проверяют то же. Снова заблокировать может следующее наблюдение канала. Не заблокировано — 409
      */
     if (screen === 'scopes' && param !== null && parts[5] === 'resume') {
       const scope = world.state.scopes.find((x) => x.writeScopeId === param);
       if (!scope) return fail(404, 'SCOPE_NOT_FOUND', s.notFound);
       if (!can(viewer.role, 'ENABLE_REPRICING')) return fail(403, 'FORBIDDEN', s.forbidden);
-      const result = await live.pipeline.resumeRepricing(ctx(scope.channelAccountId), scope.writeScopeId, { userId: principal.userId });
-      if (!result.resumed) return fail(409, 'NOT_BLOCKED', m.ui.enabled.resume.notBlocked);
-      return ok({ resumed: true } satisfies ResumeResult);
+      const mfa = hasSecondFactor(principal.amr);
+      if (!mfa) return fail(403, 'MFA_REQUIRED', m.ui.enabled.resume.mfa);
+      const result = await live.pipeline.resumeRepricing(ctx(scope.channelAccountId), scope.writeScopeId, { userId: principal.userId, mfa });
+      switch (result.status) {
+        case 'RESUMED': return ok({ resumed: true } satisfies ResumeResult);
+        case 'MFA_REQUIRED': return fail(403, 'MFA_REQUIRED', m.ui.enabled.resume.mfa);
+        case 'NOT_BLOCKED': return fail(409, 'NOT_BLOCKED', m.ui.enabled.resume.notBlocked);
+        case 'NOT_SELF_RESOLVABLE': {
+          const cause = result.reason === null ? null : (m.values as Record<string, string | undefined>)[result.reason] ?? null;
+          return fail(409, 'BLOCK_NOT_SELF_RESOLVABLE', m.ui.enabled.resume.notSelfResolvable(cause));
+        }
+      }
     }
     return fail(404, 'NOT_FOUND', s.notFound);
   };

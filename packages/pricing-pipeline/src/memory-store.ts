@@ -6,7 +6,7 @@ import { requestedFirstWindow } from './reconciliation.ts';
 import type { ClearanceChangeRow, ClearanceDisableResult, ClearanceEnableInput, ClearanceEnableResult, ClearanceEnded, FeeExpiryNotice, ClearanceRef, ClearanceState, FloorRaiseAfter, FloorRaiseCandidate, FloorRaiseRequestReason, HaltSampleObservation, HaltSampleReview, NotificationLossCheck, PollCandidate, NotificationLossVerdict, SnapshotDelivery, SnapshotOutcome, DiscountAnnouncementInput, DiscountAnnouncementRow, DiscountAnnounceResult, PriceEvidenceDay, ConsoleAuditRow, MemberRoleChangeResult, ConsoleStrategyVersionRow, StrategyAssignInput, StrategyUnassignInput, StrategyUnassignResult, ConsoleDistrustRow, ConsoleOfferChannelPricingRow, ConsolePricingHealthRow, ConsoleListingStatusRow, InboundNotificationEntry, ListingStatusRecord, NotificationSourceFacts, RawInboundNotificationEntry, OfferChannelPricingObservation, DiscoveryStop, CostImportBatch, CostImportResult, OfferCostInput, OfferCostResult, BulkJobArtifact, BulkJobCreated, BulkJobInput, BulkJobKind, BulkJobOutcome, BulkJobProgress, BulkJobRow, OnboardingProgressRow, OnboardingProgressInput, OnboardingStepStatus, ChannelAccountRow, BuyboxHolderObservation, BuyboxSpanRow, CompetitionDataRow,
   BoundsImportResult, BoundsImportRowInput, ImportRunInput, ImportRunRow, StrategiesImportInput, StrategiesImportResult, ProductDetailsImportInput, ProductDetailsImportResult, DefaultStrategyResult, DefaultStrategyRow, FreshnessRow } from './store.ts';
 import { BULK_JOB_MEMBER_QUEUE_LIMIT, BULK_JOB_QUEUE_LIMIT, DECISION_CAUSES, decisionCause, OVERVIEW_VISIT_GAP_MINUTES, DECISION_OUTCOME_GROUPS, FILE_PRODUCING_JOB_KINDS, INTERVENTION_SLICE_LIMIT, PRODUCT_COLOR_FORM, READ_ONLY_JOB_KINDS } from './store.ts';
-import { feedGroupOf, type PricingSwitchRef, type ConsoleScopeRow, type ConsoleWriteRow, type ConsoleIntentRow, type DecisionCause, type DecisionCauseCount, type DecisionPage, type DecisionPageQuery, type DecisionDetail, type ScopeDecisionStats, type InterventionSlice, type FloorHoldEpisodeRow, type FloorHoldTotals, type FeedPage, type FeedPageItem, type FeedPageQuery, type FeedStatusGroup, type WorldCounters } from './store.ts';
+import { feedGroupOf, SELF_RESOLVABLE_BLOCK_REASONS, type ResumeScopeResult, type PricingSwitchRef, type ConsoleScopeRow, type ConsoleWriteRow, type ConsoleIntentRow, type DecisionCause, type DecisionCauseCount, type DecisionPage, type DecisionPageQuery, type DecisionDetail, type ScopeDecisionStats, type InterventionSlice, type FloorHoldEpisodeRow, type FloorHoldTotals, type FeedPage, type FeedPageItem, type FeedPageQuery, type FeedStatusGroup, type WorldCounters } from './store.ts';
 /** Записи в полёте: одна на единицу, показываются в состоянии консоли; завершённые — только в ленте [Р-154] */
 const IN_FLIGHT_WRITE = new Set(['PENDING', 'DISPATCHED', 'ACCEPTED', 'FAILED', 'BLOCKED']);
 /** Шаг 192 [Р-258]: цена не ушла из-за остановки — действующей или снятой после создания записи (как триггер 0241); системная — нет */
@@ -769,8 +769,8 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
       unitCostMinor: cost?.unitCostMinor ?? null,
       clearance: this.activeClearance(row.writeScopeId, now),
       channelBounds: this.channelBoundsOf(row),
-      // Шаг 196.1 (D-04): заблокированная единица под Amazon Automate Pricing движком не оценивается (как `withChannelBounds` у базы)
-      automatePricingBlocked: row.status === 'BLOCKED' && this.channel !== 'KAUFLAND' && this.latestChannelPricing(row)?.automatedPricing === true,
+      // Шаг 196.1 (D-04): заблокированная под Amazon Automate Pricing единица движком не оценивается (как `withChannelBounds` у базы)
+      automatePricingBlocked: this.blockReasonOf(row) === 'CHANNEL_REPRICER_ACTIVE',
       costUnavailableCause: converted && !converted.ok ? converted.cause : null,
       costMissingCause: !row.cost ? 'COST_PROFILE_MISSING' : converted && !converted.ok ? converted.cause : null,
       guardrails: { ...NO_GUARDRAILS, ...row.guardrails },
@@ -1686,13 +1686,29 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     return last ? { action: last.action, note: last.note, at: last.at, membershipId: last.membershipId, byName: null, byEmail: null } : null;
   }
 
-  /** Шаг 196.1 (D-04): снять блок — человек сессии (как правило шага 17 в базе), только заблокированное */
-  async resumeScope(_tenantId: string, writeScopeId: string, userId: string): Promise<'RESUMED' | 'NOT_BLOCKED'> {
+  /**
+   * Шаг 196.1: причина блока — как `tenant_data.write_scope_block_reason` (0245): код ошибки последней записи цены, требующей человека, иначе
+   * Amazon Automate Pricing по наблюдению канала (любому — продавец мог уже выключить правило), иначе null
+   */
+  private blockReasonOf(row: ScopeRow): string | null {
+    if (row.status !== 'BLOCKED') return null;
+    const last = this.writesOf(row.writeScopeId).at(-1); // записи хранилища в памяти — только цены
+    const fromWrite = last && (last.status === 'FAILED' || last.status === 'BLOCKED' || last.status === 'ACCEPTED') && !last.nextAttemptAt ? last.lastErrorCode ?? null : null;
+    if (fromWrite) return fromWrite;
+    return this.channel !== 'KAUFLAND' && this.offerChannelPricing.some((o) => o.channelAccountId === row.channelAccountId && o.marketplace === row.marketplace
+      && o.externalSku === row.externalUnitId && o.automatedPricing) ? 'CHANNEL_REPRICER_ACTIVE' : null;
+  }
+
+  /** Шаг 196.1 (D-04): снять блок — человек сессии (как правило шага 17 в базе), со вторым фактором и только устранимой продавцом причины (0245) */
+  async resumeScope(_tenantId: string, writeScopeId: string, actor: { userId: string; mfa: boolean }): Promise<ResumeScopeResult> {
     const row = this.scope(writeScopeId);
-    if (!this.members.some((m) => m.userId === userId && m.status === 'ACTIVE')) throw new Error(`the session user ${userId} is not a person of the tenant: a person resumes an offer`);
-    if (row.status !== 'BLOCKED') return 'NOT_BLOCKED';
+    if (!this.members.some((m) => m.userId === actor.userId && m.status === 'ACTIVE')) throw new Error(`the session user ${actor.userId} is not a person of the tenant: a person resumes an offer`);
+    if (row.status !== 'BLOCKED') return { status: 'NOT_BLOCKED' };
+    if (!actor.mfa) return { status: 'MFA_REQUIRED' };
+    const reason = this.blockReasonOf(row);
+    if (reason === null || !SELF_RESOLVABLE_BLOCK_REASONS.includes(reason)) return { status: 'NOT_SELF_RESOLVABLE', reason };
     row.status = 'ACTIVE';
-    return 'RESUMED';
+    return { status: 'RESUMED' };
   }
 
   async setPricingMode(_tenantId: string, writeScopeId: string, mode: PriceScopeContext['pricingMode'], userId?: string, note?: string | null): Promise<void> {
@@ -2784,6 +2800,11 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
           declaredCost: s.cost ? { costProfileId: s.cost.costProfileId, currency: s.cost.currency, unitCostMinor: s.cost.unitCostMinor } : null,
           clearance: this.activeClearance(s.writeScopeId, systemClock.now()), maxStepChangeBp: s.guardrails?.maxStepChangeBp ?? null,
           pricingSwitch: this.pricingSwitchOf(s.writeScopeId),
+          // Шаг 196.1: причина блока и «снимает ли её Resume» — как база (0245)
+          ...((): { blockReason: string | null; resumable: boolean } => {
+            const reason = this.blockReasonOf(s);
+            return { blockReason: reason, resumable: reason !== null && SELF_RESOLVABLE_BLOCK_REASONS.includes(reason) };
+          })(),
           ownMinMarginBp: s.guardrails?.minMarginBp ?? null, widerMinMarginBp: null,
           ...(s.sellerFee ? { feeEstimates: [{ source: 'SELLER_DECLARED', feeRateBp: s.sellerFee.feeRateBp, fixedFeeMinor: s.sellerFee.fixedFeeMinor, scheduleVersion: null }] } : {}),
           channelHalt: halt ? InMemoryPricingStore.haltRef(halt) : null, priceStop: stop ? InMemoryPricingStore.stopRef(stop) : null,

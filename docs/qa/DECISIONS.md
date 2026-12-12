@@ -15,19 +15,23 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
    before sending a price in live mode — the offer is stopped. Shadow and live behave the same. TMPrice makes no price decisions for the
    offer. The offer says one sentence on the Offers row, in Health and in «Why didn't my price change?»: «Amazon Automate Pricing is on
    for this offer. TMPrice does not change its price. Turn it off in Seller Central, then click Resume.» The seller turns Automate
-   Pricing off in Seller Central and clicks **Resume** (owner or manager, no two-factor step, recorded in the audit log). If Automate
-   Pricing is still on, the next read stops the offer again.
+   Pricing off in Seller Central and clicks **Resume** (owner or manager, signed in with two-factor authentication (2FA) — like resuming
+   any stop — recorded in the audit log). If Automate Pricing is still on, the next read stops the offer again.
+   **Resume lifts only this kind of stop.** The database keeps an explicit list of causes the seller can fix in Amazon; today it holds
+   one — Automate Pricing. An offer stopped for any other cause (for example, Amazon answered about a different offer) shows no Resume
+   button; a direct request is refused and names the cause, and our team lifts such a stop, as before.
 4. **Why this way.** Three reasons:
    - *Shadow mode equals live mode.* The trial week must show exactly what live mode would do. Live mode already stops the offer before
      any price is sent; shadow mode now does the same.
    - *Explicit consent.* The seller chose Amazon's tool for this offer. Handing the price back to TMPrice is the seller's decision,
-     made with one click — not something TMPrice does on its own.
+     made with one click and 2FA — not something TMPrice does on its own. Resuming prices always needs 2FA, so this one does too.
    - *Never two automations on one price.* An automatic return would mean TMPrice silently takes the price back the moment it stops
      seeing Automate Pricing — for example while the seller is only trying Amazon's tool out, or because a catalog read came hours later.
 5. **Is there something simpler?**
    - *Return automatically when the next read shows Automate Pricing off.* Saves one click, but TMPrice would start pricing without the
      seller's decision, and catalog reads hours apart would make the offer switch back and forth.
    - *Only warn and keep calculating.* This is defect D-04 itself: the trial shows decisions that live mode never sends.
-6. **Recommendation.** Keep the block with Resume by a person (Product Owner's decision, December 13). Retest on QA-A after the next
-   deploy: workspace «QA scenarios — Amazon US», the Automate Pricing offer — stopped, no price decisions, the sentence in three places,
-   after Resume the offer is no longer stopped and the button is gone.
+6. **Recommendation.** Keep the block with Resume by a person — with 2FA and only for Automate Pricing (Product Owner's decisions,
+   December 13). Retest on QA-A after the next deploy: workspace «QA scenarios — Amazon US», the Automate Pricing offer — stopped, no
+   price decisions, the sentence in three places; Resume signed in with a password only is refused; with 2FA the offer is no longer
+   stopped and the button is gone.

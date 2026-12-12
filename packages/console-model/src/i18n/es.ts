@@ -654,7 +654,11 @@ export const es: Messages = {
       haltedButWorks: 'El sitio está suspendido para precios basados en la competencia; esta estrategia no los usa', on: 'Activado', onDetail: 'El precio se calcula automáticamente',
       distrusted: 'Retenido: canal no confiable', distrustedDetail: (when: string) => `El canal no aplica nuestros precios tal como los enviamos: todos los precios de este sitio están retenidos desde ${when} hasta que una persona levante la retención`,
       offBy: (who: string, when: string) => `Desactivado por ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Desactivado por ${who}, ${when}. Nota: ${note}`,
-      resume: { button: 'Reanudar', notBlocked: 'Esta oferta no está bloqueada: no hay nada que reanudar.' },
+      resume: {
+        button: 'Reanudar', notBlocked: 'Esta oferta no está bloqueada: no hay nada que reanudar.',
+        mfa: 'Para reanudar una oferta hay que iniciar sesión con autenticación de dos factores (2FA).',
+        notSelfResolvable: (cause: string | null) => `Esta oferta no se puede reanudar aquí: está detenida porque ${cause ?? 'hay una causa que no pudimos determinar'}. Este tipo de detención lo levanta nuestro equipo: contacte con soporte.`,
+      },
       disable: {
         button: 'Desactivar', title: (unit: string) => `¿Desactivar los precios automáticos: ${unit}?`, done: (unit: string) => `Precios automáticos desactivados: ${unit}`, doneBadge: 'Desactivado',
         body: 'Dejamos de calcular esta oferta. Su precio actual se queda en el canal, y los precios que aún esperan ser enviados no se envían. Puede volver a activarla con Activar en cualquier momento.',

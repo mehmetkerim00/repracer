@@ -654,7 +654,11 @@ export const fr: Messages = {
       haltedButWorks: 'Le site est suspendu pour les prix basés sur la concurrence ; cette stratégie ne les utilise pas', on: 'Activé', onDetail: 'Le prix est calculé automatiquement',
       distrusted: 'Bloqué : défiance envers le canal', distrustedDetail: (when: string) => `Le canal n’applique pas nos prix tels qu’envoyés — tous les prix de ce site sont bloqués depuis ${when}, jusqu’à ce qu’une personne lève le blocage`,
       offBy: (who: string, when: string) => `Désactivé par ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Désactivé par ${who}, ${when}. Note : ${note}`,
-      resume: { button: 'Reprendre', notBlocked: 'Cette offre n’est pas bloquée : il n’y a rien à reprendre.' },
+      resume: {
+        button: 'Reprendre', notBlocked: 'Cette offre n’est pas bloquée : il n’y a rien à reprendre.',
+        mfa: 'Reprendre une offre exige une connexion avec l’authentification à deux facteurs (2FA).',
+        notSelfResolvable: (cause: string | null) => `Cette offre ne peut pas être reprise ici : elle est arrêtée parce que ${cause ?? 'une cause n’a pas pu être déterminée'}. Ce type d’arrêt est levé par notre équipe : contactez le support.`,
+      },
       disable: {
         button: 'Désactiver', title: (unit: string) => `Désactiver la tarification automatique : ${unit} ?`, done: (unit: string) => `Tarification automatique désactivée : ${unit}`, doneBadge: 'Désactivé',
         body: 'Nous cessons de calculer cette offre. Son prix actuel reste sur le canal, et les prix qui attendent encore d’être envoyés ne sont pas envoyés. Vous pouvez la réactiver à tout moment avec Activer.',

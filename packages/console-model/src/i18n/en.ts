@@ -658,7 +658,11 @@ export const en = {
       distrusted: 'Held: channel distrusted', distrustedDetail: (when: string) => `The channel does not apply our prices as sent — all prices of this storefront are held since ${when} until a person releases it`,
       offBy: (who: string, when: string) => `Turned off by ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Turned off by ${who}, ${when}. Note: ${note}`,
       /** Шаг 196.1 (D-04): снять блок предложения — человек; заблокировать снова может следующее наблюдение канала */
-      resume: { button: 'Resume', notBlocked: 'This offer is not blocked — there is nothing to resume.' },
+      resume: {
+        button: 'Resume', notBlocked: 'This offer is not blocked — there is nothing to resume.',
+        mfa: 'Resuming an offer requires signing in with two-factor authentication (2FA).',
+        notSelfResolvable: (cause: string | null) => `This offer cannot be resumed here: it is stopped because ${cause ?? 'of a cause we could not determine'}. Our team lifts this kind of stop — contact support.`,
+      },
       disable: {
         button: 'Turn off', title: (unit: string) => `Turn off repricing: ${unit}?`, done: (unit: string) => `Repricing turned off: ${unit}`, doneBadge: 'Off',
         body: 'We stop calculating this offer. Its current price stays in the channel, and prices still waiting to be sent are not sent. You can turn it back on with Enable at any time.',

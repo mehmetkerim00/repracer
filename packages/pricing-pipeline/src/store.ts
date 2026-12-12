@@ -141,6 +141,20 @@ export interface ScopeEvaluationContext {
   automatePricingBlocked?: boolean;
 }
 
+/** Шаг 196.1: итог снятия блока предложения */
+export type ResumeScopeResult =
+  | { status: 'RESUMED' }
+  | { status: 'NOT_BLOCKED' }
+  | { status: 'MFA_REQUIRED' }
+  | { status: 'NOT_SELF_RESOLVABLE'; reason: string | null };
+
+/**
+ * Шаг 196.1: причины блока единицы записи, которые продавец устраняет сам в канале и снимает кнопкой Resume (со вторым фактором). Список
+ * живёт в базе (`security.self_resolvable_block_reasons()`, 0245); здесь — зеркало для хранилища стенда в памяти, равенство держит тест
+ * PostgreSQL. Сейчас одна причина — правило Amazon Automate Pricing у предложения [Р-115]
+ */
+export const SELF_RESOLVABLE_BLOCK_REASONS: readonly string[] = ['CHANNEL_REPRICER_ACTIVE'];
+
 /** Шаг 102 [Р-227]: включённый режим распродажи — строка журнала включения (`tenant_data.clearance_change`) */
 /** Шаг 103 [Р-228]: почему правило умолчания не назначило стратегию новому предложению */
 export type DefaultRuleReason = 'CHANNEL_PRICING' | 'NOT_WRITABLE' | 'STRATEGY_UNAVAILABLE';
@@ -917,10 +931,11 @@ export interface PricingStore {
    */
   setPricingMode(tenantId: string, writeScopeId: string, mode: PriceScopeContext['pricingMode'], userId?: string, note?: string | null): Promise<void>;
   /**
-   * Шаг 196.1 (D-04) [Р-115]: снять блок предложения — действие человека (правило шага 17), с обычными правами, событие аудита. Блок ставят
-   * путь записи и наблюдение «Automate Pricing включён» (0245); снимается только заблокированное
+   * Шаг 196.1 (D-04) [Р-115]: снять блок предложения — действие человека (правило шага 17), со вторым фактором [Р-257], событие аудита. Блок
+   * ставят путь записи и наблюдение «Automate Pricing включён» (0245); снимается только блок, причина которого — из списка устранимых
+   * продавцом в канале (база, `security.self_resolvable_block_reasons()`); иначе — отказ с названной причиной (NULL — причина неизвестна)
    */
-  resumeScope(tenantId: string, writeScopeId: string, userId: string): Promise<'RESUMED' | 'NOT_BLOCKED'>;
+  resumeScope(tenantId: string, writeScopeId: string, actor: { userId: string; mfa: boolean }): Promise<ResumeScopeResult>;
   /** Шаг 21: PREVIEW — те же проверки и действующие границы после правки без сохранения; APPLY — всё или ничего */
   editBounds(tenantId: string, edits: readonly BoundsEditInput[], actor: AdminActor, mode: 'PREVIEW' | 'APPLY'): Promise<BoundsEditResult>;
   /** Р-134, Р-135: массовый импорт себестоимости — предпросмотр без записи, применение целиком и со вторым фактором */
@@ -1381,6 +1396,12 @@ export interface ConsoleScopeRow {
   assignment?: StrategyAssignmentRef | null;
   /** Шаг 118: последняя строка журнала выключения и включения автоцены — «Turned off by …» в статусе Offers */
   pricingSwitch?: PricingSwitchRef | null;
+  /**
+   * Шаг 196.1: причина блока заблокированной единицы — по базе (`tenant_data.write_scope_block_reason`), null — не заблокирована или
+   * причина неизвестна; `resumable` — причина из списка устранимых продавцом (кнопка Resume на Offers)
+   */
+  blockReason?: string | null;
+  resumable?: boolean;
 }
 
 /** Шаг 118 (0222): кто и когда выключил или включил автоцену предложения, записка — по желанию */

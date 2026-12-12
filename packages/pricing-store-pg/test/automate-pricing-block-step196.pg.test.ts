@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import type { MemorySeedScope } from '@repracer/pricing-pipeline';
+import { SELF_RESOLVABLE_BLOCK_REASONS, type MemorySeedScope } from '@repracer/pricing-pipeline';
 import type { CostInputs } from '@repracer/pricing-model';
-import { PgPricingStore, seedPricingWorld, type SeededPricingWorld } from '../src/index.ts';
+import { inTenant, PgPricingStore, seedPricingWorld, type SeededPricingWorld } from '../src/index.ts';
 import { createIsolatedDatabase, type IsolatedDatabase } from './isolated-db.ts';
 
 /**
  * Шаг 196.1 (D-04, решение владельца 2026-12-13, вариант «б») [Р-115]: наблюдение «Amazon Automate Pricing включён» блокирует включённое
  * предложение так же, как путь записи в бою, — в тени и в бою одинаково: наш движок для такого предложения не работает. Блок ставит база
  * (триггер наблюдения ценообразования канала, 0245): только у предложения с включённым движком и активной единицей записи. Снимает блок
- * только человек — Resume с обычными правами (владелец или менеджер, без второго фактора), событие аудита. Данные синтетические
+ * только человек — Resume (владелец или менеджер), событие аудита. Поправки владельца к 196.1: снятие — только со вторым фактором [Р-257] и
+ * только при причине из списка базы, которую продавец устраняет сам в канале (сейчас Automate Pricing); остальные — отказ с названной
+ * причиной, как до шага. Данные синтетические
  */
 const TENANT = '10000000-0000-4000-8000-000000001961';
 const ACCOUNT = '20000000-0000-4000-8000-000000001961';
@@ -65,15 +67,67 @@ test('step 196.1 (D-04) [Р-115]: Automate Pricing seen on an enabled offer bloc
   assert.equal(await statuses(), 'BLOCKED ACTIVE ACTIVE', 'step 196.1 (D-04): Automate Pricing blocks the enabled offer');
 });
 
-test('step 196.1 (D-04): a person resumes a blocked offer — Resume by the user in the session, written to the audit log', async () => {
+/** Снять блок прямо в базе — сессией административного сервиса от человека, со вторым фактором или без; итог — строкой */
+async function unblockDirect(n: number, mfa: boolean): Promise<string> {
+  try {
+    await inTenant(db.pool('svc_admin', 1), world.tenantId, (tx) => tx.query(
+      `UPDATE tenant_data.write_scope SET status = 'ACTIVE' WHERE tenant_id = $1 AND write_scope_id = $2 AND status = 'BLOCKED'`,
+      [world.tenantId, world.ids.dbId(`ws-${n}`)]), world.userId, { mfa });
+    return 'resumed';
+  } catch (error) {
+    return `refused: ${(error as Error).message}`;
+  }
+}
+
+/**
+ * Блок по другой причине — как путь записи в бою: последняя запись цены завершена ошибкой канала, требующей человека (ответ канала о чужом
+ * SKU, Р-205), единица заблокирована. Суперпользователь стенда, в обход стражей — только в изолированной базе теста
+ */
+async function blockForResponseMismatch(n: number): Promise<void> {
+  const ws = world.ids.dbId(`ws-${n}`);
+  await db.superuser(`BEGIN; SET LOCAL session_replication_role = replica;
+    INSERT INTO tenant_data.channel_write (tenant_id, write_scope_id, field, amount_minor, currency, price_basis, version, idempotency_key, origin, status,
+                                           last_error_code, price_decision_id, dispatched_at)
+    VALUES ('${world.tenantId}', '${ws}', 'PRICE', 2400, 'EUR', 'GROSS', 1, 'syn-196-1-mismatch-${n}', 'PRICE_DECISION', 'FAILED',
+            'RESPONSE_MISMATCH', gen_random_uuid(), now());
+    UPDATE tenant_data.write_scope SET status = 'BLOCKED' WHERE tenant_id = '${world.tenantId}' AND write_scope_id = '${ws}';
+    COMMIT;`);
+}
+
+test('step 196.1 (2FA) [Р-257]: without a second factor the database refuses to resume a blocked offer', async () => {
+  // Факт — строкой: проверка мутаций читает фактическое значение утверждения
+  const outcome = (await unblockDirect(1, false)).replace(/^refused: .*requires a second factor.*$/, 'refused: second factor');
+  assert.equal(outcome, 'refused: second factor', 'step 196.1 (2FA): the database refuses to resume without a second factor');
+  assert.equal(await statuses(), 'BLOCKED ACTIVE ACTIVE', 'the offer stays blocked');
+});
+
+test('step 196.1 (cause): a block for a cause the seller cannot resolve in the channel is not resumed — not in the database, not by Resume', async () => {
+  await blockForResponseMismatch(3);
+  const [why] = await db.rows<{ reason: string | null }>(`SELECT tenant_data.write_scope_block_reason($1, $2) AS reason`, [world.tenantId, world.ids.dbId('ws-3')]);
+  assert.equal(why!.reason, 'RESPONSE_MISMATCH', 'the database names the cause of the block');
+  const outcome = (await unblockDirect(3, true)).replace(/^refused: .*blocked for (\S+) — not a cause the seller resolves.*$/, 'refused: $1');
+  assert.equal(outcome, 'refused: RESPONSE_MISMATCH', 'step 196.1 (cause): the database refuses to resume a block the seller cannot resolve');
+  assert.deepEqual(await store.resumeScope(world.tenantId, world.ids.dbId('ws-3'), { userId: world.userId, mfa: true }),
+    { status: 'NOT_SELF_RESOLVABLE', reason: 'RESPONSE_MISMATCH' }, 'Resume names the cause and lifts nothing');
+  assert.equal(await statuses(), 'BLOCKED ACTIVE BLOCKED');
+});
+
+test('step 196.1 (D-04): a person resumes an offer blocked by Automate Pricing — with a second factor, even after the next read shows it off; written to the audit log', async () => {
   const ws1 = world.ids.dbId('ws-1');
-  const resumed = await store.resumeScope(world.tenantId, ws1, world.userId);
-  assert.equal(resumed, 'RESUMED');
-  assert.equal(await statuses(), 'ACTIVE ACTIVE ACTIVE');
+  assert.deepEqual(await store.resumeScope(world.tenantId, ws1, { userId: world.userId, mfa: false }), { status: 'MFA_REQUIRED' }, 'Resume without a second factor');
+  // Продавец выключил правило в Seller Central, следующее чтение каталога это видит — причина блока та же, и Resume её снимает
+  await observe(1, false);
+  assert.deepEqual(await store.resumeScope(world.tenantId, ws1, { userId: world.userId, mfa: true }), { status: 'RESUMED' });
+  assert.equal(await statuses(), 'ACTIVE ACTIVE BLOCKED', 'only the Automate Pricing block is lifted');
   const audit = await db.rows<{ n: string }>(
     `SELECT count(*)::text AS n FROM audit.audit_event WHERE tenant_id = $1 AND entity_type = 'tenant_data.write_scope' AND entity_id = $2::uuid
         AND action = 'admin_change.update' AND changes -> 'columns' @> '["status"]'::jsonb AND actor_user_id = $3`,
     [world.tenantId, ws1, world.userId]);
   assert.equal(audit[0]!.n, '1', 'the resume is an audit event of the person who resumed');
-  assert.equal(await store.resumeScope(world.tenantId, ws1, world.userId), 'NOT_BLOCKED', 'an active offer has nothing to resume');
+  assert.deepEqual(await store.resumeScope(world.tenantId, ws1, { userId: world.userId, mfa: true }), { status: 'NOT_BLOCKED' }, 'an active offer has nothing to resume');
+});
+
+test('step 196.1: the list of causes the seller resolves lives in the database; the in-memory stand repeats it', async () => {
+  const [r] = await db.rows<{ reasons: string[] }>(`SELECT security.self_resolvable_block_reasons() AS reasons`);
+  assert.deepEqual(r!.reasons, [...SELF_RESOLVABLE_BLOCK_REASONS]);
 });

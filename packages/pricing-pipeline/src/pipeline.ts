@@ -41,7 +41,7 @@ import { competeWithOf, notEvaluatedIntent, runStrategy, strategyAvailability, t
 import { channelRefusal, writeAlertCode, type DispatchStep, type WriteDispatcher } from '@repracer/write-dispatcher';
 import { noChangeStateOf, repeatsNoChange } from './no-change.ts';
 import { planPollingTiers } from './polling.ts';
-import { FEE_EXPIRY_WARNING_DAYS, PIPELINE_WRITE_FIELD, type ClearanceEnded, type FeeExpiryNotice, type FloorRaiseAfter, type FloorRaiseCandidate, type PriceScopeContext } from './store.ts';
+import { FEE_EXPIRY_WARNING_DAYS, PIPELINE_WRITE_FIELD, type ClearanceEnded, type FeeExpiryNotice, type FloorRaiseAfter, type FloorRaiseCandidate, type PriceScopeContext, type ResumeScopeResult } from './store.ts';
 import { listingNotBuyableAlerts } from './listing-status.ts';
 import { comparedValue, DEFAULT_LOSS_GRACE_SECONDS, LOSS_GRACE_BASIS, reconcile, type HeldState } from './reconciliation.ts';
 import type {
@@ -1235,14 +1235,15 @@ export function createPricingPipeline(deps: PipelineDeps) {
     },
 
     /**
-     * Шаг 196.1 (D-04) [Р-115]: снять блок предложения (Automate Pricing выключен в Seller Central, ошибка канала разобрана) — человек, с
-     * обычными правами; снова заблокировать может следующее наблюдение канала или запись
+     * Шаг 196.1 (D-04) [Р-115, Р-257]: снять блок предложения (Automate Pricing выключен в Seller Central) — человек со вторым фактором и
+     * только при причине, которую продавец устраняет сам в канале (список — в базе); снова заблокировать может следующее наблюдение канала
      */
-    async resumeRepricing(ctx: AdapterCallContext, writeScopeId: string, options: { userId: string }): Promise<{ resumed: boolean }> {
-      const result = await store.resumeScope(ctx.tenantId, writeScopeId, options.userId);
-      if (result !== 'RESUMED') return { resumed: false };
-      await emit(ctx, [{ kind: 'log', level: 'INFO', code: 'REPRICING_RESUMED', message: 'REPRICING_RESUMED', details: { writeScopeId } }]);
-      return { resumed: true };
+    async resumeRepricing(ctx: AdapterCallContext, writeScopeId: string, options: { userId: string; mfa: boolean }): Promise<ResumeScopeResult> {
+      const result = await store.resumeScope(ctx.tenantId, writeScopeId, options);
+      await emit(ctx, [{ kind: 'log', level: result.status === 'RESUMED' ? 'INFO' : 'WARN', code: result.status === 'RESUMED' ? 'REPRICING_RESUMED' : 'REPRICING_NOT_RESUMED',
+        message: result.status === 'RESUMED' ? 'REPRICING_RESUMED' : 'REPRICING_NOT_RESUMED',
+        details: { writeScopeId, status: result.status, ...(result.status === 'NOT_SELF_RESOLVABLE' ? { reason: result.reason ?? 'UNKNOWN' } : {}) } }]);
+      return result;
     },
 
     /** Kill switch [Р-69, Р-70]: все изменения цен; права и заметку проверяют хранилище и БД */
