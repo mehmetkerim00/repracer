@@ -142,7 +142,19 @@ interface UsScope { writeScopeId: string; productId: string; channelAccountId: s
 export interface DemoTitleOffsets { ebay: number; amazon: number; walmart: number }
 const DEMO_TITLE_OFFSETS: DemoTitleOffsets = { ebay: 20, amazon: 40, walmart: 60 };
 
-async function configure(admin: PgPool, a: DemoUsAccounts, validFrom: string, titles: DemoTitleOffsets = DEMO_TITLE_OFFSETS): Promise<UsScope[]> {
+/**
+ * Шаг 196 (P1 передачи QA, E1.30): сценарии пространства «QA scenarios — Amazon US» — по номеру товара amazon.com. Без сценария (четыре прежних
+ * демо-мира) посев не меняется ни в одном байте: Мердан записал по ним числа, и они должны совпасть после сброса (E1.31)
+ *  - `skus`: свойства листинга у модели порта Amazon — правило автоматического ценообразования (Automate Pricing) и рамки цены без значений;
+ *    их читает настоящий путь обнаружения, как у рамок шага 107;
+ *  - `withoutCost`: себестоимости нет — движок не включается [Р-131], стратегия назначена, автоцена выключена (не человеком)
+ */
+export interface DemoUsScenario {
+  skus?: ReadonlyMap<number, { automatedPricing?: boolean; channelBounds?: { minMinor: number | null; maxMinor: number | null } }>;
+  withoutCost?: ReadonlySet<number>;
+}
+
+async function configure(admin: PgPool, a: DemoUsAccounts, validFrom: string, titles: DemoTitleOffsets = DEMO_TITLE_OFFSETS, withoutCost: ReadonlySet<number> = new Set()): Promise<UsScope[]> {
   const { demoProduct } = await import('@repracer/contract-tests/live');
   return inTenant(admin, a.tenantId, async (tx) => {
     const { rows } = await tx.query(
@@ -194,12 +206,16 @@ async function configure(admin: PgPool, a: DemoUsAccounts, validFrom: string, ti
        * $19.99, и пол маржи ($8.43…$15.79) ниже нынешней цены у всех. amazon.com — $5.00: пол — `min_price` $14.00
        */
       const amazon = !ebay && !walmart;
+      // Шаг 196 (E1.30): сценарий «нет себестоимости» — только amazon.com пространства QA scenarios
+      const noCost = amazon && withoutCost.has(k);
       const costMinor = ebay ? 600 + k * 50 : amazon && k === CLEARANCE_PRODUCT ? CLEARANCE_COST_MINOR : 500;
       const fee = ebay ? { feeRateBp: 1325, fixedFeeMinor: 30 } : { feeRateBp: 1500, fixedFeeMinor: 0 };
-      await tx.query(
-        `INSERT INTO tenant_data.cost_profile (tenant_id, product_id, channel_account_id, marketplace, version, valid_from, currency, purchase_cost_minor, source, created_by_membership_id)
-         VALUES ($1, $2, $3, $4, 1, $5, 'USD', $6, 'MANUAL', $7)`,
-        [a.tenantId, s.productId, s.channelAccountId, s.marketplace, validFrom, costMinor, a.ownerMembershipId]);
+      if (!noCost) {
+        await tx.query(
+          `INSERT INTO tenant_data.cost_profile (tenant_id, product_id, channel_account_id, marketplace, version, valid_from, currency, purchase_cost_minor, source, created_by_membership_id)
+           VALUES ($1, $2, $3, $4, 1, $5, 'USD', $6, 'MANUAL', $7)`,
+          [a.tenantId, s.productId, s.channelAccountId, s.marketplace, validFrom, costMinor, a.ownerMembershipId]);
+      }
       await tx.query(
         `INSERT INTO channel_data.fee_estimate (tenant_id, write_scope_id, source, fee_model, fee_schedule_version, computed_at, valid_until)
          VALUES ($1, $2, 'FEE_SCHEDULE', $3, to_char($4::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM'), $4, $4::timestamptz + interval '400 days')`,
@@ -220,9 +236,10 @@ async function configure(admin: PgPool, a: DemoUsAccounts, validFrom: string, ti
       await tx.query(
         `INSERT INTO channel_data.observed_channel_state (tenant_id, write_scope_id, field, observed_amount_minor, observed_at, received_at, source, sync_status)
          VALUES ($1, $2, 'PRICE', $3, $4, $4, 'READBACK', 'IN_SYNC')`, [a.tenantId, s.writeScopeId, ebay ? 1999 : walmart ? WALMART_LISTING_MINOR(k) : 1850, validFrom]);
+      // Шаг 196 (E1.30): без себестоимости движок не включается [Р-131] — стратегия назначена, режим остаётся OFF
       await tx.query(
-        `UPDATE tenant_data.write_scope SET pricing_mode = 'ENGINE', pricing_strategy_id = $3, pricing_strategy_version = 1
-          WHERE tenant_id = $1 AND write_scope_id = $2`, [a.tenantId, s.writeScopeId, ebay ? margin : walmart && winBuyBox ? winBuyBox : k === FBA_ONLY_PRODUCT ? beatFba : beat]);
+        `UPDATE tenant_data.write_scope SET pricing_mode = CASE WHEN $4 THEN pricing_mode ELSE 'ENGINE' END, pricing_strategy_id = $3, pricing_strategy_version = 1
+          WHERE tenant_id = $1 AND write_scope_id = $2`, [a.tenantId, s.writeScopeId, ebay ? margin : walmart && winBuyBox ? winBuyBox : k === FBA_ONLY_PRODUCT ? beatFba : beat, noCost]);
       // Шаг 102 [Р-227]: распродажу включает владелец от своего имени со вторым фактором, подтверждением и запиской — тем же журналом, что продавец
       if (amazon && k === CLEARANCE_PRODUCT) {
         await tx.query(
@@ -250,6 +267,8 @@ export async function startDemoUsMarket(input: {
    * два новых листинга — обход каталога заводит их, и правило умолчания назначает им стратегию (цены не двигаются: движок выключен)
    */
   newOffers?: boolean;
+  /** Шаг 196 (E1.30): сценарии пространства «QA scenarios — Amazon US»; у прежних демо-миров — нет */
+  scenario?: DemoUsScenario;
 }): Promise<DemoUsMarket> {
   const { pools, store, accounts: a, log } = input;
   const { SimulatedAmazonPort, AMAZON_SIM_DESCRIPTOR_US, AMAZON_US, LANDED_CHANNEL_BONUS, SYNTHETIC_SELLERS, sellersFor } = await import('@repracer/contract-tests/simulator');
@@ -267,7 +286,9 @@ export async function startDemoUsMarket(input: {
       await pools.scheduler.query('SELECT maintenance.ensure_partitions($1::timestamptz)', [new Date(realStart - d * DAY_MS).toISOString()]);
     }
   }
-  const scopes = await configure(pools.admin, a, new Date(begin - DAY_MS).toISOString(), input.titleOffsets);
+  const scopes = await configure(pools.admin, a, new Date(begin - DAY_MS).toISOString(), input.titleOffsets, input.scenario?.withoutCost);
+  /** Шаг 196 (E1.30): свойства листинга модели — рамки шага 107 и сценарии пространства QA scenarios (у прежних миров — только рамки) */
+  const skuOf = (k: number) => ({ ...(CHANNEL_BOUNDS_DEMO.has(k) ? { channelBounds: CHANNEL_BOUNDS_DEMO.get(k)! } : {}), ...(input.scenario?.skus?.get(k) ?? {}) });
   const amazonScopes = scopes.filter((s) => s.channelAccountId === a.amazonAccountId);
   const walmartScopes = scopes.filter((s) => s.channelAccountId === a.walmartAccountId);
 
@@ -293,8 +314,7 @@ export async function startDemoUsMarket(input: {
     seed: 68, params: { anyOfferChanged: { delayMs: 30_000, lossShare: 0 } }, descriptor: AMAZON_SIM_DESCRIPTOR_US,
     // Шаг 97 [H]: победитель — по формуле (FBA −0,50), а уведомление держателя не называет (A-29) — экран Competition говорит это прямо
     buyBox: LANDED_CHANNEL_BONUS,
-    skus: amazonScopes.map((s, k) => ({ sku: s.sku, asin: s.channelProductRef!, marketplaces: [AMAZON_US], priceMinor: 1850, quantity: 5,
-      ...(CHANNEL_BOUNDS_DEMO.has(k) ? { channelBounds: CHANNEL_BOUNDS_DEMO.get(k)! } : {}) })),
+    skus: amazonScopes.map((s, k) => ({ sku: s.sku, asin: s.channelProductRef!, marketplaces: [AMAZON_US], priceMinor: 1850, quantity: 5, ...skuOf(k) })),
     competitors: [...amazonScopes.map((s, i) => ({
       // Шаг 97 [H]: продавец пула — вымышленное имя, исполнение каналом (FBA) и рейтинг, как SellerFeedbackRating
       sellerRef: sellersFor(i)[0]!.name, channelFulfilled: sellersFor(i)[0]!.channelFulfilled,
@@ -458,7 +478,8 @@ export async function startDemoUsMarket(input: {
       if (key === 'discoverOffers') {
         return async (c: AdapterCallContext, page: Parameters<typeof target.discoverOffers>[1]) => {
           const found = await target.discoverOffers(c, page);
-          return { ...found, items: found.items.filter((x) => x.channelPricing?.channelBounds)
+          // Шаг 196 (E1.30): и листинги с правилом Automate Pricing — у прежних демо-миров их нет
+          return { ...found, items: found.items.filter((x) => x.channelPricing?.channelBounds || x.channelPricing?.automatedPricing)
             .map(({ currentPrice: _price, currentQuantity: _quantity, ...rest }) => rest) };
         };
       }
@@ -468,7 +489,8 @@ export async function startDemoUsMarket(input: {
   });
   const seenBounds = await createPricingPipeline({ store: store as never, adapter: boundsOnly, alerts, logger: deps.logger, now: nowIso as never })
     .discoverOffers({ ...ctx(a.amazonAccountId), deadline: new Date(Date.parse(nowIso()) + 10 * MINUTE_MS).toISOString() as never }, {});
-  if (seenBounds.recorded !== CHANNEL_BOUNDS_DEMO.size) throw new Error(`amazon.com channel bounds: ${seenBounds.recorded} of ${CHANNEL_BOUNDS_DEMO.size} recorded (${seenBounds.stop})`);
+  const expectedPricing = amazonScopes.filter((_, k) => { const o = skuOf(k); return o.channelBounds || ('automatedPricing' in o && o.automatedPricing); }).length;
+  if (seenBounds.recorded !== expectedPricing) throw new Error(`amazon.com channel bounds: ${seenBounds.recorded} of ${expectedPricing} recorded (${seenBounds.stop})`);
 
   let pressed: DemoUsMarket['pressed'] = null;
   if (virtualMs !== null) {

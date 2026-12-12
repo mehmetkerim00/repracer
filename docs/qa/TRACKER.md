@@ -50,7 +50,7 @@ used (owner's decision 2026-12-13): the harness covers the same ground without a
 | Area | Rows | Pass | Fail | Blocked | Not tested |
 |---|---:|---:|---:|---:|---:|
 | P0 financial safety | 20 | 18 | 2 (fixed, CI pending) | 0 | 0 |
-| Offers scenarios E1 | 38 | 10 | 0 | 0 | 28 |
+| Offers scenarios E1 | 38 | 16 | 0 | 0 | 22 |
 | Observations #01–#22 | 22 | 0 | 1 | 0 | 21 |
 | Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
 | Regression of other screens | 12 | 0 | 0 | 0 | 12 |
@@ -116,10 +116,10 @@ the counts recorded in the handover, section 2. Counters, pagination and «match
 | E1-r08 | Amazon + Missing cost or fees | 2 | 2 | Pass | Manual | |
 | E1-r09 | All storefronts + Not buyable | 2 | 2 | Pass | Manual | |
 | E1-r10 | All storefronts + All issues | 4 | 4 | Pass | Manual | |
-| E1-r11 | Amazon + Automate Pricing on | — | 0 | Not tested | Empty state only | Positive case needs controlled data (E1.30) |
-| E1-r12 | Amazon + price limits unknown | — | 0 | Not tested | Empty state only | E1.30 |
-| E1-r13 | Amazon + Not buyable | — | 0 | Not tested | Empty state only | E1.30 |
-| E1-r14 | Amazon + Turned off | — | 0 | Not tested | Empty state only | E1.30; see observation #18 |
+| E1-r11 | Amazon + Automate Pricing on | — | 0 | Pass (automated) | `qa-scenarios-live.pg.test.ts`: exactly the Automate Pricing offer of «QA scenarios — Amazon US» | Existing workspaces: empty state only; on QA-A after the next deploy. See D-04 |
+| E1-r12 | Amazon + price limits unknown | — | 0 | Pass (automated) | Same test: exactly the offer with channel limits but no values; the offer with known limits (below channel minimum) is not in it | On QA-A after the next deploy |
+| E1-r13 | Amazon + Not buyable | — | 0 | Pass (automated) | Same test: exactly the suppressed listing | On QA-A after the next deploy |
+| E1-r14 | Amazon + Turned off | — | 0 | Pass (automated) | Same test: exactly the offer turned off by a person; «Repricing Off» also has the never-enabled offer without a unit cost | On QA-A after the next deploy; see observation #18 |
 
 These counts are a regression baseline: after every QA-A reset the four existing demo workspaces must give the same numbers (E1.31).
 
@@ -148,8 +148,8 @@ four existing demo workspaces stay unchanged.
 | E1.26 | Expanded («Maximize the table») layout persistence | Survives filtering, search, sorting, empty results and navigation (observation #15) | **Fail** | Defect #15 |
 | E1.27 | CSV/XLSX export of Offers | Rows = the filtered catalog; visible columns; English headers; audit event (R-229) | Not tested | API + file check |
 | E1.28 | Competitor export | First 10 competitors per offer plus our row; refusal above 50 000 rows (R-230) | Not tested | API + file check |
-| E1.29 | Stopped and In progress counters | A stopped offer counts as Stopped; a write in flight as In progress | Not tested | QA scenarios |
-| E1.30 | QA scenarios workspace exists | Offers in every state: stopped, in progress, Automate Pricing on, price limits unknown, unavailable for purchase, turned off, missing cost, below channel minimum | Not tested | Seeded on QA-A after reset |
+| E1.29 | Stopped and In progress counters | A stopped offer counts as Stopped; a write in flight as In progress | Pass (automated) | Stopped: `qa-scenarios-live.pg.test.ts` — the counter equals the stopped rows, both offers of the account stopped by a person among them. In progress: `console-catalog-page.pg.test.ts` and `console.test.ts` (step 191) on stand worlds with live writes — counters equal the rows. A write in flight never exists in shadow mode (it is held at birth), so QA-A cannot show «In progress» on Amazon US |
+| E1.30 | QA scenarios workspace exists | Offers in every state: stopped, in progress, Automate Pricing on, price limits unknown, unavailable for purchase, turned off, missing cost, below channel minimum | Pass (automated) | Step 196: «QA scenarios — Amazon US», 14 offers on two amazon.com seller accounts — seven states; «in progress» cannot exist in shadow (E1.29). The four existing workspaces are seeded exactly as before. On QA-A after the next deploy and reset |
 | E1.31 | Baseline after reset | E1-r01…r10 numbers unchanged in the existing demo | Not tested | Manual + API after reset |
 | E1.32 | Empty states | Every filter with no match: neutral note, reset link, counters (observations #14, #16) | Not tested | Browser smoke |
 
@@ -312,6 +312,7 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | D-01 | Expanded table view exits when a filter returns zero offers (observation #15) | S3 | QA lead, `dce7ca3` | Planned | Planned (P1) | — |
 | D-02 | The scheduler's database login could switch to the data-cleanup role and delete fresh audit rows, minimum and maximum price versions, unit costs and strategy assignments of any workspace, and could delete an active price stop or system halt directly. No product code did this; it needed the scheduler's credentials (the console holds them too). | S1 (if a process credential leaks) | Step 195, P0 test of items 1 and 13 | `audit-immutability-step195.pg.test.ts` — red on `main` `a7639fa` (7 deletions listed in the step evidence) | Step 195: the cleanup role only reads; writes belong to a separate role no login can enter; schema rule 14и; mutation row «шаг 195», 10 of 10 caught | Green locally; CI pending |
 | D-03 | The content of an Amazon offer-change notification was used as competitor data for the price. The notification arrives in the message queue without a signature; whoever can put a message into the queue could name any competitor price and pull our price down to the floor. The floor, the maximum, the step limit, the input checks and shadow mode limited the damage; they did not stop it. Today no notification reaches the system (subscriptions are not created), so the pilot was not exposed. | S1 (if anyone other than Amazon can write to the queue) | Step 195.3, owner's P0 question | `amazon-notification-trust-step195.test.ts` — red on `main` `a7639fa` (price moved to $14.99 instead of $19.99) | Step 195.3: a notification only asks to read the offer again; the next read through the API (first in the window, at most half of it) decides. Decision Р-259 | CI pending |
+| D-04 | An offer already repriced in shadow mode keeps getting price decisions after the seller turns on Amazon «Automate Pricing» for it. The requirement (R-115, ADR-0077) says our engine does not work for such an offer. In live mode the write path blocks the offer before anything is sent, so no price can reach Amazon; in shadow mode the decisions shown are ones live mode would never send. | S3 (shadow shows decisions that live would not make) | Step 196, building the QA scenarios workspace | To write with the fix | Owner's choice of variant (report of December 13) | — |
 
 ---
 
@@ -349,3 +350,4 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 2026-12-13 | P0 matrix: 19 checks — 13 Pass, 1 Fail fixed in step 195 (D-02, S1), 5 Not tested with red-first tests planned for step 195.2. Steps 195 and 195.1 in CI. |
 | 2026-12-13 | Step 195.2: the five open P0 checks tested — 18 Pass, 1 Fail fixed (D-02); no new defects (red-first replaced by mutations: 12 database mutations and 3 code mutations, all caught by their own checks). Open: exchange-rate staleness at dispatch has no test (P0-08b). |
 | 2026-12-13 | Step 195.3: owner's question on notification trust — new check P0-15 failed (D-03, S1): notification content moved prices; fixed — a notification only asks to read the offer again. QA-B reset now also wipes the analytics store and checks both databases for traces. Exchange-rate staleness at dispatch tested (P0-08b closed; no defect). 20 P0 checks: 18 Pass, 2 Fail fixed (CI pending). |
+| 2026-12-13 | Step 196: «QA scenarios — Amazon US» workspace (E1.30) with offers in seven states; E1-r11…r14 and E1.29 pass automated; new defect D-04 (S3). |

@@ -32,6 +32,8 @@ export interface DemoSellerSpec {
   ebay: boolean;
   /** Шаг 186: мир в виде клиента — каталог каналов клиента «только Amazon US» правилом шага 176 (`LiveWorld.clientView`) */
   clientView?: boolean;
+  /** Шаг 196 (E1.30): пространство «QA scenarios — Amazon US» — предложения в каждом состоянии экрана Offers (`demo-qa-scenarios.ts`) */
+  qaScenarios?: boolean;
 }
 
 /** Шаг 91: два лёгких продавца; шаг 98 [Р-222]: владелец стенда — менеджер у обоих (ролей для людей две, наблюдателя нет) */
@@ -48,6 +50,15 @@ export const DEMO_SELLERS: readonly DemoSellerSpec[] = [
 export const DEMO_CLIENT_VIEW_SELLER: DemoSellerSpec = {
   key: 'amazon-us', title: 'Demo store — Amazon US', slot: 'membership-manager', offers: 12, titles: { amazon: 140, ebay: 0 },
   owner: { name: 'Morgan Ellis', mailbox: 'morgan.ellis' }, ebay: false, clientView: true,
+};
+
+/**
+ * Шаг 196 (P1 передачи QA, E1.30): пятое демо-пространство — «QA scenarios — Amazon US», рядом с четырьмя прежними, которые не меняются.
+ * Включается `REPRACER_DEMO_QA_SCENARIOS=on` (QA-A); идёт после прежних — их номера посева прежние
+ */
+export const DEMO_QA_SCENARIOS_SELLER: DemoSellerSpec = {
+  key: 'qa-scenarios', title: 'QA scenarios — Amazon US', slot: 'membership-manager', offers: 12, titles: { amazon: 160, ebay: 0 },
+  owner: { name: 'Jordan Reyes', mailbox: 'jordan.reyes' }, ebay: false, clientView: true, qaScenarios: true,
 };
 
 /** Шаг 91: сколько суток тени прожать у лёгкого продавца — по умолчанию неделя, как у главного демо (недельное письмо и график полные) */
@@ -86,6 +97,7 @@ export async function startDemoSellers(options: {
   const { createStockPipeline } = await import('@repracer/stock-sync');
   const { runConfiguredWorker } = await import('./bulk-worker.ts');
   const { startDemoUsMarket } = await import('./demo-us.ts');
+  const { applyQaScenarios, qaScenarioMarket } = await import('./demo-qa-scenarios.ts');
   const { pools } = options;
   const AMAZON_US = US_STOREFRONTS.AMAZON![0]!;
   const { rows: [region] } = await pools.app.query(`SELECT current_setting('repracer.region', true) AS region`);
@@ -126,10 +138,13 @@ export async function startDemoSellers(options: {
       pools: { admin: pools.admin, scheduler: pools.scheduler }, store,
       accounts: { tenantId: seeded.tenantId, userId: seeded.userId, ownerMembershipId: seeded.ownerMembershipId, ebayAccountId: us.ebay, amazonAccountId: us.amazon, walmartAccountId: null },
       pressDays, log: (m) => log(`${spec.title}: ${m}`), titleOffsets: { ...spec.titles, walmart: 0 },
+      ...(spec.qaScenarios ? { scenario: qaScenarioMarket() } : {}),
     }));
+    // Шаг 196 (E1.30): состояния, которые ставит человек или канал после посева, и второй аккаунт с остановкой
+    const extra = spec.qaScenarios ? [await applyQaScenarios({ pools, store, seeded, amazonAccountId: us.amazon })] : [];
     const stock = new PgStockStore({ adminPool: pools.admin, stockPool: pools.stock });
     const nowIso = () => systemClock.now();
-    const accounts = us.accounts;
+    const accounts = [...us.accounts, ...extra];
     const descriptor = { id: `demo/${spec.key}`, title: spec.title, tenantId: seeded.tenantId, accounts, description: '', ownName: true };
     descriptors.push(descriptor);
     worlds.push({

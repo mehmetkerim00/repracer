@@ -2682,9 +2682,11 @@ async function main(): Promise<void> {
        * шага 176), рядом с трёхканальным демо; тем же посевом, что лёгкие продавцы
        */
       const clientViewOn = process.env.REPRACER_DEMO_CLIENT_VIEW === 'on';
-      if (process.env.REPRACER_DEMO_SELLERS === 'on' || clientViewOn) {
-        if (market !== 'us') throw new Error('REPRACER_DEMO_SELLERS=on and REPRACER_DEMO_CLIENT_VIEW=on need the us market profile: the sellers are American');
-        const { startDemoSellers, DEMO_SELLERS, DEMO_CLIENT_VIEW_SELLER } = await import('./demo-sellers.ts');
+      // Шаг 196 (P1 передачи QA, E1.30): `REPRACER_DEMO_QA_SCENARIOS=on` — пятое пространство «QA scenarios — Amazon US», последним в посеве
+      const qaScenariosOn = process.env.REPRACER_DEMO_QA_SCENARIOS === 'on';
+      if (process.env.REPRACER_DEMO_SELLERS === 'on' || clientViewOn || qaScenariosOn) {
+        if (market !== 'us') throw new Error('REPRACER_DEMO_SELLERS, REPRACER_DEMO_CLIENT_VIEW and REPRACER_DEMO_QA_SCENARIOS need the us market profile: the sellers are American');
+        const { startDemoSellers, DEMO_SELLERS, DEMO_CLIENT_VIEW_SELLER, DEMO_QA_SCENARIOS_SELLER } = await import('./demo-sellers.ts');
         const owner = STAND_ACCOUNTS.find((a) => a.role === 'OWNER')!;
         const sellers = await startDemoSellers({
           pools: {
@@ -2694,7 +2696,8 @@ async function main(): Promise<void> {
           pgUrl: url, tag: 3410, standOwnerUserId: memberUsers[owner.membershipAlias]!, standOwnerEmail: owner.email,
           joinAs: pgStandJoinAs(adminPool, directory, owner.membershipAlias),
           pressDays: pressDaysOf(process.env.REPRACER_DEMO_PRESS_DAYS),
-          specs: [...(process.env.REPRACER_DEMO_SELLERS === 'on' ? DEMO_SELLERS : []), ...(clientViewOn ? [DEMO_CLIENT_VIEW_SELLER] : [])],
+          specs: [...(process.env.REPRACER_DEMO_SELLERS === 'on' ? DEMO_SELLERS : []), ...(clientViewOn ? [DEMO_CLIENT_VIEW_SELLER] : []),
+            ...(qaScenariosOn ? [DEMO_QA_SCENARIOS_SELLER] : [])],
           ...(LOCALES.includes(process.env.REPRACER_DEMO_LOCALE as Locale) ? { locale: process.env.REPRACER_DEMO_LOCALE as Locale } : {}),
           ...(process.env.REPRACER_DEMO_TIME_ZONE ? { timeZone: process.env.REPRACER_DEMO_TIME_ZONE } : {}),
         });
