@@ -22,6 +22,10 @@ SET ROLE repracer_owner;
 CREATE FUNCTION channel_data.offer_channel_pricing_blocks_engine() RETURNS trigger
   LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
+  -- Условие — внутри функции, а не WHEN триггера: условия WHEN проверка схемы держит списком (шаг 19)
+  IF NOT NEW.automated_pricing THEN
+    RETURN NULL;
+  END IF;
   UPDATE tenant_data.write_scope ws
      SET status = 'BLOCKED'
     FROM tenant_data.offer_mapping om
@@ -36,7 +40,7 @@ COMMENT ON FUNCTION channel_data.offer_channel_pricing_blocks_engine() IS
   'Шаг 196.1 [Р-115]: наблюдение «Automate Pricing включён» блокирует включённое предложение — в тени так же, как путь записи в бою; снимает человек (Resume)';
 
 CREATE TRIGGER zb_offer_channel_pricing_blocks_engine AFTER INSERT ON channel_data.offer_channel_pricing
-  FOR EACH ROW WHEN (NEW.automated_pricing) EXECUTE FUNCTION channel_data.offer_channel_pricing_blocks_engine();
+  FOR EACH ROW EXECUTE FUNCTION channel_data.offer_channel_pricing_blocks_engine();
 
 /**
  * Причины блока единицы записи, которые продавец устраняет сам в канале, — только их снимает Resume консоли. Список — здесь, а не в
