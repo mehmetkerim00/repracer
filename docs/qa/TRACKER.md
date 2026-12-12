@@ -49,7 +49,7 @@ used (owner's decision 2026-12-13): the harness covers the same ground without a
 
 | Area | Rows | Pass | Fail | Blocked | Not tested |
 |---|---:|---:|---:|---:|---:|
-| P0 financial safety | 16 | see section 1 | | | |
+| P0 financial safety | 19 | 13 | 1 (fixed, CI pending) | 0 | 5 |
 | Offers scenarios E1 | 38 | 10 | 0 | 0 | 28 |
 | Observations #01–#22 | 22 | 0 | 1 | 0 | 21 |
 | Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
@@ -65,9 +65,34 @@ The summary is recounted with every update.
 The thirteen checks of the handover (section 5), plus three the owner named explicitly: direct API requests, the audit journal at the
 database level, and the exact period boundaries.
 
-*Being filled in step 195 (target: December 15). Each row names the test that proves the property at the database, API or worker
-level, the mutation-catalog row that keeps the test honest (the protection is removed in a copy of the database and the named test
-must fail with its own reason), and any gap with its red-first test.*
+Each row names the automated test that proves the property at the database, API or worker level and the mutation-catalog row that
+keeps the test honest: the protection is removed in a copy of the database and the named test must fail with its own reason. All rows
+are *simulated* (CI and local PostgreSQL 16, synthetic workspaces); none can be proven on a real seller account yet. «Step 195 CI»
+means the step's push and full runs, not yet finished when this was written.
+
+| ID | Check (handover, section 5) | Expected | Actual | Status | Evidence | Mutation row | Severity if broken |
+|---|---|---|---|---|---|---|---|
+| P0-01 | A stopped offer receives no price write (workspace, account, storefront stop) | The write is held at the database before every send | Held | Pass | `stop-paths-step191.pg.test.ts`; database smoke `smoke_admin.sql`; night 2026-12-07 | «44», «шаг 192 (Р-51…)» (critical) | S1 |
+| P0-02a | Overlapping stops of the same kind (account + storefront) | Releasing one keeps the other; the offer stays held | Held | Pass | `stop-paths-step191.pg.test.ts` › «step 191 (C2): overlapping stops — …» | step 191 rows | S1 |
+| P0-02b | Overlapping stops of different kinds (person stop + channel distrust or system halt) | Each kind holds on its own; releasing one keeps the other | — | Not tested | Red-first test planned (step 195.2) | — | S1 |
+| P0-03 | Resuming any stop needs the second factor and the right role | Refused without either; the stop stays active | Refused | Pass | `direct-api-step195.pg.test.ts` (HTTP on PostgreSQL: 403 for each kind, database unchanged); `console.test.ts`; database guard 0240 | «44», step 191 rows, «Р-170» | S1 |
+| P0-04 | A write queued before a stop is not sent after the resume | The database refuses it (`WRITE_SUPERSEDED_BY_STOP`) | Refused | Pass | `stop-superseded-step192.pg.test.ts`; also behind the broker (full run) | «шаг 192 (запись старше снятой остановки не уходит)» (critical) | S1 |
+| P0-04b | Same, for the channel minimum-price write and for a write created in the same transaction as the release | Refused / allowed as designed | — | Not tested | Red-first tests planned (step 195.2) | — | S2 |
+| P0-05 | After a resume the price is decided again from fresh data | A re-pricing request is queued | Queued | Pass | `stop-superseded-step192.pg.test.ts` («the database asks to decide the price again») | «шаг 192 (цена после остановки решается заново)» (critical) | S2 |
+| P0-05b | Same after a channel distrust is released; a system halt alone queues nothing | As designed | — | Not tested | Red-first tests planned (step 195.2) | — | S2 |
+| P0-06 | Workspace isolation | No read or write across workspaces — by address or by another workspace's identifiers | Isolated | Pass | `direct-api-step195.pg.test.ts` (404 / refusal, other workspace unchanged); `tenant-routing.pg.test.ts` (writes never leave through another workspace's account); row-level security tests | «шаг 192.3» (critical); manual code mutation in step 195.1 | S1 |
+| P0-07 | No repricing without unit cost and fees | Enabling is refused by the database with the missing item named | Refused | Pass | database smoke «ENGINE without the declared unit cost (Р-131)»; `clearance-step102.pg.test.ts` and step 140 break-even checks; `console.test.ts` («Р-131, G») | «Р-131», «шаг 140» | S1 |
+| P0-08 | Maximum price and floors are recomputed before every send (cost, fee, exchange rate, tax) | A write outside the bounds does not leave | Blocked at send | Pass | `write-recheck` tests in the PostgreSQL store (rate changed, min price rose, retry, cost rose, floor arithmetic = code on 3 000 random inputs) | «Р-83» rows | S1 |
+| P0-08b | Ceiling checked by the dispatcher itself; fee expiry and exchange-rate / tax branches each have their own mutation | As above | — | Not tested | Planned (step 195.2) | — | S1 |
+| P0-09 | Clearance and the below-floor ladder are the only ways below the floor | Clearance needs acknowledgement, note and second factor; a ladder step is allowed only above the current price | As designed | Pass | `clearance-step102.pg.test.ts` (steps 102, 140), `floor-raise.pg.test.ts` | step 102 and step 73 rows | S1 |
+| P0-09b | Ladder pace (one step per 15 minutes) | Held | Held in code, not by the database | Pass (code only) | `floor-raise.pg.test.ts` («LADDER_PACED») | none in the database | S2 — decision for the Product Owner |
+| P0-10 | A blocked offer is not written | The database refuses the send | Refused (guard present) | Not tested | The guard «write scope is blocked» has no test and no catalog row — red-first test planned (step 195.2). Not-buyable and unpublished offers are not blocked by design — explanation for the Product Owner | — | S1 |
+| P0-11 | Shadow mode cannot write to the marketplace | Every write ends `SHADOW_HELD`; nothing leaves on any of the four paths | Held | Pass | `shadow-live.pg.test.ts` (12 000 decisions, 0 non-read requests to the simulator); live-writes guard tests (step 119) | «Р-169», «Р-170», «шаг 119» (critical) | S1 |
+| P0-12 | A direct API call cannot bypass security | 401 without sign-in, 403 without second factor or role, 404 for another workspace | As expected | Pass | `direct-api-step195.pg.test.ts`; `guest-demo-live.pg.test.ts` (guest: 403 on stop, bounds, jobs) | «Р-170» (new own check) | S1 |
+| P0-13 | The audit journal cannot be modified or deleted | UPDATE and DELETE from every process login are refused by the database | **Was not:** the scheduler login could delete fresh audit rows, price-bound versions and active stops through the cleanup role | Fail → fixed (D-02) | `audit-immutability-step195.pg.test.ts` — red on `a7639fa`, green after step 195 (local; step 195 CI) | «шаг 195» (critical), 10 of 10 | S1 |
+| P0-14 | «Today» and «Last 24 hours» boundaries in the workspace zone | Local midnight and exactly 24 hours ago are in, a millisecond earlier is out; 23- and 25-hour days; no silent fall-back to UTC | As expected | Pass | `period.test.ts`; `period-boundaries-step195.pg.test.ts` (rows exactly on the boundaries, read back from the database) | manual mutations, step 195.1 | S2 |
+
+**Not part of P0 but found on the way:** nothing else so far.
 
 ---
 
@@ -319,3 +344,4 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | Date | Change |
 |---|---|
 | 2026-12-13 | Tracker opened: all earlier lists reconciled; P0 matrix in progress. |
+| 2026-12-13 | P0 matrix: 19 checks — 13 Pass, 1 Fail fixed in step 195 (D-02, S1), 5 Not tested with red-first tests planned for step 195.2. Steps 195 and 195.1 in CI. |
