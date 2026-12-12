@@ -169,6 +169,11 @@ export interface HaltReviewReport {
 export interface PollOptions {
   delivery?: 'POLL' | 'PUSH_FETCH';
   reconcile?: { graceSeconds?: number };
+  /**
+   * Шаг 195.3 (P0-15) [Р-259]: товары окна, прочитанные по запросу уведомления без подписи (ключ — витрина|товар|состояние): снимок — PUSH_FETCH и с прежним
+   * состоянием не сверяется — уведомление пришло, а проверка потери открылась бы ложно
+   */
+  requested?: ReadonlySet<string>;
 }
 
 /** Р-121: итог сверки опроса */
@@ -744,7 +749,8 @@ export function createPricingPipeline(deps: PipelineDeps) {
       }
       // Ревью шага 25, находка 8: сбой обработки одного товара не обрывает пакет опроса
       try {
-        const report = await processSnapshot(ctx, snapshot, undefined, options.delivery ?? 'POLL', options.reconcile ? { graceSeconds } : undefined);
+        const asked = options.requested?.has(`${snapshot.marketplace}|${snapshot.channelProductRef}|${snapshot.condition}`) ?? false;
+        const report = await processSnapshot(ctx, snapshot, undefined, asked ? 'PUSH_FETCH' : options.delivery ?? 'POLL', options.reconcile && !asked ? { graceSeconds } : undefined);
         count(report.reconciliation);
         snapshots.push(report);
       } catch (error) {
@@ -864,15 +870,18 @@ export function createPricingPipeline(deps: PipelineDeps) {
      */
     async pollRotation(ctx: AdapterCallContext, options: { size: number; cycle: number; reconcile: boolean; graceSeconds?: number }) {
       // Находка 9 ревью шага 24: окно — по номеру вызова, который ведёт вызывающий, а не по часам: пропуск вызовов не пропускает товары
-      const { queries, total, competitive } = await store.pickRotationWindow(ctx.tenantId, ctx.channelAccountId, options.size, options.cycle);
-      if (queries.length === 0) return { snapshots: [] as SnapshotReport[], failures: [] as CompetitorReadResult['failures'], processingFailed: 0, queries: 0, total, competitive, windowFailure: null };
-      const polled = await pollCompetitors(ctx, queries, options.reconcile ? { reconcile: { ...(options.graceSeconds ? { graceSeconds: options.graceSeconds } : {}) } } : {});
+      // Шаг 195.3: момент выбора окна — запросы чтения не позже него этим чтением исполнены (поставленные во время чтения остаются)
+      const pickedAt = deps.now();
+      const { queries, total, competitive, requested = [] } = await store.pickRotationWindow(ctx.tenantId, ctx.channelAccountId, options.size, options.cycle);
+      if (queries.length === 0) return { snapshots: [] as SnapshotReport[], failures: [] as CompetitorReadResult['failures'], processingFailed: 0, queries: 0, total, competitive, requested: 0, windowFailure: null };
+      const asked = new Set(requested.map((q) => `${q.marketplace}|${q.channelProductRef}|${q.condition}`));
+      const polled = await pollCompetitors(ctx, queries, { ...(options.reconcile ? { reconcile: { ...(options.graceSeconds ? { graceSeconds: options.graceSeconds } : {}) } } : {}), ...(asked.size > 0 ? { requested: asked } : {}) });
       const keyOf = (q: CompetitorQuery) => `${q.marketplace}|${q.channelProductRef}|${q.condition}`;
       // 429 у строки пакета — тот же отказ квоты, что у всего запроса: не свойство товара
       const beyondItem = polled.failures.filter((f) => f.error.scope !== 'ITEM' || f.error.code === 'RATE_LIMITED');
       const again = new Set(beyondItem.filter((f) => f.error.class === 'TRANSIENT').map((f) => keyOf(f.query)));
-      await store.markPolled(ctx.tenantId, ctx.channelAccountId, queries.filter((q) => !again.has(keyOf(q))), deps.now());
-      return { ...polled, processingFailed: polled.processingFailed.length, queries: queries.length, total, competitive, windowFailure: beyondItem[0]?.error ?? null };
+      await store.markPolled(ctx.tenantId, ctx.channelAccountId, queries.filter((q) => !again.has(keyOf(q))), deps.now(), pickedAt);
+      return { ...polled, processingFailed: polled.processingFailed.length, queries: queries.length, total, competitive, requested: requested.length, windowFailure: beyondItem[0]?.error ?? null };
     },
 
     /**
@@ -893,11 +902,12 @@ export function createPricingPipeline(deps: PipelineDeps) {
      * снимок или состояние PRICING_HEALTH. Повтор — notification DUPLICATE, ничего не записано. Если записать нечего (отказ адаптера,
      * витрина не подключена), журнал пишется отдельно: решения и снимка, с которыми он должен быть атомарен, нет
      */
-    async processInbound(delivery: InboundDelivery): Promise<{ inbound: InboundResult; snapshots: SnapshotReport[]; pricingHealth: number; listingStatus: number; notification: 'RECORDED' | 'DUPLICATE' | 'NONE' }> {
+    async processInbound(delivery: InboundDelivery): Promise<{ inbound: InboundResult; snapshots: SnapshotReport[]; pricingHealth: number; listingStatus: number; readRequested: number; notification: 'RECORDED' | 'DUPLICATE' | 'NONE' }> {
       const inbound = await adapter.handleInbound(delivery);
       const snapshots: SnapshotReport[] = [];
       let pricingHealth = 0;
       let listingStatus = 0;
+      let readRequested = 0;
       const entry: InboundNotificationEntry | undefined = delivery.notification
         ? { channelAccountId: delivery.claimed.channelAccountId, ...delivery.notification, receivedAt: delivery.receivedAt }
         : undefined;
@@ -908,7 +918,7 @@ export function createPricingPipeline(deps: PipelineDeps) {
           await store.markNotificationProcessed(delivery.claimed.tenantId, pending);
           notification = 'RECORDED';
         }
-        return { inbound, snapshots, pricingHealth, listingStatus, notification };
+        return { inbound, snapshots, pricingHealth, listingStatus, readRequested, notification };
       };
       if (inbound.kind !== 'EVENTS') return finish();
       const ctx: AdapterCallContext = {
@@ -918,9 +928,26 @@ export function createPricingPipeline(deps: PipelineDeps) {
         deadline: new Date(Date.parse(deps.now()) + 60_000).toISOString(),
       };
       for (const event of inbound.events) {
-        if (event.kind === 'COMPETITOR_SNAPSHOT') {
+        const signal = event.kind === 'COMPETITOR_SNAPSHOT' ? sourcesOf().find((c) => c.source === event.snapshot.source)?.signalOnly : undefined;
+        if (event.kind === 'COMPETITOR_SNAPSHOT' && signal) {
+          /**
+           * Шаг 195.3 (P0-15) [Р-259]: содержимое уведомления без подписи — не данные для цены. Ни снимка, ни решения, ни проекции: товар встаёт в
+           * начало окна источника `readBy`, и цену решает прочитанное нами. Состояние, которого читающий источник не читает, — без запроса
+           */
+          const reader = sourcesOf().find((c) => c.source === signal.readBy);
+          const query = { marketplace: event.snapshot.marketplace, channelProductRef: event.snapshot.channelProductRef, condition: event.snapshot.condition };
+          const asked = await store.requestCompetitorRead(ctx.tenantId, ctx.channelAccountId, reader?.conditions.includes(query.condition) ? [query] : [], deps.now(), pending);
+          if (asked === 'DUPLICATE_NOTIFICATION') return { inbound, snapshots, pricingHealth, listingStatus, readRequested, notification: 'DUPLICATE' as const };
+          if (pending) {
+            pending = undefined;
+            notification = 'RECORDED';
+          }
+          readRequested += asked.requested;
+          await emit(ctx, [{ kind: 'log', level: 'INFO', code: asked.requested > 0 ? 'COMPETITOR_READ_REQUESTED' : 'COMPETITOR_READ_NOT_REQUESTED', message: 'COMPETITOR_SIGNAL_ONLY',
+            details: { source: event.snapshot.source, marketplace: query.marketplace, channelProductRef: query.channelProductRef, condition: query.condition } }]);
+        } else if (event.kind === 'COMPETITOR_SNAPSHOT') {
           const report = await processSnapshot(ctx, event.snapshot, pending);
-          if (report.notification === 'DUPLICATE') return { inbound, snapshots, pricingHealth, listingStatus, notification: 'DUPLICATE' as const };
+          if (report.notification === 'DUPLICATE') return { inbound, snapshots, pricingHealth, listingStatus, readRequested, notification: 'DUPLICATE' as const };
           if (report.notification === 'RECORDED') {
             pending = undefined;
             notification = 'RECORDED';
@@ -929,7 +956,7 @@ export function createPricingPipeline(deps: PipelineDeps) {
         } else if (event.kind === 'RESOURCE_CHANGED' && event.competitorQuery) snapshots.push(...(await pollCompetitors(ctx, [event.competitorQuery], { delivery: 'PUSH_FETCH' })).snapshots);
         else if (event.kind === 'PRICING_HEALTH') {
           const recorded = await store.recordPricingHealth(ctx.tenantId, ctx.channelAccountId, event.health, pending);
-          if (recorded === 'DUPLICATE_NOTIFICATION') return { inbound, snapshots, pricingHealth, listingStatus, notification: 'DUPLICATE' as const };
+          if (recorded === 'DUPLICATE_NOTIFICATION') return { inbound, snapshots, pricingHealth, listingStatus, readRequested, notification: 'DUPLICATE' as const };
           if (pending) {
             pending = undefined;
             notification = 'RECORDED';
@@ -942,7 +969,7 @@ export function createPricingPipeline(deps: PipelineDeps) {
            * наблюдение, одно правило перехода. В решение о цене не входит; уведомление — в журнал обработанных той же транзакцией
            */
           const recorded = await store.recordListingStatus(ctx.tenantId, ctx.channelAccountId, [event.listing], pending);
-          if (recorded.duplicateNotification) return { inbound, snapshots, pricingHealth, listingStatus, notification: 'DUPLICATE' as const };
+          if (recorded.duplicateNotification) return { inbound, snapshots, pricingHealth, listingStatus, readRequested, notification: 'DUPLICATE' as const };
           if (pending) {
             pending = undefined;
             notification = 'RECORDED';

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { ChannelAdapter, CompetitorQuery, CompetitorSnapshot, CompetitorSourceDescriptor } from '@repracer/channel-port';
 import { InMemoryPricingStore, type MemorySeedScope } from './memory-store.ts';
 import { createPricingPipeline } from './pipeline.ts';
-import { comparedValue } from './reconciliation.ts';
+import { comparedValue, requestedFirstWindow } from './reconciliation.ts';
 
 /**
  * Шаг 115 [Р-240]: опрос сводки по кругу — источник решений. Снимок идёт настоящим путём решения; окно, которое канал отклонил целиком, не
@@ -117,4 +117,18 @@ test('step 115 [Р-121]: notifications flow when an ANY_OFFER_CHANGED reached th
   assert.equal(await pipeline.notificationsFlowing(ctx), true);
   setNow('2026-11-13T10:00:01.000Z');
   assert.equal(await pipeline.notificationsFlowing(ctx), false, 'a week of silence — the CRITICAL has been raised for days; the account is polling only');
+});
+
+test('step 195.3 (P0-15) [Р-259]: products asked for by a notification go first — at most half of the window, the oldest requests first; the rest of the round goes on', () => {
+  const q = (n: number): CompetitorQuery => ({ marketplace: US, channelProductRef: `B0SYN${String(n).padStart(5, '0')}`, condition: 'new' });
+  // 30 товаров; 25 запрошены (поток уведомлений), 5 не запрошены и не читались никогда — их круг не должен остановиться
+  const items = Array.from({ length: 30 }, (_, i) => ({ query: q(i + 1), lastSeenMs: i < 25 ? Date.parse(NOW) : null, competitive: true,
+    requestedMs: i < 25 ? Date.parse(NOW) + (25 - i) * 1000 : null }));
+  const window = requestedFirstWindow(items, 20, 0);
+  const refs = window.queries.map((x) => x.channelProductRef);
+  assert.deepEqual(refs.slice(0, 10), Array.from({ length: 10 }, (_, i) => q(25 - i).channelProductRef), 'the ten oldest requests first');
+  assert.deepEqual(refs.slice(10, 15).sort(), [26, 27, 28, 29, 30].map((n) => q(n).channelProductRef), 'step 195.3: products never read keep their places in the round');
+  assert.equal(window.queries.length, 20);
+  assert.deepEqual(window.requested.length, 15, 'every requested product of the window is a requested read, wherever it stands');
+  assert.deepEqual([requestedFirstWindow(items, 1, 0).queries.length, requestedFirstWindow(items, 1, 0).requested.length], [1, 0], 'a window of one is never given to requests');
 });

@@ -540,7 +540,7 @@
   "steps": [
     {
       "id": "product-before-shift",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",
@@ -714,7 +714,7 @@
     },
     {
       "id": "twentieth-product-shifts",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",
@@ -889,7 +889,7 @@
     },
     {
       "id": "next-product-while-halted",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",

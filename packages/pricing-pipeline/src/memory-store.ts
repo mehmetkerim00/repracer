@@ -2,7 +2,7 @@ import { DEFAULT_SCHEDULED_RECOMPUTE_SECONDS, systemClock } from '@repracer/chan
 import { createHash } from 'node:crypto';
 import { EXPLANATION_RULESETS } from './dictionary.ts';
 import { listingStatusStep, type LatestListingState } from './listing-status.ts';
-import { prioritizedWindow } from './reconciliation.ts';
+import { requestedFirstWindow } from './reconciliation.ts';
 import type { ClearanceChangeRow, ClearanceDisableResult, ClearanceEnableInput, ClearanceEnableResult, ClearanceEnded, FeeExpiryNotice, ClearanceRef, ClearanceState, FloorRaiseAfter, FloorRaiseCandidate, FloorRaiseRequestReason, HaltSampleObservation, HaltSampleReview, NotificationLossCheck, PollCandidate, NotificationLossVerdict, SnapshotDelivery, SnapshotOutcome, DiscountAnnouncementInput, DiscountAnnouncementRow, DiscountAnnounceResult, PriceEvidenceDay, ConsoleAuditRow, MemberRoleChangeResult, ConsoleStrategyVersionRow, StrategyAssignInput, StrategyUnassignInput, StrategyUnassignResult, ConsoleDistrustRow, ConsoleOfferChannelPricingRow, ConsolePricingHealthRow, ConsoleListingStatusRow, InboundNotificationEntry, ListingStatusRecord, NotificationSourceFacts, RawInboundNotificationEntry, OfferChannelPricingObservation, DiscoveryStop, CostImportBatch, CostImportResult, OfferCostInput, OfferCostResult, BulkJobArtifact, BulkJobCreated, BulkJobInput, BulkJobKind, BulkJobOutcome, BulkJobProgress, BulkJobRow, OnboardingProgressRow, OnboardingProgressInput, OnboardingStepStatus, ChannelAccountRow, BuyboxHolderObservation, BuyboxSpanRow, CompetitionDataRow,
   BoundsImportResult, BoundsImportRowInput, ImportRunInput, ImportRunRow, StrategiesImportInput, StrategiesImportResult, ProductDetailsImportInput, ProductDetailsImportResult, DefaultStrategyResult, DefaultStrategyRow, FreshnessRow } from './store.ts';
 import { BULK_JOB_MEMBER_QUEUE_LIMIT, BULK_JOB_QUEUE_LIMIT, DECISION_CAUSES, decisionCause, OVERVIEW_VISIT_GAP_MINUTES, DECISION_OUTCOME_GROUPS, FILE_PRODUCING_JOB_KINDS, INTERVENTION_SLICE_LIMIT, PRODUCT_COLOR_FORM, READ_ONLY_JOB_KINDS } from './store.ts';
@@ -2415,6 +2415,8 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
 
   /** Р-126: время последнего опроса товара (как channel_data.competitor_poll_state) */
   readonly pollState = new Map<string, Instant>();
+  /** Шаг 195.3 (P0-15): запрос чтения по уведомлению без подписи (как competitor_poll_state.read_requested_at) */
+  readonly readRequests = new Map<string, Instant>();
 
   /** Шаг 73: запросы на переоценку единицы [Р-209, Р-210] — как tenant_data.floor_raise_request (0180): ключ — единица и повод */
   readonly floorRaiseRequests = new Map<string, { writeScopeId: string; after: FloorRaiseRequestReason; requestedAt: Instant }>();
@@ -2549,11 +2551,36 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
     return [...out.values()];
   }
 
-  async markPolled(_tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant): Promise<void> {
-    for (const q of queries) this.pollState.set(`${channelAccountId}|${productKey(q)}`, at);
+  async markPolled(_tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant, requestsUpTo?: Instant): Promise<void> {
+    for (const q of queries) {
+      const key = `${channelAccountId}|${productKey(q)}`;
+      this.pollState.set(key, at);
+      // Шаг 195.3: запрос, поставленный до начала чтения, исполнен; поставленный позже — остаётся (как в PostgreSQL)
+      const asked = this.readRequests.get(key);
+      if (requestsUpTo !== undefined && asked !== undefined && Date.parse(asked) <= Date.parse(requestsUpTo)) this.readRequests.delete(key);
+    }
   }
 
-  async pickRotationWindow(_tenantId: string, channelAccountId: string, size: number, cycle: number): Promise<{ queries: CompetitorQuery[]; total: number; competitive: number }> {
+  /** Шаг 195.3 (P0-15) [Р-259]: как PgPricingStore.requestCompetitorRead — только товары каталога аккаунта, журнал уведомления той же «транзакцией» */
+  async requestCompetitorRead(_tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant, notification?: InboundNotificationEntry):
+    Promise<{ requested: number } | 'DUPLICATE_NOTIFICATION'> {
+    if (notification && this.inboundNotifications.has(`${this.channel}|${notification.notificationId}`)) return 'DUPLICATE_NOTIFICATION';
+    const known = new Set([...this.scopes.values()].filter((s) => s.channelAccountId === channelAccountId && s.channelProductRef).map((s) => productKey(s)));
+    let requested = 0;
+    for (const q of queries) {
+      if (!known.has(productKey(q as never))) continue;
+      requested += 1;
+      const key = `${channelAccountId}|${productKey(q as never)}`;
+      // Нечитанный товар отметки не получает: строки состояния опроса у него нет, и круг и так ставит его первым (как в PostgreSQL)
+      if (!this.pollState.has(key)) continue;
+      const prior = this.readRequests.get(key);
+      if (prior === undefined || Date.parse(prior) < Date.parse(at)) this.readRequests.set(key, at);
+    }
+    if (notification) await this.markNotificationProcessed(_tenantId, notification);
+    return { requested };
+  }
+
+  async pickRotationWindow(_tenantId: string, channelAccountId: string, size: number, cycle: number): Promise<{ queries: CompetitorQuery[]; total: number; competitive: number; requested: CompetitorQuery[] }> {
     const refs = new Map<string, { query: CompetitorQuery; competitive: boolean }>();
     for (const s of this.scopes.values()) {
       if (s.channelAccountId !== channelAccountId || !s.channelProductRef) continue;
@@ -2567,8 +2594,14 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
       const t = this.pollState.get(`${channelAccountId}|${productKey(q as never)}`);
       return t ? Date.parse(t) : null;
     };
-    const items = [...refs.values()].map((r) => ({ query: r.query, lastSeenMs: seen(r.query), competitive: r.competitive }));
-    return { queries: prioritizedWindow(items, size, cycle), total: refs.size, competitive: items.filter((x) => x.competitive).length };
+    const asked = (q: CompetitorQuery): number | null => {
+      const t = this.readRequests.get(`${channelAccountId}|${productKey(q as never)}`);
+      return t ? Date.parse(t) : null;
+    };
+    const items = [...refs.values()].map((r) => ({ query: r.query, lastSeenMs: seen(r.query), competitive: r.competitive, requestedMs: asked(r.query) }));
+    // Шаг 195.3 (P0-15): товары с запросом чтения — первыми, не больше половины окна
+    const window = requestedFirstWindow(items, size, cycle);
+    return { queries: window.queries, requested: window.requested, total: refs.size, competitive: items.filter((x) => x.competitive).length };
   }
 
   async pickReviewSample(_tenantId: string, halt: HaltInfo, size: number): Promise<CompetitorQuery[]> {

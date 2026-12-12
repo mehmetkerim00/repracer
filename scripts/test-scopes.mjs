@@ -49,6 +49,11 @@ export const INFRASTRUCTURE_TESTS = [
     why: 'выгрузка суток в аналитический слой и сверка разбора: пишет и читает настоящий ClickHouse',
   },
   {
+    // Шаг 195.3: сброс QA-B чистит аналитическую базу сам — на настоящем ClickHouse, в своей базе (общую базу соседних тестов не трогает)
+    file: 'packages/pricing-store-pg/test/clickhouse-reset-qa-b.pg.test.ts', needs: 'CLICKHOUSE',
+    why: 'сброс QA-B удаляет аналитическую базу и ставит DDL заново: «следов нет» проверяется на настоящем ClickHouse',
+  },
+  {
     file: 'services/scheduler/test/history-survives-stop.pg.test.ts', needs: 'CLICKHOUSE',
     why: 'история снимков переживает остановку планировщика — проверяется по данным в ClickHouse',
   },

@@ -322,6 +322,8 @@ export async function startDemoUsMarket(input: {
   });
   const counts = { amazon: 0, ebay: 0, walmart: 0, summaries: 0 };
   const deliver = async () => {
+    // Шаг 195.3 [Р-259]: снимки модели (форма ANY_OFFER_CHANGED) — прямо в путь решения как данные; в работе уведомление только просит перечитать.
+    // Перевод демо на круг сводки — отложенное «195.3»
     for (const snapshot of port.drainSnapshots()) {
       await amazon.processSnapshot(ctx(a.amazonAccountId), snapshot);
       counts.amazon += 1;

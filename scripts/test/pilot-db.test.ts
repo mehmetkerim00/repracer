@@ -327,6 +327,15 @@ test('step 132: the QA-B reset — only a qa-b database under qa-b settings; a f
   const last = readdirSync(join(root, 'migrations')).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort().at(-1)!.slice(0, 4);
   assert.match(psql(`SELECT current_setting('repracer.migrations', true)`, DB), new RegExp(`^${last}:`), 'every migration, through the journal');
   assert.equal(psql(`SELECT count(*) FROM pg_database WHERE datname = '${DB}_next'`), '0', 'no build left behind');
+  // Шаг 195.3: «следов нет» после сброса — ни строки данных продавцов и людей; строка, оставленная репетицией, — отказ с именем таблицы
+  const traces = () => sh('deploy/pilot/db.sh', ['--check-no-traces'], { ...pgEnv(), REPRACER_PILOT_DB: DB, REPRACER_PILOT_SECRETS: secrets, REPRACER_PILOT_STAND: 'qa-b' });
+  const clean = traces();
+  assert.equal(clean.code, 0, clean.out);
+  assert.match(clean.out, /следов нет: база/);
+  psql("SET session_replication_role = replica; INSERT INTO platform.app_user (user_id, email) VALUES (gen_random_uuid(), 'rehearsal@example.invalid')", DB);
+  const left = traces();
+  assert.equal(left.code, 1, left.out);
+  assert.match(left.out, /следы в базе .*: platform\.app_user 1/, 'step 195.3: a person left by the rehearsal is a trace');
   // Сброс убит между удалением прежней базы и переименованием готовой: повтор доводит замену, не собирая заново
   psql(`ALTER DATABASE ${DB} RENAME TO ${DB}_next`);
   const finish = reset('qa-b');

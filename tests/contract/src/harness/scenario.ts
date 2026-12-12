@@ -125,6 +125,12 @@ export interface ClockStep {
 
 /** Уведомление целиком через путь: адаптер → снимок или опрос → проверка входов → стратегия → Gate → запись */
 export interface PipelineInboundStep { id: string; kind: 'pipelineInbound'; delivery: InboundDeliverySpec; expect?: unknown }
+/**
+ * Шаг 195.3 [Р-259]: данные конкурентов в форме уведомления канала — разбор адаптером и путь решения, как у прочитанного нами снимка. У источника
+ * без подписи (Amazon ANY_OFFER_CHANGED) настоящий путь уведомления — только просьба перечитать (`pipelineInbound`); сценарии пути решения,
+ * преобразованные из Kaufland, подают свои данные этим шагом: их предмет — решение по данным, а не доверие уведомлению (оно — свой тест)
+ */
+export interface PipelineSnapshotStep { id: string; kind: 'pipelineSnapshot'; delivery: InboundDeliverySpec; expect?: unknown }
 /** Опрос конкурентов через адаптер и путь */
 export interface PipelinePollStep { id: string; kind: 'pipelinePoll'; queries: unknown[]; reconcile?: { graceSeconds?: number }; ctx?: StepContext; expect?: unknown }
 /** Р-47, Р-126: ярусный опрос планировщика — товары, чей ярус истёк */
@@ -173,7 +179,7 @@ export type PricingStopStep =
 /** Обход диспетчера записей [Р-64]: отправить, повторить или сверить всё, чей срок наступил по часам мира */
 export interface PipelineDispatchDueStep { id: string; kind: 'pipelineDispatchDue'; expect?: unknown }
 
-export type PipelineStep = PipelineInboundStep | PipelinePollStep | PipelineRecomputeStep | PipelineEnableStep | PricingMutationStep
+export type PipelineStep = PipelineInboundStep | PipelineSnapshotStep | PipelinePollStep | PipelineRecomputeStep | PipelineEnableStep | PricingMutationStep
   | PipelineReviewHaltsStep | PipelineReleaseHaltStep | PipelineReleaseDistrustStep | PipelineDiscoverOffersStep | PipelineDispatchDueStep | PricingStopStep | ReceiverPollStep
   | PipelineReviewLossStep | PipelineReconcileRotationStep | PipelinePollDueStep;
 
@@ -245,7 +251,7 @@ export interface Scenario {
 }
 
 const ID_RE = /^[a-z0-9]+(?:[-/][a-z0-9]+)*$/;
-const PIPELINE_KINDS = new Set(['channelDeliver', 'channelRun', 'pipelineInbound', 'pipelinePoll', 'pipelineRecompute', 'pipelineEnableRepricing', 'pricingMutation', 'pipelineReviewHalts', 'pipelineReleaseHalt', 'pipelineReleaseDistrust', 'pipelineDiscoverOffers', 'pricingStop', 'receiverPoll', 'pipelineReviewNotificationLoss', 'pipelineReconcileRotation', 'pipelinePollDue']);
+const PIPELINE_KINDS = new Set(['channelDeliver', 'channelRun', 'pipelineInbound', 'pipelineSnapshot', 'pipelinePoll', 'pipelineRecompute', 'pipelineEnableRepricing', 'pricingMutation', 'pipelineReviewHalts', 'pipelineReleaseHalt', 'pipelineReleaseDistrust', 'pipelineDiscoverOffers', 'pricingStop', 'receiverPoll', 'pipelineReviewNotificationLoss', 'pipelineReconcileRotation', 'pipelinePollDue']);
 
 export function validateScenario(s: Scenario): string[] {
   const problems: string[] = [];

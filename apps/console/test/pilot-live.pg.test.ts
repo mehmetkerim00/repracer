@@ -153,7 +153,8 @@ async function schedulerFor(minutes: number): Promise<void> {
     tickMs: 30_000, clockMs: () => clock.nowMs(), logger: { log: () => undefined },
     sleep: async (ms) => {
       await clock.sleep(ms);
-      // Приёмник уведомлений: снимки ANY_OFFER_CHANGED, срок доставки которых наступил, идут настоящим путём решения
+      // Снимки модели порта (форма ANY_OFFER_CHANGED), срок доставки которых наступил, — прямо в путь решения как данные. Шаг 195.3 [Р-259]: настоящий
+      // приёмник содержимое уведомления в решение не пускает — только просит перечитать (amazon-notification-trust-step195); перевод прогона — отложенное «195.3»
       for (const snapshot of port.drainSnapshots()) {
         await amazonPipeline.processSnapshot({ tenantId: ids.tenantId as never, channelAccountId: ids.accountId as never, correlationId: 'pilot-receiver', deadline: clock.iso(60_000) as never }, snapshot);
       }

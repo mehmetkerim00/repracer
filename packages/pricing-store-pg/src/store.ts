@@ -55,7 +55,7 @@ import type {
   BoundsImportResult, BoundsImportRowInput, ImportKind, ImportRunInput, ImportRunRow, StrategiesImportInput, StrategiesImportResult, ProductDetailsImportInput, ProductDetailsImportResult,
   ClearanceRef, ClearanceChangeRow, ClearanceEnableInput, ClearanceEnableResult, ClearanceDisableResult, ClearanceState, ClearanceEnded, FeeExpiryNotice,
   DefaultStrategyResult, DefaultStrategyRow, StrategyAssignmentRef, DefaultRuleReason, PricingSwitchRef } from '@repracer/pricing-pipeline';
-import { ATTENTION_REASONS, CREEP_PAUSE_PERIODS, CREEP_STALE_PERIODS, DATA_QUALITY_CODES, DECISION_CAUSES, DECISION_OUTCOME_GROUPS, FLOOR_REJECTIONS, OFFER_MONEY_FILTERS, OVERVIEW_VISIT_GAP_MINUTES, FEED_IN_FLIGHT_STATUSES, FEED_NOT_SENT_STATUSES, INTERVENTION_SLICE_LIMIT, PRICING_MODE_OF_FILTER, prioritizedWindow } from '@repracer/pricing-pipeline';
+import { ATTENTION_REASONS, CREEP_PAUSE_PERIODS, CREEP_STALE_PERIODS, DATA_QUALITY_CODES, DECISION_CAUSES, DECISION_OUTCOME_GROUPS, FLOOR_REJECTIONS, OFFER_MONEY_FILTERS, OVERVIEW_VISIT_GAP_MINUTES, FEED_IN_FLIGHT_STATUSES, FEED_NOT_SENT_STATUSES, INTERVENTION_SLICE_LIMIT, PRICING_MODE_OF_FILTER, requestedFirstWindow } from '@repracer/pricing-pipeline';
 import type { AttentionCounts, AttentionFilter, AttentionReason, DecisionCauseCount, FreshnessRow, OfferMoneyFilter, OfferSetupFilter, ReadinessFacts } from '@repracer/pricing-pipeline';
 import { inSequence, inTenant, RollbackWith, type PgPool, type Tx } from './db.ts';
 import { PgWriteQueueStore } from './write-queue.ts';
@@ -4036,7 +4036,7 @@ export class PgPricingStore implements PricingStore {
     });
   }
 
-  async pickRotationWindow(tenantId: string, channelAccountId: string, size: number, cycle: number): Promise<{ queries: CompetitorQuery[]; total: number; competitive: number }> {
+  async pickRotationWindow(tenantId: string, channelAccountId: string, size: number, cycle: number): Promise<{ queries: CompetitorQuery[]; total: number; competitive: number; requested: CompetitorQuery[] }> {
     return this.tx(tenantId, async (tx) => {
       /**
        * Офферы аккаунта с товаром канала. Шаг 55 (OQ-241): первыми — те, чья ПОСЛЕДНЯЯ СВЕРКА давнее (`competitor_poll_state`, её ставит
@@ -4049,7 +4049,7 @@ export class PgPricingStore implements PricingStore {
        * остановки, шаг 26); окно — `prioritizedWindow`, одинаково в памяти и на PostgreSQL
        */
       const { rows } = await tx.query(
-        `SELECT m.marketplace, m.channel_product_ref, m.condition, max(ps.last_polled_at) AS last_seen,
+        `SELECT m.marketplace, m.channel_product_ref, m.condition, max(ps.last_polled_at) AS last_seen, max(ps.read_requested_at) AS requested_at,
                 coalesce(bool_or(s.pricing_mode = 'ENGINE' AND st.type = ANY ($3::text[])), false) AS competitive
            FROM tenant_data.offer_mapping m
            LEFT JOIN channel_data.competitor_poll_state ps ON ps.tenant_id = m.tenant_id AND ps.channel_account_id = m.channel_account_id
@@ -4064,8 +4064,11 @@ export class PgPricingStore implements PricingStore {
         query: { marketplace: r.marketplace, channelProductRef: r.channel_product_ref, condition: portCondition(r.condition) },
         lastSeenMs: r.last_seen ? Date.parse(r.last_seen instanceof Date ? r.last_seen.toISOString() : String(r.last_seen)) : null,
         competitive: r.competitive === true,
+        requestedMs: r.requested_at ? Date.parse(r.requested_at instanceof Date ? r.requested_at.toISOString() : String(r.requested_at)) : null,
       }));
-      return { queries: prioritizedWindow(items, size, cycle), total: items.length, competitive: items.filter((x) => x.competitive).length };
+      // Шаг 195.3 (P0-15) [Р-259]: товары с запросом чтения — первыми, не больше половины окна; одинаково в памяти и на PostgreSQL
+      const window = requestedFirstWindow(items, size, cycle);
+      return { queries: window.queries, requested: window.requested, total: items.length, competitive: items.filter((x) => x.competitive).length };
     });
   }
 
@@ -4203,7 +4206,7 @@ export class PgPricingStore implements PricingStore {
     });
   }
 
-  async markPolled(tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant): Promise<void> {
+  async markPolled(tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant, requestsUpTo?: Instant): Promise<void> {
     if (queries.length === 0) return;
     await this.tx(tenantId, async (tx) => {
       await tx.query(
@@ -4213,8 +4216,37 @@ export class PgPricingStore implements PricingStore {
            CROSS JOIN LATERAL jsonb_to_recordset($3::jsonb) AS q(marketplace text, ref text, condition text)
           WHERE a.tenant_id = $1 AND a.channel_account_id = $2
          ON CONFLICT (tenant_id, channel_account_id, marketplace, channel_product_ref, condition)
-         DO UPDATE SET last_polled_at = greatest(ps.last_polled_at, EXCLUDED.last_polled_at)`,
+         DO UPDATE SET last_polled_at = greatest(ps.last_polled_at, EXCLUDED.last_polled_at),
+           -- Шаг 195.3: запрос чтения, поставленный до начала этого чтения, исполнен; поставленный во время чтения остаётся
+           read_requested_at = CASE WHEN $5::timestamptz IS NOT NULL AND ps.read_requested_at <= $5::timestamptz THEN NULL ELSE ps.read_requested_at END`,
+        [tenantId, channelAccountId, JSON.stringify(queries.map((q) => ({ marketplace: q.marketplace, ref: q.channelProductRef, condition: q.condition }))), at, requestsUpTo ?? null]);
+    });
+  }
+
+  /**
+   * Шаг 195.3 (P0-15) [Р-259]: просьба уведомления без подписи перечитать товары. Считаются товары каталога аккаунта (предложение не завершено); отметку
+   * получает строка товара, который уже читался, — у нечитанного строки нет, и круг и так ставит его первым. Уведомление — в журнал обработанных
+   * той же транзакцией (OQ-171): повтор — ничего не записано
+   */
+  async requestCompetitorRead(tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant, notification?: InboundNotificationEntry):
+    Promise<{ requested: number } | 'DUPLICATE_NOTIFICATION'> {
+    return this.tx(tenantId, async (tx) => {
+      if (notification && !(await this.insertNotification(tx, tenantId, notification))) return 'DUPLICATE_NOTIFICATION' as const;
+      if (queries.length === 0) return { requested: 0 };
+      const { rows } = await tx.query(
+        `WITH known AS (
+           SELECT DISTINCT q.marketplace, q.ref, q.condition
+             FROM jsonb_to_recordset($3::jsonb) AS q(marketplace text, ref text, condition text)
+             JOIN tenant_data.offer_mapping m ON m.tenant_id = $1 AND m.channel_account_id = $2 AND m.marketplace = q.marketplace
+                  AND m.channel_product_ref = q.ref AND lower(m.condition) = q.condition AND m.status <> 'ENDED'),
+         asked AS (
+           UPDATE channel_data.competitor_poll_state ps SET read_requested_at = greatest(ps.read_requested_at, $4::timestamptz)
+             FROM known k
+            WHERE ps.tenant_id = $1 AND ps.channel_account_id = $2 AND ps.marketplace = k.marketplace AND ps.channel_product_ref = k.ref AND ps.condition = k.condition
+           RETURNING 1)
+         SELECT (SELECT count(*) FROM known)::int AS requested`,
         [tenantId, channelAccountId, JSON.stringify(queries.map((q) => ({ marketplace: q.marketplace, ref: q.channelProductRef, condition: q.condition }))), at]);
+      return { requested: Number(rows[0].requested) };
     });
   }
 

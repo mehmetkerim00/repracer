@@ -195,9 +195,20 @@ function standReceiver(pipeline: PricingPipeline, store: PricingStoreUnderTest, 
 }
 
 async function runPipelineStep(
-  step: PipelineStep, pipeline: PricingPipeline, store: PricingStoreUnderTest, dispatcher: WriteDispatcher, scenario: Scenario, clock: VirtualClock, sink: Sink,
+  step: PipelineStep, pipeline: PricingPipeline, store: PricingStoreUnderTest, dispatcher: WriteDispatcher, scenario: Scenario, clock: VirtualClock, sink: Sink, adapter: ChannelAdapter,
 ): Promise<{ result?: unknown; failure?: string }> {
   switch (step.kind) {
+    case 'pipelineSnapshot': {
+      // Шаг 195.3: разбор — адаптером, решение — путём снимка; уведомление в журнал обработанных не идёт (это не доставка очереди)
+      const delivery = buildDelivery(step.delivery, scenario, clock);
+      const inbound = await adapter.handleInbound(delivery);
+      const ctx = callContext(undefined, step.id, scenario, clock);
+      const snapshots: SnapshotReport[] = [];
+      if (inbound.kind === 'EVENTS') {
+        for (const event of inbound.events) if (event.kind === 'COMPETITOR_SNAPSHOT') snapshots.push(await pipeline.processSnapshot(ctx, event.snapshot));
+      }
+      return { result: { inbound, snapshots } };
+    }
     case 'pipelineDispatchDue':
       return { result: await dispatcher.sweep({ pendingMinAgeMs: 0 }) };
     case 'pipelineInbound':
@@ -462,7 +473,7 @@ export async function runScenario(
     }
 
     if (step.kind !== 'call') {
-      const { result, failure } = await runPipelineStep(step, pipeline!, store!, dispatcher!, scenario, clock, sink);
+      const { result, failure } = await runPipelineStep(step, pipeline!, store!, dispatcher!, scenario, clock, sink, adapter);
       if (failure) { failures.push(failure); continue; }
       results[step.id] = result;
       const expected = 'expect' in step ? step.expect : undefined;

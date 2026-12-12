@@ -112,6 +112,28 @@ export function prioritizedWindow(items: ReadonlyArray<{ query: CompetitorQuery;
 }
 
 /**
+ * Шаг 195.3 (P0-15) [Р-259]: товары, о которых пришло уведомление без подписи (сигнал «перечитай»), — в начало окна, самые давние запросы первыми, но
+ * не больше половины окна (`signalSlots`): поток поддельных уведомлений не останавливает круг, а только замедляет его не больше чем вдвое; запросов
+ * сверх доли — следующим окном. Запрос у товара, попавшего в окно и не первыми местами, тоже исполнен этим чтением (`requested` — все такие товары окна):
+ * чтение по запросу — PUSH_FETCH, с прежним состоянием не сверяется (уведомление ведь пришло). Остальные места — прежний порядок (`prioritizedWindow`)
+ */
+export function signalSlots(size: number): number {
+  return size >= 2 ? Math.floor(size / 2) : 0;
+}
+
+export function requestedFirstWindow(items: ReadonlyArray<{ query: CompetitorQuery; lastSeenMs: number | null; competitive: boolean; requestedMs?: number | null }>, size: number, cycle: number):
+  { queries: CompetitorQuery[]; requested: CompetitorQuery[] } {
+  const keyOf = (q: CompetitorQuery) => `${q.marketplace}|${q.channelProductRef}|${q.condition}`;
+  const asked = items.filter((it) => it.requestedMs !== null && it.requestedMs !== undefined)
+    .sort((a, b) => a.requestedMs! - b.requestedMs! || cmp(keyOf(a.query), keyOf(b.query)))
+    .slice(0, signalSlots(size));
+  const first = new Set(asked.map((it) => keyOf(it.query)));
+  const queries = [...asked.map((it) => it.query), ...prioritizedWindow(items.filter((it) => !first.has(keyOf(it.query))), size - asked.length, cycle)];
+  const pending = new Set(items.filter((it) => it.requestedMs !== null && it.requestedMs !== undefined).map((it) => keyOf(it.query)));
+  return { queries, requested: queries.filter((q) => pending.has(keyOf(q))) };
+}
+
+/**
  * Шаг 117: две цифры круга [Р-8, Р-240] — верхние границы при ровном темпе без отказов. Конкурентный круг — сколько ждёт движения рынка предложение, чью цену
  * решает конкурент: ⌈C / (окно − r)⌉ окон; полный — за сколько прочитано всё: ⌈R / r⌉ окон (r — `restSlots`). Окно — `batch` предложений раз в `intervalSeconds`
  */

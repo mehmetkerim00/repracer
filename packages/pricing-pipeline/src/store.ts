@@ -1007,7 +1007,15 @@ export interface PricingStore {
    * total — число товаров круга (время полного круга, OQ-176). Шаг 117: первыми — товары, чью цену решает конкурент (`competitive` — их число), остальным —
    * своя доля мест окна (`prioritizedWindow`)
    */
-  pickRotationWindow(tenantId: string, channelAccountId: string, size: number, cycle: number): Promise<{ queries: CompetitorQuery[]; total: number; competitive: number }>;
+  pickRotationWindow(tenantId: string, channelAccountId: string, size: number, cycle: number): Promise<{ queries: CompetitorQuery[]; total: number; competitive: number; requested?: CompetitorQuery[] }>;
+  /**
+   * Шаг 195.3 (P0-15) [Р-259]: уведомление без подписи просит перечитать товары — отметка «чтение запрошено» у товаров каталога аккаунта (товар не из
+   * каталога — пропуск, строк не прибавляется). Уведомление очереди — в журнал обработанных той же транзакцией: повтор — DUPLICATE_NOTIFICATION, ничего не
+   * записано. Отметка — самая поздняя; снимает её чтение, начатое после неё (`markPolled` с `requestsUpTo`). Окно круга ставит такие товары первыми
+   * (`requestedFirstWindow`)
+   */
+  requestCompetitorRead(tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant, notification?: InboundNotificationEntry):
+    Promise<{ requested: number } | 'DUPLICATE_NOTIFICATION'>;
   /**
    * Р-47, Р-126 (шаг 25): товары аккаунта для ярусного опроса планировщика — время последнего опроса (не последнего состояния: его
    * обновляют уведомления) и оценка волатильности: изменений цены конкурентов за 48 часов × 15 (движения хранятся 2 суток, Р-42); движение
@@ -1046,7 +1054,8 @@ export interface PricingStore {
    */
   noticeFeeExpiry(tenantId: string, channelAccountId: string, warnDays: number): Promise<FeeExpiryNotice[]>;
   /** Р-126: опрос товаров выполнен — время последнего опроса */
-  markPolled(tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant): Promise<void>;
+  /** Шаг 195.3: `requestsUpTo` — запросы чтения не позже этого момента исполнены этим чтением и снимаются (поставленные позже остаются) */
+  markPolled(tenantId: string, channelAccountId: string, queries: readonly CompetitorQuery[], at: Instant, requestsUpTo?: Instant): Promise<void>;
   omnibusCheck(tenantId: string, writeScopeId: string, startsAt: Instant): Promise<OmnibusPriorPrice>;
   /** Р-123: объявление скидки — только человек с правом MANAGE_PRICING; нарушение отклоняет база (0087) */
   announceDiscount(tenantId: string, input: DiscountAnnouncementInput, actor: AdminActor): Promise<DiscountAnnounceResult>;

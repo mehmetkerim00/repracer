@@ -188,7 +188,7 @@
   "steps": [
     {
       "id": "usd-reference-agrees",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",
@@ -357,7 +357,7 @@
     },
     {
       "id": "usd-reference-disagrees",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",

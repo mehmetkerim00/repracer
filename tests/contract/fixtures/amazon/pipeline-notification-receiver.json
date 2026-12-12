@@ -4,7 +4,7 @@
   "channel": "AMAZON",
   "apiVersion": "listings-items-2021-08-01",
   "title": "Шаг 23: приёмник уведомлений — дубль, нарушение порядка, PRICING_HEALTH, чужой продавец, сбой хранилища, опоздание, искажённое тело",
-  "description": "Стандартная очередь SQS не гарантирует порядок и доставляет повторно (set-up-notifications-with-amazon-sqs). Пачка обрабатывается по EventTime; повтор NotificationId — DUPLICATE по журналу хранилища, в путь не идёт, из очереди удаляется; PRICING_HEALTH — состояние оффера и алерт; продавец без аккаунта — UNKNOWN_SELLER с алертом; сбой хранилища — сообщение остаётся, повтор после паузы видимости; опоздавшее уведомление — алерт NOTIFICATION_LATE, а старый снимок ядро не применяет поверх нового; искажённое тело (MD5) не удаляется — придёт снова и уйдёт в очередь недоставленных.",
+  "description": "Стандартная очередь SQS не гарантирует порядок и доставляет повторно (set-up-notifications-with-amazon-sqs). Пачка обрабатывается по EventTime; повтор NotificationId — DUPLICATE по журналу хранилища, в путь не идёт, из очереди удаляется; PRICING_HEALTH — состояние оффера и алерт; продавец без аккаунта — UNKNOWN_SELLER с алертом; сбой хранилища — сообщение остаётся, повтор после паузы видимости; опоздавшее уведомление — алерт NOTIFICATION_LATE, а старый снимок ядро не применяет поверх нового; искажённое тело (MD5) не удаляется — придёт снова и уйдёт в очередь недоставленных. Шаг 195.3 [Р-259]: содержимое ANY_OFFER_CHANGED — только просьба перечитать товар, в журнал снимков и решение оно не идёт; порядок и дубли приёмник держит по-прежнему.",
   "tags": [
     "pipeline",
     "receiver",
@@ -1674,35 +1674,7 @@
           "notificationId": "syn-notification-0308"
         }
       ],
-      "snapshotLog": {
-        "$unordered": [
-          {
-            "channelProductRef": "B000008401",
-            "verdict": "ACCEPT",
-            "source": "AMAZON_ANY_OFFER_CHANGED"
-          },
-          {
-            "channelProductRef": "B000008401",
-            "verdict": "ACCEPT",
-            "source": "AMAZON_ANY_OFFER_CHANGED"
-          },
-          {
-            "channelProductRef": "B000008401",
-            "verdict": "ACCEPT",
-            "source": "AMAZON_ANY_OFFER_CHANGED"
-          },
-          {
-            "channelProductRef": "B000008401",
-            "verdict": "REJECT",
-            "source": "AMAZON_ANY_OFFER_CHANGED"
-          },
-          {
-            "channelProductRef": "B000008401",
-            "verdict": "ACCEPT",
-            "source": "AMAZON_ANY_OFFER_CHANGED"
-          }
-        ]
-      }
+      "snapshotLog": []
     }
   }
 }

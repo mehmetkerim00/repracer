@@ -165,6 +165,7 @@ export async function amazonLiveWorld(input: {
     channel: 'AMAZON', seeded, port, asins, events: events.list, summaryCalls, comparedAt,
     async betweenTicks() {
       // Приёмник уведомлений: снимки ANY_OFFER_CHANGED, срок доставки которых наступил
+      // Шаг 195.3 [Р-259]: снимки модели — прямо в путь решения как данные; путь настоящего приёмника (только просьба перечитать) — receiverPipeline
       for (const snapshot of port.drainSnapshots()) await pipeline.processSnapshot({ ...ctx, deadline: clock.iso(60_000) }, snapshot);
       await dispatcher.sweep({ pendingMinAgeMs: 0 });
       events.stamp();

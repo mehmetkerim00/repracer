@@ -14,9 +14,30 @@ export function ddlFiles() {
   return readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f) && f !== '099_verify.sql').sort();
 }
 
-function statements(file) {
+/**
+ * Шаг 195.3: `database` — имя аналитической базы, если не `repracer_analytics` (проверка сброса QA-B на настоящем ClickHouse CI идёт в своей базе,
+ * чтобы не тронуть общую соседних тестов). Роли и их имена — общие, подставляется только имя базы
+ */
+export function statements(file, database = 'repracer_analytics') {
   const text = readFileSync(dir + file, 'utf8').split('\n').filter((l) => !/^\s*--/.test(l)).join('\n');
-  return text.split(/;\s*(?:\n|$)/).map((s) => s.trim()).filter(Boolean);
+  const list = text.split(/;\s*(?:\n|$)/).map((s) => s.trim()).filter(Boolean);
+  return database === 'repracer_analytics' ? list : list.map((s) => s.replaceAll('repracer_analytics', database));
+}
+
+/** DDL по порядку и проверка 099 (каждый запрос — 0 строк); `run(sql)` — один оператор по HTTP. Возвращает строки проверки, которые не пусты */
+export async function applyDdl(run, database = 'repracer_analytics', log = () => {}) {
+  for (const file of ddlFiles()) {
+    const list = statements(file, database);
+    log(`== ${file} (${list.length} statements)`);
+    for (const sql of list) await run(sql);
+  }
+  log('== 099_verify.sql');
+  const failed = [];
+  for (const sql of statements('099_verify.sql', database)) {
+    const out = (await run(`${sql} FORMAT TSV`)).trim();
+    if (out) failed.push(`${sql}\n${out}`);
+  }
+  return failed;
 }
 
 const url = process.env.REPRACER_CH_URL ?? 'http://127.0.0.1:18123';
@@ -36,22 +57,9 @@ async function main() {
     process.exit(2);
   }
   auth = { 'X-ClickHouse-User': process.env.REPRACER_CH_USER ?? 'repracer_local_admin', 'X-ClickHouse-Key': password };
-  for (const file of ddlFiles()) {
-    const list = statements(file);
-    console.log(`== ${file} (${list.length} statements)`);
-    for (const sql of list) await run(sql);
-  }
-
-  console.log('== 099_verify.sql');
-  let failed = false;
-  for (const sql of statements('099_verify.sql')) {
-    const out = (await run(`${sql} FORMAT TSV`)).trim();
-    if (out) {
-      failed = true;
-      console.log(`VERIFY FAILED:\n${sql}\n${out}`);
-    }
-  }
-  if (failed) process.exit(1);
+  const failed = await applyDdl(run, 'repracer_analytics', (line) => console.log(line));
+  for (const f of failed) console.log(`VERIFY FAILED:\n${f}`);
+  if (failed.length > 0) process.exit(1);
   console.log('OK');
 }
 

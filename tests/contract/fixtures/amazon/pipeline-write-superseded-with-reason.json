@@ -212,7 +212,7 @@
   "steps": [
     {
       "id": "lost-buybox-first-write-times-out",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",
@@ -374,7 +374,7 @@
     },
     {
       "id": "buybox-moves-second-write-queued",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",
@@ -536,7 +536,7 @@
     },
     {
       "id": "third-write-supersedes-second",
-      "kind": "pipelineInbound",
+      "kind": "pipelineSnapshot",
       "delivery": {
         "method": "POST",
         "url": "https://sqs.eu-west-1.amazonaws.com.invalid/000000000000/repracer-syn-notifications",

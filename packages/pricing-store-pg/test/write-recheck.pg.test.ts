@@ -79,6 +79,10 @@ before(async () => {
         scope(10), // шаг 195 (P0-10): заблокированная единица записи — запись не уходит ни диспетчером, ни мимо него
         scope(11), // шаг 195 (P0-08b): потолок опустили между решением и отправкой — запись не уходит у самого диспетчера
         scope(12), // шаг 195 (P0-08b): оценка комиссии истекла между решением и отправкой — пол не вычисляется, запись не уходит
+        scope(13, { // шаг 195.3 (P0-08b): курс ЕЦБ устарел (старше 6 дней) между решением и отправкой — пол не вычисляется, запись не уходит
+          channelAccountId: US_ACCOUNT, marketplace: 'ATVPDKIKX0DER', currency: 'USD', basis: 'NET', taxRegime: 'SALES_TAX_EXCLUDED',
+          cost: { currency: 'EUR', costProfileId: 'cp-usd-13', unitCostMinor: 1000, fixedFeeMinor: 0, feeRateBp: 1000, tax: { regime: 'SALES_TAX_EXCLUDED' } },
+        }),
       ],
       accounts: [{ channelAccountId: US_ACCOUNT, channel: 'AMAZON', region: 'NA', marketplaces: ['ATVPDKIKX0DER'] }],
       marketplaces: { ATVPDKIKX0DER: { currency: 'USD', basis: 'NET' } },
@@ -263,6 +267,30 @@ test('step 195 (P0-08b): the fee estimate expired between decision and dispatch 
   assert.equal(fact, 'not sent; DISCARDED_STALE WRITE_BLOCKED_BY_BOUND_RECHECK FLOOR_UNRESOLVABLE FEE_ESTIMATE_MISSING',
     'step 195 (P0-08b): the dispatcher does not send a write once the fee estimate has expired');
   assert.ok(alerts.some((a) => a.code === 'PRICE_WRITE_NOT_SENT' && a.details.channelWriteId === pendingWriteId), `fee expiry: no alert — ${JSON.stringify(report.steps)}`);
+});
+
+/**
+ * Шаг 195.3 (P0-08b передачи QA, Р-61): курс ЕЦБ устарел между решением и отправкой. Перевод себестоимости — по курсу не старше 6 дней;
+ * старше — пол маржи не вычисляется, и цена замерзает (fail-closed), как при истёкшей оценке комиссии. Устаревание — как в работе, когда
+ * загрузчик курсов остановился: самый свежий известный курс уходит на 8 суток назад (журнал курсов только на добавление — сдвиг суперпользователем
+ * в обход стража неизменности, только в изолированной базе теста и с возвратом в finally, чтобы соседние тесты видели прежние курсы)
+ */
+test('step 195.3 (P0-08b): the ECB rate went stale between decision and dispatch — the floor cannot be computed and the write does not go out', async () => {
+  const { inFlight, pendingWriteId } = await queueBehindInFlight(13, 1600, 1610);
+  const shift = (days: number) => db.superuser(`BEGIN; SET LOCAL session_replication_role = replica;
+    UPDATE platform.fx_rate SET rate_date = rate_date + ${days} WHERE source = 'ECB' AND base_currency = 'EUR' AND quote_currency = 'USD'; COMMIT;`);
+  await shift(-8);
+  try {
+    await finishInFlight(inFlight);
+    const report = await dispatcher().dispatchScope(world.tenantId, ws(13));
+    const row = await writeRow(pendingWriteId);
+    const fact = `${sent.some((w) => w.channelWriteId === pendingWriteId) ? 'sent' : 'not sent'}; ${row?.status} ${row?.end_reason} ${row?.end_params?.violated} ${row?.end_params?.cause}`;
+    assert.equal(fact, 'not sent; DISCARDED_STALE WRITE_BLOCKED_BY_BOUND_RECHECK FLOOR_UNRESOLVABLE FX_RATE_STALE',
+      'step 195.3 (P0-08b): the dispatcher does not send a write once the ECB rate is stale');
+    assert.ok(alerts.some((a) => a.code === 'PRICE_WRITE_NOT_SENT' && a.details.channelWriteId === pendingWriteId), `fx stale: no alert — ${JSON.stringify(report.steps)}`);
+  } finally {
+    await shift(8);
+  }
 });
 
 test('Р-83: a retry is a dispatch too — the cost rose after a transient channel error, the retry does not go out', async () => {

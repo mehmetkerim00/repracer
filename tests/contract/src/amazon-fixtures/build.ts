@@ -334,9 +334,14 @@ export function convertKauflandScenario(file: string, id: string, title: string)
   let n = 0;
   for (const step of k.steps) {
     if (step.kind === 'pipelineInbound') {
+      /**
+       * Шаг 195.3 [Р-259]: уведомление Amazon без подписи — только просьба перечитать, его содержимое в решение не идёт. Предмет этих сценариев —
+       * решение по данным (проверка входов, Gate, запись Amazon), поэтому данные Kaufland подаются шагом `pipelineSnapshot`: разбор адаптером
+       * в форме ANY_OFFER_CHANGED и путь снимка. Доверие уведомлению — свой тест (amazon-notification-trust-step195)
+       */
       const body = step.delivery.body as { id_message: string; payload: { id_product: number; timestamp: unknown; offers?: KauflandOffer[] } };
       refs.add(String(body.payload.id_product));
-      steps.push({ ...buyboxProbeAsLowest(step), delivery: delivery(anyOfferChanged(`syn-${body.id_message}`, DE, asin(String(body.payload.id_product)), body.payload.timestamp,
+      steps.push({ ...buyboxProbeAsLowest(step), kind: 'pipelineSnapshot', delivery: delivery(anyOfferChanged(`syn-${body.id_message}`, DE, asin(String(body.payload.id_product)), body.payload.timestamp,
         kauflandOffersToAoc(body.payload.offers ?? [])), step.delivery.claimed) } as Step);
     } else if (step.kind === 'pipelinePoll') {
       // Сценарий преобразован из Kaufland: тот же ответ /buybox приходит уведомлением, а опрос сводки — свой сценарий
@@ -346,7 +351,7 @@ export function convertKauflandScenario(file: string, id: string, title: string)
         const ex = kex.splice(at, 1)[0]!;
         const units = ((ex.response!.body as { data: { units: Parameters<typeof buyboxUnitsToAoc>[0] } }).data.units);
         refs.add(q.channelProductRef);
-        steps.push({ id: `${step.id}-${i + 1}`, kind: 'pipelineInbound',
+        steps.push({ id: `${step.id}-${i + 1}`, kind: 'pipelineSnapshot',
           delivery: delivery(anyOfferChanged(`syn-poll-${q.channelProductRef}-${++n}`, DE, asin(q.channelProductRef), { $clockIso: 0 }, buyboxUnitsToAoc(units))),
           ...(expected[i] ? { expect: { inbound: { kind: 'EVENTS' }, snapshots: [buyboxProbeAsLowest(expected[i])] } } : {}) } as Step);
       });

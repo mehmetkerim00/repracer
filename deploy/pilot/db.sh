@@ -23,11 +23,32 @@ SECRETS="${REPRACER_PILOT_SECRETS:-/run/secrets}"
 STAND="${REPRACER_PILOT_STAND:-pilot}"
 FIRST=0
 RESET=0
-case "${1:-}" in --first-time) FIRST=1 ;; --reset-qa-b) RESET=1 ;; "") ;; *) echo "usage: deploy/pilot/db.sh [--first-time | --reset-qa-b]" >&2; exit 2 ;; esac
+CHECK=0
+case "${1:-}" in --first-time) FIRST=1 ;; --reset-qa-b) RESET=1 ;; --check-no-traces) CHECK=1 ;; "") ;; *) echo "usage: deploy/pilot/db.sh [--first-time | --reset-qa-b | --check-no-traces]" >&2; exit 2 ;; esac
 [[ "${DB}" =~ ^[a-z][a-z0-9_]{0,62}$ ]] || { echo "REPRACER_PILOT_DB — имя базы из строчных букв, цифр и _" >&2; exit 2; }
 [[ "${STAND}" == pilot || "${STAND}" == qa-b ]] || { echo "REPRACER_PILOT_STAND — pilot или qa-b, а не «${STAND}»" >&2; exit 2; }
 PSQL=(psql -v ON_ERROR_STOP=1 -v VERBOSITY=terse -v SHOW_CONTEXT=never -q -X)
 fail() { echo "PILOT DB RED: $*" >&2; exit 1; }
+
+# Шаг 195.3 (решение владельца 2026-12-12): «следов нет» — только чтение, любой стенд (сброс QA-B и вариант Б листа заказа, шаг 7). Пусты все таблицы
+# данных продавцов: классы TENANT, CHANNEL, LEGAL и AUDIT реестра `security.table_registry` (каждая таблица с tenant_id регистрируется при создании —
+# правило миграций), и люди платформы — пользователи, привязки входа, приглашения, отзывы. Исключение одно: строка платформенного тенанта (нулевой
+# идентификатор), её ставит миграция. Справочники платформы и состояние процессов (классы PLATFORM и SYSTEM) — не следы теста
+if [ "${CHECK}" = 1 ]; then
+  traces="$("${PSQL[@]}" -d "${DB}" -Atc "
+    CREATE TEMP TABLE trace (t text, n bigint);
+    DO \$\$ DECLARE r record; n bigint; BEGIN
+      FOR r IN SELECT table_name::text AS t FROM security.table_registry WHERE storage_class IN ('TENANT', 'CHANNEL', 'LEGAL', 'AUDIT')
+               UNION SELECT unnest(ARRAY['platform.app_user', 'platform.external_identity', 'platform.identity_invitation', 'platform.external_identity_revocation']) LOOP
+        EXECUTE format('SELECT count(*) FROM %s', r.t) || CASE WHEN r.t = 'tenant_data.tenant' THEN \$q\$ WHERE tenant_id <> '00000000-0000-0000-0000-000000000000'\$q\$ ELSE '' END INTO n;
+        IF n > 0 THEN INSERT INTO trace VALUES (r.t, n); END IF;
+      END LOOP;
+    END \$\$;
+    SELECT string_agg(t || ' ' || n, ', ' ORDER BY t) FROM trace;")"
+  [ -z "${traces}" ] || fail "следы в базе ${DB}: ${traces}"
+  echo "== следов нет: база ${DB} — ни строки данных продавцов и людей"
+  exit 0
+fi
 [ -r "${SECRETS}/pg_role_passwords" ] || fail "нет ${SECRETS}/pg_role_passwords — секреты пилота (deploy/pilot/secrets.sh, push-secrets.sh)"
 
 # Шаг 132: сброс QA-B — по образцу сброса QA-A (scripts/qa-reset.sh, шаг 121.3): база не бывает без стража ни в какой момент

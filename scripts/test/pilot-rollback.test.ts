@@ -133,6 +133,11 @@ test('step 132: reset.sh — only on QA-B (REPRACER_PILOT_STAND=qa-b), refused b
   assert.ok(at('xargs -r "${C}" stop') < at('-e REPRACER_BACKUP_ONCE=1 backup'), 'a copy before the reset — the rehearsal keeps its backups');
   assert.ok(at('-e REPRACER_BACKUP_ONCE=1 backup') < at('bash /repo/deploy/pilot/db.sh --reset-qa-b'));
   assert.ok(at('bash /repo/deploy/pilot/db.sh --reset-qa-b') < at('up -d --wait --remove-orphans') && at('up -d --wait --remove-orphans') < at('deploy/pilot/smoke.sh'));
+  // Шаг 195.3: аналитическая база — после сброса базы (её отметка qa-b — доказательство машины QA-B), затем «следов нет» в обеих — до процессов
+  assert.ok(at('bash /repo/deploy/pilot/db.sh --reset-qa-b') < at('-e REPRACER_PILOT_STAND=qa-b tools node deploy/pilot/clickhouse-reset.mjs'), 'analytics after the database reset');
+  assert.ok(at('tools node deploy/pilot/clickhouse-reset.mjs') < at('tools node deploy/pilot/clickhouse-users.mjs'));
+  assert.ok(at('tools node deploy/pilot/clickhouse-users.mjs') < at('bash /repo/deploy/pilot/db.sh --check-no-traces'));
+  assert.ok(at('bash /repo/deploy/pilot/db.sh --check-no-traces') < at('up -d --wait --remove-orphans'), 'no traces in both databases before any process starts');
   // Выкладка передаёт стенд базе: первая сборка ставит отметку
   assert.match(readFileSync(join(root, 'deploy/pilot/deploy.sh'), 'utf8'), /-e REPRACER_PILOT_STAND="\$\{REPRACER_PILOT_STAND:-pilot\}"/);
   assert.match(readFileSync(join(root, 'deploy/pilot/pilot.env.example'), 'utf8'), /^REPRACER_PILOT_STAND=pilot$/m);

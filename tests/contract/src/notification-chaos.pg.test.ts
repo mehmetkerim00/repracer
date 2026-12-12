@@ -20,8 +20,8 @@ import { createIsolatedDatabase, type IsolatedDatabase } from '../../../packages
  * откат, то есть граница «до». Затем — новый процесс: другой экземпляр приёмника на той же очереди и базе, часы — за VisibilityTimeout.
  *
  * Свойство на каждой границе: очередь пуста; у каждого уведомления пачки — ровно одна строка журнала сырья, ровно одна строка журнала
- * обработанных и ровно одно его следствие (статус листинга — одна строка; ANY_OFFER_CHANGED — один снимок в журнале снимков). Повтор
- * доставки той же пачкой — тоже не дубль. Данные синтетические.
+ * обработанных и ровно одно его следствие (статус листинга — одна строка; ANY_OFFER_CHANGED — отметка «чтение запрошено» у товара и ни одного
+ * снимка: шаг 195.3 [Р-259], содержимое уведомления без подписи — не данные). Повтор доставки той же пачкой — тоже не дубль. Данные синтетические.
  */
 const ACCOUNT = '20000000-0000-4000-8000-000000001142';
 const TENANT = '10000000-0000-4000-8000-000000001142';
@@ -56,6 +56,8 @@ before(async () => {
     fixtureChannel: 'AMAZON', fixtureRegion: 'NA', fixtureExternalAccountId: SELLER, marketplaces: [US], clock: new Date(nowMs).toISOString(), writeMode: 'SHADOW',
     seed: { scopes: [1, 2, 3].map(scope), marketplaces: { [US]: { currency: 'USD', basis: 'NET' } } } as never,
   });
+  // Шаг 195.3: товар 3 уже читался опросом — отметку запроса получает только читанный товар
+  await new PgPricingStore(app).markPolled(world.tenantId, world.ids.dbId(ACCOUNT), [{ marketplace: US, channelProductRef: 'B0CHAOS003', condition: 'new' }], new Date(nowMs - 3_600_000).toISOString() as never);
 });
 after(async () => { await db?.drop(); });
 
@@ -139,14 +141,17 @@ function sendBatch(sqs: FakeSqs, round: number): string[] {
 }
 
 async function counts(ids: string[]) {
-  const [journal, processed, listings, snapshots] = await Promise.all([
+  const [journal, processed, listings, snapshots, requested] = await Promise.all([
     db.rows<{ notification_id: string; n: number }>(`SELECT notification_id, count(*)::int AS n FROM channel_data.notification_journal WHERE notification_id = ANY($1) GROUP BY 1`, [ids]),
     db.rows<{ notification_id: string; n: number }>(`SELECT notification_id, count(*)::int AS n FROM channel_data.inbound_notification WHERE notification_id = ANY($1) GROUP BY 1`, [ids]),
     db.rows<{ notification_id: string; n: number }>(`SELECT notification_id, count(*)::int AS n FROM channel_data.listing_status WHERE notification_id = ANY($1) GROUP BY 1`, [ids]),
     db.rows<{ n: number }>(`SELECT count(*)::int AS n FROM channel_data.competitor_snapshot_log WHERE tenant_id = $1 AND source_event_id = $2`, [world.tenantId, ids[2]]),
+    db.rows<{ n: number }>(`SELECT count(*)::int AS n FROM channel_data.competitor_poll_state WHERE tenant_id = $1 AND channel_product_ref = 'B0CHAOS003' AND read_requested_at IS NOT NULL`, [world.tenantId]),
   ]);
   const by = (rows: Array<{ notification_id: string; n: number }>) => Object.fromEntries(ids.map((id) => [id, rows.find((r) => r.notification_id === id)?.n ?? 0]));
-  return { journal: by(journal), processed: by(processed), listings: by(listings), snapshots: snapshots[0]?.n ?? 0 };
+  // Отметка снимается для следующего раунда: следствие каждого уведомления видно своим
+  await db.superuser(`UPDATE channel_data.competitor_poll_state SET read_requested_at = NULL WHERE tenant_id = $1`, [world.tenantId]);
+  return { journal: by(journal), processed: by(processed), listings: by(listings), snapshots: snapshots[0]?.n ?? 0, readRequested: requested[0]?.n ?? 0 };
 }
 
 async function drain(sqs: FakeSqs) {
@@ -165,7 +170,7 @@ test('step 114: chaos — the receiver dies at every boundary of a batch in turn
   await clean.receiver.pollOnce();
   const boundaries = clean.process.steps;
   const once = { journal: Object.fromEntries(cleanIds.map((id) => [id, 1])), processed: Object.fromEntries(cleanIds.map((id) => [id, 1])),
-    listings: { [cleanIds[0]!]: 1, [cleanIds[1]!]: 1, [cleanIds[2]!]: 0 }, snapshots: 1 };
+    listings: { [cleanIds[0]!]: 1, [cleanIds[1]!]: 1, [cleanIds[2]!]: 0 }, snapshots: 0, readRequested: 1 };
   assert.deepEqual(await counts(cleanIds), once, 'the batch without a death');
   assert.equal(sqs.messages.length, 0);
   assert.ok(boundaries >= 20, `a batch crosses many boundaries: ${boundaries}`);
@@ -183,7 +188,7 @@ test('step 114: chaos — the receiver dies at every boundary of a batch in turn
     deaths.push(dieAt);
     await drain(sqs);
     const listed = { [ids[0]!]: 1, [ids[1]!]: 1, [ids[2]!]: 0 };
-    assert.deepEqual(await counts(ids), { journal: Object.fromEntries(ids.map((id) => [id, 1])), processed: Object.fromEntries(ids.map((id) => [id, 1])), listings: listed, snapshots: 1 },
+    assert.deepEqual(await counts(ids), { journal: Object.fromEntries(ids.map((id) => [id, 1])), processed: Object.fromEntries(ids.map((id) => [id, 1])), listings: listed, snapshots: 0, readRequested: 1 },
       `death at boundary ${dieAt} of ${boundaries}: one row and one effect per notification`);
     assert.equal(sqs.messages.length, 0, `death at boundary ${dieAt}: the queue is drained`);
   }

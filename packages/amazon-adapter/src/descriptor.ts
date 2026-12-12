@@ -121,6 +121,8 @@ export const AMAZON_DESCRIPTOR: ChannelDescriptor = {
       typicalStalenessSeconds: null,
       availability: 'AVAILABLE',
       role: 'PRIMARY',
+      // Шаг 195.3 (P0-15) [Р-259]: подписи у сообщения SQS нет (A-12) — уведомление только просит перечитать товар сводкой
+      signalOnly: { readBy: SOURCE_COMPETITIVE_SUMMARY, basis: 'SQS message without a signature: authenticity rests on the queue policy only (A-12)' },
     },
     {
       // Шаг 115 [Р-240]: источник решений — окно каталога раз в 31 с на пару, пакет до 20 товаров; он же страхует уведомления там, где они приходят [Р-121, AMZ_C11]

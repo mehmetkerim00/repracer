@@ -96,7 +96,7 @@ export { DATA_QUALITY_CODES, DECISION_CAUSES, decisionCause, FLOOR_REJECTIONS, O
 export { OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, PRICING_MODE_OF_FILTER, type OfferSetupFilter, type ReadinessFacts, type ReadinessStorefrontFacts } from './store.ts';
 // Шаг 146 (#34): причины «требует внимания» и свежесть данных конкурентов строки состояния
 export { ATTENTION_FILTERS, ATTENTION_REASONS, type AttentionCounts, type AttentionFilter, type AttentionReason, type FreshnessRow } from './store.ts';
-export { comparedValue, DEFAULT_LOSS_GRACE_SECONDS, LOSS_GRACE_BASIS, prioritizedWindow, reconcile, restSlots, rotation, snapshotDigest, stalestFirst, SUMMARY_POLL_OTHER_WEIGHT, summaryRounds, type HeldState, type ReconciliationOutcome } from './reconciliation.ts';
+export { comparedValue, DEFAULT_LOSS_GRACE_SECONDS, LOSS_GRACE_BASIS, prioritizedWindow, reconcile, requestedFirstWindow, restSlots, signalSlots, rotation, snapshotDigest, stalestFirst, SUMMARY_POLL_OTHER_WEIGHT, summaryRounds, type HeldState, type ReconciliationOutcome } from './reconciliation.ts';
 export { BULK_JOB_MEMBER_QUEUE_LIMIT, BULK_JOB_QUEUE_LIMIT, READ_ONLY_JOB_KINDS } from './store.ts';
 // Шаг 99 [Р-225]: доступность стратегии каналу [Р-39] — та же проверка, что у назначения и предпросмотра, для импорта стратегий
 export { strategyAvailability } from '@repracer/strategy-engine';

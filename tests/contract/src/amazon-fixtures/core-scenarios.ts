@@ -158,7 +158,7 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
   const receiver = scenario(
     'amazon/pipeline/notification-receiver',
     'Шаг 23: приёмник уведомлений — дубль, нарушение порядка, PRICING_HEALTH, чужой продавец, сбой хранилища, опоздание, искажённое тело',
-    'Стандартная очередь SQS не гарантирует порядок и доставляет повторно (set-up-notifications-with-amazon-sqs). Пачка обрабатывается по EventTime; повтор NotificationId — DUPLICATE по журналу хранилища, в путь не идёт, из очереди удаляется; PRICING_HEALTH — состояние оффера и алерт; продавец без аккаунта — UNKNOWN_SELLER с алертом; сбой хранилища — сообщение остаётся, повтор после паузы видимости; опоздавшее уведомление — алерт NOTIFICATION_LATE, а старый снимок ядро не применяет поверх нового; искажённое тело (MD5) не удаляется — придёт снова и уйдёт в очередь недоставленных.',
+    'Стандартная очередь SQS не гарантирует порядок и доставляет повторно (set-up-notifications-with-amazon-sqs). Пачка обрабатывается по EventTime; повтор NotificationId — DUPLICATE по журналу хранилища, в путь не идёт, из очереди удаляется; PRICING_HEALTH — состояние оффера и алерт; продавец без аккаунта — UNKNOWN_SELLER с алертом; сбой хранилища — сообщение остаётся, повтор после паузы видимости; опоздавшее уведомление — алерт NOTIFICATION_LATE, а старый снимок ядро не применяет поверх нового; искажённое тело (MD5) не удаляется — придёт снова и уйдёт в очередь недоставленных. Шаг 195.3 [Р-259]: содержимое ANY_OFFER_CHANGED — только просьба перечитать товар, в журнал снимков и решение оно не идёт; порядок и дубли приёмник держит по-прежнему.',
     ['pipeline', 'receiver', 'mandatory:notification-receiver'],
     [fixedScope(8401, 1850, 1850)],
     [
@@ -189,8 +189,8 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
       pipeline: {
         pricingHealth: [{ marketplace: DE, channelProductRef: ASIN, issueType: 'BuyBoxDisqualification', thresholdMinor: 1799 }],
         inboundNotifications: ['0301', '0303', '0302', '0305', '0306', '0308'].map((n) => ({ notificationId: `syn-notification-${n}` })),
-        // Р-122 (шаг 24): журнал снимков — при любом вердикте; повтор уведомления в журнал не попадает
-        snapshotLog: { $unordered: ['ACCEPT', 'ACCEPT', 'ACCEPT', 'REJECT', 'ACCEPT'].map((verdict) => ({ channelProductRef: ASIN, verdict, source: 'AMAZON_ANY_OFFER_CHANGED' })) },
+        // Шаг 195.3 [Р-259]: уведомление без подписи — не данные: снимков из него нет (было пять — четыре ACCEPT и опоздавший REJECT)
+        snapshotLog: [],
       },
     },
   );
@@ -237,7 +237,7 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
   const rotation = scenario(
     'amazon/pipeline/notification-loss-rotation',
     'Р-121, Р-240: опрос по кругу решает цену и страхует ANY_OFFER_CHANGED — расхождение без уведомления до срока — подозрение на потерю с алертом',
-    'Шаг 24. У ANY_OFFER_CHANGED нет номеров последовательности, очередь SQS теряет без следа (риск 21). getCompetitiveSummary — 0.033 запроса в секунду, до 20 ASIN: опрос идёт по кругу (шаг 115: он и решает цену), окно товаров аккаунта сдвигается каждый цикл [AMZ_C11]. Последнее принятое состояние трёх товаров — наименьшая цена конкурента 18.00. Опрос: B000008301 — 17.80, уведомления не будет; B000008302 — 18.00; B000008303 — 17.50, ANY_OFFER_CHANGED приходит через 5 минут. Снимки опроса — в журнал с вердиктом RECONCILIATION, в решение не идут. Через 16 минут база ставит «задержка» товару 3 и «подозрение на потерю» товару 1; один CRITICAL-алерт. Сверяется наименьшая цена конкурента: победителя Buy Box ответ не даёт.',
+    'Шаг 24. У ANY_OFFER_CHANGED нет номеров последовательности, очередь SQS теряет без следа (риск 21). getCompetitiveSummary — 0.033 запроса в секунду, до 20 ASIN: опрос идёт по кругу (шаг 115: он и решает цену), окно товаров аккаунта сдвигается каждый цикл [AMZ_C11]. Последнее принятое состояние трёх товаров — наименьшая цена конкурента 18.00. Опрос: B000008301 — 17.80, уведомления не будет; B000008302 — 18.00; B000008303 — 17.50, ANY_OFFER_CHANGED приходит через 5 минут. Шаг 195.3 [Р-259]: содержимое уведомления без подписи в решение не идёт — оно только просит перечитать товар; следующее окно читает товар 3 первым, и это чтение (PUSH_FETCH) — свидетельство, что уведомление пришло. Через 16 минут база ставит «задержка» товару 3 и «подозрение на потерю» товару 1; один CRITICAL-алерт. Сверяется наименьшая цена конкурента: победителя Buy Box ответ не даёт.',
     ['pipeline', 'r-121', 'notification-loss'],
     lossScopes,
     [
@@ -245,9 +245,13 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
         // Шаг 115 [Р-240]: снимки опроса идут путём решения (здесь движок выключен — OFF), сверка — там же, в транзакции снимка
         expect: { queries: 3, failures: [], windowFailure: null, snapshots: refs.map((r) => ({ channelProductRef: r, verdict: 'ACCEPT' })), reconciliation: { matched: 1, diverged: 2, noBaseline: 0, notNewer: 0, logged: 0 } } } as Step,
       { id: 'five-minutes', kind: 'advanceClock', ms: 300_000 },
+      // Шаг 195.3 [Р-259]: уведомление — только просьба перечитать: снимка и решения нет
       { id: 'late-any-offer-changed', kind: 'pipelineInbound', delivery: delivery(anyOfferChanged('syn-notification-0301', DE, refs[2]!, { $clockIso: -60_000 },
         [{ seller: 'Synthetic Competitor', minor: 1750, buyBoxWinner: true }, { seller: 'self', minor: 1850 }])),
-        expect: { snapshots: [{ channelProductRef: refs[2] }] } } as Step,
+        expect: { snapshots: [], readRequested: 1 } } as Step,
+      // Следующее окно читает товар 3 по запросу (PUSH_FETCH, без сверки); товары 1 и 2 — сверка с только что принятым — совпадают
+      { id: 'requested-read', kind: 'pipelineReconcileRotation', size: 20, cycle: 1, graceSeconds: 900,
+        expect: { queries: 3, requested: 1, failures: [], windowFailure: null, reconciliation: { matched: 2, diverged: 0, noBaseline: 0, notNewer: 0, logged: 0 } } } as Step,
       { id: 'review-before-due', kind: 'pipelineReviewNotificationLoss', expect: { delayed: 0, lossSuspected: [] } } as Step,
       { id: 'eleven-minutes', kind: 'advanceClock', ms: 660_000 },
       { id: 'review-after-due', kind: 'pipelineReviewNotificationLoss',
@@ -260,6 +264,12 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
         { asin: refs[1]!, offers: [{ seller: 'A1SYNCOMPETITOR', minor: 1800 }, { seller: 'A1SYNSELLER0001', minor: 1850 }] },
         { asin: refs[2]!, offers: [{ seller: 'A1SYNCOMPETITOR', minor: 1750 }, { seller: 'A1SYNSELLER0001', minor: 1850 }] },
       ]),
+      // Окно по запросу уведомления: товар 3 — первым (Р-259)
+      competitiveSummaryExchange('summary-requested-read', [
+        { asin: refs[2]!, offers: [{ seller: 'A1SYNCOMPETITOR', minor: 1750 }, { seller: 'A1SYNSELLER0001', minor: 1850 }] },
+        { asin: refs[0]!, offers: [{ seller: 'A1SYNCOMPETITOR', minor: 1780 }, { seller: 'A1SYNSELLER0001', minor: 1850 }] },
+        { asin: refs[1]!, offers: [{ seller: 'A1SYNCOMPETITOR', minor: 1800 }, { seller: 'A1SYNSELLER0001', minor: 1850 }] },
+      ]),
     ],
     {
       alerts: [{ code: 'NOTIFICATION_LOSS_SUSPECTED', severity: 'CRITICAL', count: 1 }],
@@ -269,9 +279,11 @@ export function buildCoreScenarios(): Array<{ file: string; scenario: Scenario }
           { channelProductRef: refs[0], compared: 'LOWEST_COMPETITOR', heldMinor: 1800, pollMinor: 1780, verdict: 'LOSS_SUSPECTED' },
           { channelProductRef: refs[2], compared: 'LOWEST_COMPETITOR', heldMinor: 1800, pollMinor: 1750, verdict: 'DELAYED' },
         ] },
+        // Шаг 195.3: снимка уведомления в журнале нет — есть чтение по его запросу
         snapshotLog: { $unordered: [
           ...refs.map((r) => ({ channelProductRef: r, verdict: 'ACCEPT', delivery: 'POLL', source: 'AMAZON_COMPETITIVE_SUMMARY' })),
-          { channelProductRef: refs[2], delivery: 'PUSH', source: 'AMAZON_ANY_OFFER_CHANGED' },
+          ...refs.slice(0, 2).map((r) => ({ channelProductRef: r, verdict: 'ACCEPT', delivery: 'POLL', source: 'AMAZON_COMPETITIVE_SUMMARY' })),
+          { channelProductRef: refs[2], verdict: 'ACCEPT', delivery: 'PUSH_FETCH', source: 'AMAZON_COMPETITIVE_SUMMARY' },
         ] },
       },
     },

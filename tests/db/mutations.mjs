@@ -3501,6 +3501,10 @@ export const STEP195_ROWS = [
       m(replaceInFunction('tenant_data.effective_price_floor(uuid,uuid,timestamptz)', 'fe.valid_until > p_at', 'true'),
         node(T('write-recheck.pg.test.ts'), 'step 195 (P0-08b): the fee estimate expired between decision and dispatch — the floor cannot be computed and the write does not go out',
           'step 195 (P0-08b): the dispatcher does not send a write once the fee estimate has expired', '^sent')),
+      // Шаг 195.3: курс старше 6 дней считался бы годным — пол по устаревшему курсу, а не «цена замерзает» [Р-61]
+      m(replaceInFunction('tenant_data.effective_price_floor(uuid,uuid,timestamptz)', "ELSIF (p_at AT TIME ZONE 'UTC')::date - rate_day > 6 THEN", 'ELSIF false THEN'),
+        node(T('write-recheck.pg.test.ts'), 'step 195.3 (P0-08b): the ECB rate went stale between decision and dispatch — the floor cannot be computed and the write does not go out',
+          'step 195.3 (P0-08b): the dispatcher does not send a write once the ECB rate is stale', '^sent')),
       // Себестоимость в другой валюте без перевода курсом: число евро считалось бы долларами — пол ниже настоящего [Р-61]
       m(replaceInFunction('tenant_data.effective_price_floor(uuid,uuid,timestamptz)', 'unit := tenant_data.convert_cost_up(unit, c.currency, s.currency, micros);', 'NULL;'),
         node(T('write-recheck.pg.test.ts'), 'Р-83: the ECB rate changed between decision and dispatch — the converted cost blocks the write',
