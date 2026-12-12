@@ -1523,7 +1523,11 @@ export const STEP41_ROWS = [
       m(replaceInFunction('tenant_data.channel_write_mode_change_guard()', "IF m.role NOT IN ('OWNER', 'MANAGER') THEN", 'IF false THEN'),
         smoke('an admin switches the account to LIVE (Р-170)')),
       m(replaceInFunction('tenant_data.channel_write_mode_change_guard()', 'IF NOT security.session_mfa() THEN', 'IF false THEN'),
-        smoke('switching to LIVE without a second factor (Р-170)')),
+        smoke('switching to LIVE without a second factor (Р-170)'),
+        // Шаг 195 (P0, п. 12): прямой HTTP-запрос входом одним паролем — консоль второй фактор перевода в бой не проверяет, отказывает база
+        node('apps/console/test/direct-api-step195.pg.test.ts',
+          'step 195 (P0, items 3 and 12): with a password only the owner may stop, but resumes no stop, enables no clearance and switches nothing to live',
+          'without a second factor every resume, clearance and live switch is refused for that reason', 'live: (200|409)')),
       m(replaceInFunction('tenant_data.channel_write_mode_change_guard()',
         'IF btrim(NEW.typed_confirmation) IS DISTINCT FROM a.external_account_id THEN', 'IF false THEN'),
         smoke('switching to LIVE with a confirmation that does not name the account (Р-170)')),

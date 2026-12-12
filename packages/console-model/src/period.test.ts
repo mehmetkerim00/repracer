@@ -67,3 +67,41 @@ test('step 191 (B): «Today» is the current calendar day of the workspace zone 
   }
   assert.equal(periodPhrase({ preset: 'today' }, messagesFor('en')), 'today');
 });
+
+/**
+ * Шаг 195 (P0 передачи QA): точные границы «Today» и «Last 24 hours» в поясе пространства. Требование — из письма: «Today» — с
+ * местной полуночи до «сейчас», «Last 24 hours» — ровно 24 часа назад от «сейчас», полночь и сутки с переходом на летнее время
+ * в пояс входят. Окно базы — полуоткрытое [since, until), у пресета верх открыт (шаг 96), поэтому здесь проверяется начало окна.
+ */
+test('step 195 (P0): «Today» starts at the local midnight to the millisecond — on ordinary days and on 23- and 25-hour days', () => {
+  const today = (now: string, tz: string) => periodRange({ preset: 'today' }, now, tz, 30).since;
+  // Ровно местная полночь: «сегодня» — пустое окно, а не вчерашние сутки
+  assert.equal(today('2026-12-04T05:00:00.000Z', 'America/New_York'), '2026-12-04T05:00:00.000Z');
+  // Миллисекунда до полуночи — ещё вчерашние сутки целиком
+  assert.equal(today('2026-12-04T04:59:59.999Z', 'America/New_York'), '2026-12-03T05:00:00.000Z');
+  // Нью-Йорк, 8 марта 2026 — сутки в 23 часа (полночь — EST, конец — EDT); 1 ноября — 25 часов (полночь — EDT, конец — EST)
+  assert.equal(today('2026-03-09T03:59:59.999Z', 'America/New_York'), '2026-03-08T05:00:00.000Z');
+  assert.equal(today('2026-11-02T04:59:59.999Z', 'America/New_York'), '2026-11-01T04:00:00.000Z');
+  // Лос-Анджелес и Берлин — те же переходы в своих поясах
+  assert.equal(today('2026-11-02T07:59:59.999Z', 'America/Los_Angeles'), '2026-11-01T07:00:00.000Z');
+  assert.equal(today('2026-03-29T21:59:59.999Z', 'Europe/Berlin'), '2026-03-28T23:00:00.000Z');
+  assert.equal(today('2026-10-25T22:59:59.999Z', 'Europe/Berlin'), '2026-10-24T22:00:00.000Z');
+  // Длина «сегодня» в последнюю миллисекунду суток: 23 часа, 25 часов, 24 часа
+  const length = (now: string, tz: string) => (Date.parse(now) + 1 - Date.parse(today(now, tz))) / 3_600_000;
+  assert.deepEqual([length('2026-03-09T03:59:59.999Z', 'America/New_York'), length('2026-11-02T04:59:59.999Z', 'America/New_York'),
+    length('2026-12-04T04:59:59.999Z', 'America/New_York')], [23, 25, 24]);
+});
+
+test('step 195 (P0): «Last 24 hours» is exactly 86 400 000 ms back from now — across a daylight saving change too, not «the same clock time yesterday»', () => {
+  const since = (now: string, tz: string) => periodRange({ preset: '24h' }, now, tz, 30).since;
+  for (const [now, tz] of [['2026-12-04T17:00:00.000Z', 'America/New_York'], ['2026-11-01T17:00:00.000Z', 'America/New_York'],
+    ['2026-03-08T17:00:00.000Z', 'America/New_York'], ['2026-10-25T12:00:00.000Z', 'Europe/Berlin']] as const) {
+    assert.equal(Date.parse(now) - Date.parse(since(now, tz)), 86_400_000, `${tz} ${now}`);
+  }
+  // 1 ноября, полдень по Нью-Йорку (EST): 24 часа назад — 31 октября, 13:00 по местным часам (EDT), а не 12:00
+  assert.equal(since('2026-11-01T17:00:00.000Z', 'America/New_York'), '2026-10-31T17:00:00.000Z');
+  // На 25-часовых сутках «Today» длиннее «Last 24 hours», на 23-часовых — короче: это разные окна, и экран их не смешивает
+  const today = periodRange({ preset: 'today' }, '2026-11-02T04:59:59.999Z', 'America/New_York', 30).since;
+  const last24 = periodRange({ preset: '24h' }, '2026-11-02T04:59:59.999Z', 'America/New_York', 30).since;
+  assert.ok(Date.parse(today) < Date.parse(last24), 'the 25-hour day starts before 24 hours ago');
+});
