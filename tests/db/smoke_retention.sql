@@ -1,4 +1,6 @@
 -- Run as svc_scheduler (member of repracer_retention) after smoke_app.sql.
+-- Шаг 195 (P0): роль хранения, которую наследует процесс, — только чтение и запуск функций; запись держит repracer_purger (0242).
+-- Подготовку закрытия тенанта (статус, отметки очистки) делает суперпользователь — в работе это действие оператора, не процесса.
 \set ON_ERROR_STOP 1
 
 CREATE FUNCTION pg_temp.expect_fail(label text, q text, reason text DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
@@ -29,7 +31,11 @@ BEGIN
   END IF;
 END $$;
 
-SELECT pg_temp.expect_fail('direct DELETE from append-only as scheduler', $q$ DELETE FROM tenant_data.min_price $q$, 'append-only table tenant_data.min_price: DELETE is forbidden');
+SELECT pg_temp.expect_fail('direct DELETE from append-only as scheduler', $q$ DELETE FROM tenant_data.min_price $q$, '^permission denied for table min_price$');
+-- Шаг 195: и через роль хранения — у неё больше нет права удалять (раньше исключение триггера неизменяемости пропускало current_user)
+SELECT pg_temp.expect_fail('scheduler deletes audit rows through SET ROLE repracer_retention (step 195)', $q$
+  DO $x$ BEGIN SET LOCAL ROLE repracer_retention; DELETE FROM audit.audit_event; END $x$ $q$, '^permission denied for table audit_event$');
+SELECT pg_temp.expect_fail('scheduler deletes an active price stop (step 195)', $q$ DELETE FROM tenant_data.price_stop $q$, '^permission denied for table price_stop$');
 -- Находка 5 ревью шага 18 (0072): привязки входа и их отзывы удаляет только функция удаления пользователя (роль repracer_identity_purger)
 SELECT pg_temp.expect_fail('retention role deletes sign-in revocations directly (step 18 finding 5)', $q$
   DO $x$ BEGIN SET LOCAL ROLE repracer_retention; DELETE FROM platform.external_identity_revocation; END $x$ $q$,
@@ -150,19 +156,27 @@ END $$;
 SELECT pg_temp.expect_fail('sign-ins of an active user are purged (OQ-153)', $q$
   SELECT maintenance.purge_user_identities('a1000000-0000-0000-0000-00000000000a') $q$, 'are kept while the user is not disabled');
 
--- Tenant closure for tenant A (has price_history)
+-- Tenant closure for tenant A (has price_history). Статус тенанта ставит оператор (суперпользователь стенда), очистку — функции
+\c - postgres
 UPDATE tenant_data.tenant SET status = 'OFFBOARDING' WHERE tenant_id = 'a0000000-0000-0000-0000-00000000000a';
+\c - svc_scheduler
 SELECT maintenance.purge_tenant_channel_data('a0000000-0000-0000-0000-00000000000a') AS channel_rows_purged \gset
 \echo 'channel rows purged:' :channel_rows_purged
+\c - postgres
 UPDATE tenant_data.tenant SET status = 'CLOSED', closed_at = now() WHERE tenant_id = 'a0000000-0000-0000-0000-00000000000a';
+\c - svc_scheduler
+\ir smoke_helpers.sql
 -- Шаг 59 [Р-201, OQ-22]: 30 суток льготы после закрытия — раньше не удаляется ничего, даже выгруженное (выгрузка записана, чтобы отказ
 -- давала именно льгота, а не соседнее условие [Р-99])
 SELECT maintenance.record_closure_evidence_export('a0000000-0000-0000-0000-00000000000a', repeat('b', 64), 1);
 SELECT pg_temp.expect_fail('purge during the 30-day grace period after closure (Р-201)', $q$ SELECT maintenance.purge_tenant_data('a0000000-0000-0000-0000-00000000000a') $q$,
   'is in its 30-day grace period after closure');
+\c - postgres
 UPDATE maintenance.tenant_purge_status SET evidence_exported_at = NULL, evidence_export_sha256 = NULL, evidence_export_rows = NULL
  WHERE subject_tenant_id = 'a0000000-0000-0000-0000-00000000000a';
 UPDATE tenant_data.tenant SET closed_at = now() - interval '31 days' WHERE tenant_id = 'a0000000-0000-0000-0000-00000000000a';
+\c - svc_scheduler
+\ir smoke_helpers.sql
 -- Доказательства цен уходят только после выгрузки клиенту
 SELECT pg_temp.expect_fail('purge the price evidence before it is exported to the customer (Р-201)', $q$ SELECT maintenance.purge_tenant_data('a0000000-0000-0000-0000-00000000000a') $q$,
   'has price evidence not yet exported to the customer');
@@ -171,10 +185,20 @@ SELECT pg_temp.expect_fail('closure evidence export recorded for a tenant that i
 SELECT pg_temp.expect_fail('closure evidence export without a SHA-256 (Р-201)', $q$
   SELECT maintenance.record_closure_evidence_export('a0000000-0000-0000-0000-00000000000a', 'not-a-checksum', 42) $q$, 'tenant_purge_status_evidence_export_whole');
 SELECT maintenance.record_closure_evidence_export('a0000000-0000-0000-0000-00000000000a', repeat('a', 64), 42);
--- Роль, которой доступна прямая запись в состояние очистки, не обходит основание удержания функцией
+-- Роль, которой доступна прямая запись в состояние очистки (с шага 195 — только владелец функций удаления), не обходит основание
+-- удержания функцией; процесс планировщика прямой записи не имеет вовсе
+SELECT pg_temp.expect_fail('scheduler writes the purge state directly (step 195)', $q$
+  UPDATE maintenance.tenant_purge_status SET evidence_hold_reason = 'keep' WHERE subject_tenant_id = 'a0000000-0000-0000-0000-00000000000a' $q$,
+  '^permission denied for table tenant_purge_status$');
+\c - postgres
+\ir smoke_helpers.sql
+SET ROLE repracer_purger;
 SELECT pg_temp.expect_fail('price evidence held by a direct write without a reason (Р-201)', $q$
   UPDATE maintenance.tenant_purge_status SET evidence_hold_reason = 'keep', evidence_hold_by = 'ef000000-0000-4000-8000-000000000001', evidence_hold_at = now()
    WHERE subject_tenant_id = 'a0000000-0000-0000-0000-00000000000a' $q$, 'tenant_purge_status_evidence_hold_explained');
+RESET ROLE;
+\c - svc_scheduler
+\ir smoke_helpers.sql
 -- Удержание — только с основанием в аудите, от активного оператора со вторым фактором; пока оно действует — не удаляется ничего
 SELECT set_config('app.auth_mfa', 'on', false) \gset
 SELECT pg_temp.expect_fail('price evidence held without a reason (Р-201)', $q$

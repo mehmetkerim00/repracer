@@ -19,7 +19,7 @@ const replaceInFunction = (fn, from, to) => ({ fn, from, to });
 /** Мутация и её собственные проверки */
 const m = (apply, ...own) => ({ apply, own });
 
-const VERIFY = 'migrations/0228_verify_schema_invariants_v68.sql';
+const VERIFY = 'migrations/0243_verify_schema_invariants_v70.sql';
 const T = (file) => `packages/pricing-store-pg/test/${file}`;
 const smoke = (label, reached) => (reached ? { smoke: label, reached } : { smoke: label });
 // Шаг 19, ревью шага 19 (находка 1): у проверки теста — точная метка утверждения (строка или { re } для метки с подстановкой; группа
@@ -504,7 +504,7 @@ export const STEP19_ROWS = [
         smoke('retention role deletes sign-in revocations directly (step 18 finding 5)'), verify('role repracer_retention may delete sign-in links')),
       m('GRANT DELETE ON platform.external_identity TO repracer_retention',
         smoke('retention role deletes sign-in links directly (step 18 finding 5)'), verify('role repracer_retention may delete sign-in links')),
-      m(replaceInFunction('security.forbid_mutation()', "IF TG_OP = 'DELETE' AND current_user IN ('repracer_retention', 'repracer_identity_purger') THEN", "IF TG_OP = 'DELETE' THEN"),
+      m(replaceInFunction('security.forbid_mutation()', "IF TG_OP = 'DELETE' AND current_user IN ('repracer_purger', 'repracer_identity_purger') THEN", "IF TG_OP = 'DELETE' THEN"),
         verify('security\\.forbid_mutation does not refuse a DELETE')),
     ],
   },
@@ -3389,6 +3389,51 @@ export const STEP192_ROWS = [
       // Политика изоляции аккаунтов пропускает любой тенант: каталог процесса отдал бы тенанту B аккаунт A, и адаптер подписал бы запрос ключами A
       m('ALTER POLICY tenant_isolation ON tenant_data.channel_account USING (true)',
         node(R1923, R1923_TEST, 'a call naming tenant B with the account of tenant A reached the channel', '^[1-9][0-9]*$')),
+    ],
+  },
+];
+
+// Шаг 195 (P0, финансовая безопасность, п. 1 и 13): роль удаления по сроку наследует процесс планировщика (и консоль, у которой
+// есть его строка подключения). До шага через неё сессия планировщика удаляла свежие строки аудита и входов пола (SET ROLE) и
+// действующие остановки цен (напрямую). Запись — только у repracer_purger, в которую не входит ни одна роль входа (0242, 0243).
+// Членство в роли — свойство кластера, а не базы, поэтому «выдать repracer_purger роли входа» мутацией не проверяется: прогон
+// мутаций идёт по копиям одной базы параллельно, и такая мутация задела бы соседей; её держит правило 14и проверки схемы.
+const R195 = 'packages/pricing-store-pg/test/audit-immutability-step195.pg.test.ts';
+const R195_JOURNAL = 'step 195 (P0): no login role — directly or through SET ROLE — updates or deletes a fresh audit row or any append-only journal row';
+const R195_STOPS = 'step 195 (P0): no login role deletes an active price stop or a system halt — a stop is released only by its guarded release';
+export const STEP195_ROWS = [
+  {
+    row: 'шаг 195 (роль удаления по сроку только читает: аудит и остановки не удаляются)', critical: true,
+    invariant: 'ни одна роль входа — ни напрямую, ни через SET ROLE — не меняет и не удаляет строки журналов только на добавление (аудит, min_price, max_price, себестоимость) и не удаляет действующую остановку цен; запись по сроку — только функциями от repracer_purger, в которую не входит ни одна роль входа',
+    mutations: [
+      // Шаг до правки целиком для аудита: право, политика удаления и исключение в защите неизменяемости — у роли хранения
+      m(`GRANT DELETE ON audit.audit_event TO repracer_retention; ALTER POLICY retention_delete ON audit.audit_event TO repracer_retention, repracer_purger;
+         DO $mut$ BEGIN EXECUTE replace(pg_get_functiondef('security.forbid_mutation()'::regprocedure),
+           $q$current_user IN ('repracer_purger', 'repracer_identity_purger')$q$, $q$current_user IN ('repracer_retention', 'repracer_purger', 'repracer_identity_purger')$q$); END $mut$`,
+        node(R195, R195_JOURNAL, 'no login role changes or removes a fresh append-only row', 'DELETE audit\\.audit_event → rows [1-9]'),
+        smoke('scheduler deletes audit rows through SET ROLE repracer_retention (step 195)'),
+        verify('role repracer_retention may DELETE audit\\.audit_event')),
+      // Действующая остановка человеком: право и политика удаления у роли хранения — процесс планировщика снимает её DELETE
+      m('GRANT DELETE ON tenant_data.price_stop TO repracer_retention; ALTER POLICY retention_delete ON tenant_data.price_stop TO repracer_retention, repracer_purger',
+        node(R195, R195_STOPS, 'no login role changes or removes an active stop', 'DELETE tenant_data\\.price_stop → rows [1-9]'),
+        smoke('scheduler deletes an active price stop (step 195)'),
+        verify('role repracer_retention may DELETE tenant_data\\.price_stop')),
+      // Системная остановка витрины — тем же путём
+      m('GRANT DELETE ON channel_data.pricing_halt TO repracer_retention; ALTER POLICY retention_delete ON channel_data.pricing_halt TO repracer_retention, repracer_purger',
+        node(R195, R195_STOPS, 'no login role changes or removes an active stop', 'DELETE channel_data\\.pricing_halt → rows [1-9]'),
+        verify('role repracer_retention may DELETE channel_data\\.pricing_halt')),
+      // Состояние закрытия тенанта писала роль хранения напрямую: сессия планировщика сбросила бы отметку выгрузки доказательств
+      m('GRANT UPDATE ON maintenance.tenant_purge_status TO repracer_retention',
+        smoke('scheduler writes the purge state directly (step 195)'),
+        verify('role repracer_retention may UPDATE maintenance\\.tenant_purge_status')),
+      // Свёртку цен суток вставляла роль хранения: сессия планировщика записала бы «доказательство Omnibus» своей цены
+      m('GRANT INSERT ON tenant_data.price_daily TO repracer_retention',
+        verify('role repracer_retention may INSERT tenant_data\\.price_daily')),
+      m('CREATE POLICY mutation_retention_write ON tenant_data.price_daily FOR INSERT TO repracer_retention WITH CHECK (true)',
+        verify('role repracer_retention has the INSERT policy mutation_retention_write')),
+      // Функция удаления, принадлежащая роли хранения, удаляет правами роли, в которую процесс входит SET ROLE
+      m('ALTER FUNCTION maintenance.close_price_days(timestamp with time zone, integer) OWNER TO repracer_retention',
+        verify('role repracer_retention owns a function')),
     ],
   },
 ];

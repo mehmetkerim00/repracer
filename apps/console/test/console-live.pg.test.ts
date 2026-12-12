@@ -418,9 +418,9 @@ test('Р-136: kill switch и снятие остановки', async () => {
 test('Р-136: экспорт доказательной истории цен за 30 суток по всему каталогу', async () => {
   // Суточная свёртка цен [Р-21] за 30 суток по каждому предложению: 300 000 строк — столько истории у клиента через месяц работы
   const seeded = process.hrtime.bigint();
-  // Суточную свёртку пишет роль планировщика (закрытие суток), а не административный сервис — посев идёт от неё
-  const scheduler = db.pool('svc_scheduler', 1);
-  await inTenant(scheduler, world.tenantId, async (tx) => {
+  // Суточную свёртку пишет только закрытие суток — с шага 195 роль repracer_purger, а не административный сервис и не
+  // роль процесса планировщика: посев идёт от неё
+  await db.asPurger(world.tenantId, async (tx) => {
     await tx.query(
       `INSERT INTO tenant_data.price_daily (tenant_id, write_scope_id, price_type, price_day, currency, price_basis,
                                             day_tz, min_amount_minor, max_amount_minor, first_amount_minor, first_accepted_at,

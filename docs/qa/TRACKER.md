@@ -1,0 +1,321 @@
+# TMPrice — consolidated QA tracker
+
+One tracker for QA-A sign-off, the first-customer target (December 19, 2026) and the pilot. It replaces the scattered lists in
+Testing 1.0, Bug Report 1.0, Testing 2.0, the #27 retest table, the December 2–4 reports and the December 12 handover. Nothing from
+those lists is dropped: each item is a row here with its status.
+
+Opened 2026-12-13 (step 195). Updated with every QA batch; the update log is at the end.
+
+## How to read this tracker
+
+**Status** (of the scenario, not of the code):
+
+| Status | Meaning |
+|---|---|
+| Pass | Executed, expected = actual, evidence named in the row. |
+| Fail | Executed, expected ≠ actual. A defect row exists. |
+| Blocked | Cannot be executed yet; the blocker is named. |
+| Not tested | Not executed on the build named in the row. |
+
+No row is Pass without evidence. A screenshot is evidence of what the page shows, never of a financial-safety property: those rows
+need a database, API or worker test.
+
+**Environment:**
+
+- *simulated* — QA-A or CI: synthetic workspaces, simulated marketplaces (Amazon, Walmart and eBay models). No real seller account, no
+  real marketplace write.
+- *real seller account* — a real Amazon seller account. **No row is verified on a real seller account yet:** none has been connected.
+  Rows that can only be proven there are Blocked until the first pilot account (QA-B or pilot, with the seller's consent).
+
+**Builds:**
+
+- QA-A runs build `dce7ca3` (deployed 2026-12-05).
+- `main` is `dad2c45`. The product code is identical: between the two builds only one browser smoke test and the pilot README changed.
+  CI evidence on `dad2c45` therefore applies to the QA-A build. The last full green run on it is the night of 2026-12-07
+  ([47810880480](https://github.com/mehmetkerim00/repracer/actions/runs/47810880480)).
+
+**Evidence** is named as `file › test name` (an automated test in this repository) plus a CI run, or as a manual check with the build,
+workspace and date. Automated tests run on every push (fast lane: types, unit tests, PostgreSQL) or in the full run (mutation
+catalog, broker, ClickHouse, deployments, day-long runs).
+
+**End-to-end tests** run on our own browser smoke harness (`apps/console/test/browser-smoke.test.ts`): a real console server and a
+headless Chrome driving the pages like a user — clicks, typing, navigation, layout rules (no overflow, header = menu item, aligned
+numbers, touch sizes at 375/768/1012/1440 px, both themes), with zero page errors allowed. It runs on every push. Playwright is not
+used (owner's decision 2026-12-13): the harness covers the same ground without a new dependency.
+
+**Severity:** S1 — money or data at risk; S2 — a function does not work or misleads; S3 — usability; S4 — cosmetic.
+
+## Summary
+
+| Area | Rows | Pass | Fail | Blocked | Not tested |
+|---|---:|---:|---:|---:|---:|
+| P0 financial safety | 16 | see section 1 | | | |
+| Offers scenarios E1 | 38 | 10 | 0 | 0 | 28 |
+| Observations #01–#22 | 22 | 0 | 1 | 0 | 21 |
+| Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
+| Regression of other screens | 12 | 0 | 0 | 0 | 12 |
+| QA-B and pilot readiness | 17 | see section 6 | | | |
+
+The summary is recounted with every update.
+
+---
+
+## 1. P0 — Financial safety and security
+
+The thirteen checks of the handover (section 5), plus three the owner named explicitly: direct API requests, the audit journal at the
+database level, and the exact period boundaries.
+
+*Being filled in step 195 (target: December 15). Each row names the test that proves the property at the database, API or worker
+level, the mutation-catalog row that keeps the test honest (the protection is removed in a copy of the database and the named test
+must fail with its own reason), and any gap with its red-first test.*
+
+---
+
+## 2. Offers — scenarios E1
+
+### 2.1 E1.1–E1.10 — executed by the QA lead on QA-A (`dce7ca3`, simulated, December 2026)
+
+The scenario list E1.1–E1.10 itself is not in the repository; the requested file will replace this paragraph. The results below are
+the counts recorded in the handover, section 2. Counters, pagination and «matching selection» counts were consistent.
+
+| ID | Scenario (filter) | Expected | Actual | Status | Evidence | Note |
+|---|---|---:|---:|---|---|---|
+| E1-r01 | All storefronts | 38 | 38 | Pass | Manual, QA lead, `dce7ca3` | |
+| E1-r02 | Repricing On | 36 | 36 | Pass | Manual | |
+| E1-r03 | Repricing Off | 2 | 2 | Pass | Manual | |
+| E1-r04 | Amazon storefront | 14 | 14 | Pass | Manual | |
+| E1-r05 | Amazon + On | 12 | 12 | Pass | Manual | |
+| E1-r06 | Amazon + Off | 2 | 2 | Pass | Manual | |
+| E1-r07 | Amazon + All issues | 2 | 2 | Pass | Manual | |
+| E1-r08 | Amazon + Missing cost or fees | 2 | 2 | Pass | Manual | |
+| E1-r09 | All storefronts + Not buyable | 2 | 2 | Pass | Manual | |
+| E1-r10 | All storefronts + All issues | 4 | 4 | Pass | Manual | |
+| E1-r11 | Amazon + Automate Pricing on | — | 0 | Not tested | Empty state only | Positive case needs controlled data (E1.30) |
+| E1-r12 | Amazon + price limits unknown | — | 0 | Not tested | Empty state only | E1.30 |
+| E1-r13 | Amazon + Not buyable | — | 0 | Not tested | Empty state only | E1.30 |
+| E1-r14 | Amazon + Turned off | — | 0 | Not tested | Empty state only | E1.30; see observation #18 |
+
+These counts are a regression baseline: after every QA-A reset the four existing demo workspaces must give the same numbers (E1.31).
+
+### 2.2 E1.11 onward — remaining Offers coverage (handover, section 4)
+
+Positive filter cases need offers in every state. They come from a separate demo workspace, «QA scenarios — Amazon US» (E1.30); the
+four existing demo workspaces stay unchanged.
+
+| ID | Scenario and purpose | Expected (source) | Status | Planned evidence |
+|---|---|---|---|---|
+| E1.11 | Setup filter: No strategy / No minimum or maximum price | Exactly the offers without a strategy, or without a bound; the count equals the status-line link (step 170) | Not tested | Browser smoke + API count on QA scenarios |
+| E1.12 | Money filter: clearance / below break-even | Exactly the offers in clearance or priced below break-even (step 171) | Not tested | Same |
+| E1.13 | Buy Box holder filter: us / other seller / unknown | Holder named only when the channel named it; «Unknown» is never «other seller» (R-230) | Not tested | Same |
+| E1.14 | Storefront × repricing × attention, combined | The intersection; counters follow the filter (step 191 E1) | Not tested | Same |
+| E1.15 | Reset filters | One action returns «All offers» with all counters | Not tested | Browser smoke |
+| E1.16 | Positive and negative filter pairs | Every filter has at least one matching and one non-matching offer | Not tested | API counts on QA scenarios |
+| E1.17 | Search by name, SKU and channel identifier | Catalog-wide, not page-only (R-230) | Not tested | API + browser smoke |
+| E1.18 | Sorting by each sortable column | Catalog-wide; empty values last (step 105) | Not tested | API |
+| E1.19 | Pagination | Page totals equal the filter total; last page correct; no «10001–10000» | Not tested | API |
+| E1.20 | Individual selection | Tick, untick, counter | Not tested | Browser smoke |
+| E1.21 | Select all matching across pages | Whole filtered catalog; «N selected · M outside current view»; review list (R-140) | Not tested | Browser smoke + API expansion |
+| E1.22 | Bulk price bounds from Offers | Preview lists every affected offer; all or nothing; min > max refused before the job | Not tested | Browser smoke + PostgreSQL |
+| E1.23 | Bulk strategy assignment from Offers | Only assignable offers; unavailable strategy refused with reason | Not tested | Same |
+| E1.24 | Column visibility | Chosen columns persist per browser; export follows visible columns | Not tested | Browser smoke |
+| E1.25 | Column resizing | Handle, keyboard, reset; never narrower than content (step 183) | Not tested | Browser smoke |
+| E1.26 | Expanded («Maximize the table») layout persistence | Survives filtering, search, sorting, empty results and navigation (observation #15) | **Fail** | Defect #15 |
+| E1.27 | CSV/XLSX export of Offers | Rows = the filtered catalog; visible columns; English headers; audit event (R-229) | Not tested | API + file check |
+| E1.28 | Competitor export | First 10 competitors per offer plus our row; refusal above 50 000 rows (R-230) | Not tested | API + file check |
+| E1.29 | Stopped and In progress counters | A stopped offer counts as Stopped; a write in flight as In progress | Not tested | QA scenarios |
+| E1.30 | QA scenarios workspace exists | Offers in every state: stopped, in progress, Automate Pricing on, price limits unknown, unavailable for purchase, turned off, missing cost, below channel minimum | Not tested | Seeded on QA-A after reset |
+| E1.31 | Baseline after reset | E1-r01…r10 numbers unchanged in the existing demo | Not tested | Manual + API after reset |
+| E1.32 | Empty states | Every filter with no match: neutral note, reset link, counters (observations #14, #16) | Not tested | Browser smoke |
+
+### 2.3 Regression of other screens (handover, section 4)
+
+| ID | Area | Status | Planned evidence |
+|---|---|---|---|
+| R.01 | Channels | Not tested | Browser smoke + API |
+| R.02 | Inventory | Not tested | Same |
+| R.03 | Strategies | Not tested | Same |
+| R.04 | Protections | Not tested | Same |
+| R.05 | Receipts («Why this price») | Not tested | Same |
+| R.06 | Shadow mode | Not tested | Same |
+| R.07 | Authentication and session (QA-A stand sign-in; real identity on QA-B) | Not tested | Same |
+| R.08 | Density options (observation #22) | Not tested | After the change |
+| R.09 | Themes (light, dark) | Not tested | Browser smoke, both themes |
+| R.10 | Stop pricing and audit journal | Not tested | Same |
+| R.11 | Price changes journals and exports | Not tested | Same |
+| R.12 | Costs & floors, imports | Not tested | Same |
+
+---
+
+## 3. Observations #01–#22 (QA lead, QA-A `dce7ca3`)
+
+Observations #01–#04 are not in the handover text; their rows wait for the file. Rows marked **Decision** are not changed until the
+Product Owner decides; an explanation in the six-point format goes into the December 18 report.
+
+| # | Observation | Category | Plan | Status |
+|---|---|---|---|---|
+| 01–04 | Not in the handover text | — | Waiting for the file | Not tested |
+| 05 | Date filtering: keep Today and Last 24 hours; exact interval; time zone | Function + UX | P0 boundary test (section 1), then show the exact interval | Not tested |
+| 06 | Export file names and columns: report, filters, one DEMO mark | UX | Approved — change | Not tested |
+| 07 | Audit «Initiated by»: user / TMPrice / marketplace; why Walmart appears | UX question | **Decision** — explanation first | Not tested |
+| 08 | Marketplace issue messages: plain wording, «View original message», neutral look | UX | Wording and neutral look approved; «View original message» — **Decision** (explanation first) | Not tested |
+| 09 | Offers status counters: larger, approved colors, follow filters | UX | Approved — change | Not tested |
+| 10 | Row height and density | UX | Approved — change (with #22) | Not tested |
+| 11 | Product color circles: purpose and source | UX question | **Decision** — explanation first | Not tested |
+| 12 | Optional row number column (#) | UX | Approved — add | Not tested |
+| 13 | Filter labels ~14 px, semibold, high contrast | UX | Approved — change | Not tested |
+| 14 | Empty state: neutral instead of green | UX | Approved — change | Not tested |
+| 15 | Expanded view resets when a filter returns zero offers | **Defect** S3 | Fix with a red test first | **Fail** |
+| 16 | Empty-state spacing from the counters (8–12 px) | UX | Approved — change | Not tested |
+| 17 | Truncated dropdown values | UX | Approved — change | Not tested |
+| 18 | Filter terminology table | UX | Approved renames done, except «Turned off» — **Decision**; also «Below channel minimum» under «All issues» — **Decision** | Not tested |
+| 19 | Health column: short primary warning, details on expand | UX | Approved — change; critical safety stays visible | Not tested |
+| 20 | Checkbox column alignment | UX | Approved — change | Not tested |
+| 21 | Column headers: 13–14 px, semibold, sticky, numeric alignment | UX | Approved — change | Not tested |
+| 22 | Density options: Compact / Standard / Comfortable | UX | Approved — add | Not tested |
+
+---
+
+## 4. Earlier reports — every item, reconciled
+
+### 4.1 QA-A Testing 1.0 (build `b249573`, November 15–16)
+
+| ID | Item | Status | Evidence / where it went |
+|---|---|---|---|
+| UX-01 | Excessive technical text | Fixed in steps 146–175 (#24, #27, #29); manual retest pending | Issues #24, #27, #29 |
+| UX-02 | Channels scrolling | Fixed — step 156 (#25); manual retest pending | #25 |
+| UX-03 | Actions compete with descriptions | Fixed — step 161 (card header) (#29); manual retest pending | #29 |
+| UX-04 | Gaps and unused space | Fixed — steps 148–152, 175 (#27); manual retest pending | #27 |
+| UX-05 | Stop pricing order | Fixed — step 157 (#28); manual retest pending | #28 |
+| UX-06 | Repetitive copy | Fixed — steps 153–154 (rules in the smoke) (#29) | #29 |
+| QA-01 | Floor, shadow-write and clearance invariants | P0 rows 7–11 (section 1) | Section 1 |
+| QA-02 | Tenant isolation, import atomicity, QA live guard | P0 rows 6, 11 and H10 below | Section 1 |
+| QA-03 | Stop/resume, audit journal, strategy versioning, export consistency | P0 rows 1–5, 13; E1.27–E1.28 | Section 1, section 2 |
+| H1 | Price floor holds against strategy | P0 row 8 | Section 1 |
+| H2 | Missing fee estimate — offer cannot price | P0 row 7 | Section 1 |
+| H3 | Shadow guard | P0 row 11 | Section 1 |
+| H6 | Tenant isolation by URL, search, decision ID, export | P0 row 6 | Section 1 |
+| H10 | Import atomicity: one bad row blocks the file; stale check refused | Not tested in this round | To add to section 1 evidence (R-224) |
+| H12 | Below-cost clearance | P0 row 9 | Section 1 |
+| H14 | QA live refusal | P0 row 11 | Section 1 |
+| Checklist | Offer switch, strategy versions, filters/exports, inventory, cost/bounds edge cases, roles, localization | Not tested in this round | E1.20–E1.28, R.01–R.12 |
+
+### 4.2 QA-A Bug & Findings Report 1.0 (November 15–16)
+
+| ID | Item | Fix | Status |
+|---|---|---|---|
+| BUG-01 | «Older» collapses expanded groups (Shadow mode) | Step 139 (#31) | Fixed, automated (browser smoke «step 139»); manual retest pending |
+| BUG-02 | «Why this price» shrinks to «Why» after back | Step 139 (#32) | Fixed, automated; manual retest pending |
+| BUG-03 | Rejected proposal shown as «corrected» | Step 137, one status vocabulary R-252 (#30) | Fixed, automated (contract test on a real Gate refusal); manual retest pending |
+| INV-01 | Publish quantity 57 vs available 59 with «Buffer 0» | Step 138 — arithmetic correct, the row now names buffer 2 (#33) | Fixed, automated; manual retest pending |
+| INV-02 | Outcome filter vs row status vocabulary | Step 137 | Fixed, automated; manual retest pending |
+| INV-03 | Clearance bounds vs approved bounds | Step 137 (strategy row names the clearance bound) | Fixed, automated; manual retest pending |
+| INV-04 | Retention «available until» wording | Steps 137, 145 | Fixed, automated; manual retest pending |
+| UX-01…UX-16 | Grouped into #24–#29 | Steps 146–189 | See #24–#29 |
+
+### 4.3 QA-A Testing 2.0 (build `ca02d4f`)
+
+| ID | Item | Fix | Status |
+|---|---|---|---|
+| BUG-01 | Table not refreshed after bulk Apply | Step 174 | Fixed, automated (browser smoke «step 174»); manual retest pending |
+| BUG-02 | Three identical MIN_ABOVE_MAX messages; codes shown | Step 174 | Fixed, automated |
+| BUG-03 | Clearance without break-even showed values | Step 174 | Fixed, automated |
+| BUG-04 | Unset floor wording | Step 174 | Fixed, automated |
+| BUG-05 | «In the background» message after Done | Step 174 | Fixed, automated |
+| Health | Each yellow row names its reason | Step 174 | Fixed, automated |
+| Stage 3 | Client interface — Amazon US only | Step 176 (R-256) | Fixed, automated |
+| Stage 4 | Quick UX fixes | Step 175 | Fixed, automated |
+| #38 | Collapsible navigation, maximized and resizable tables, filter memory | Steps 180–183 | Fixed, automated; observation #15 reopens one part |
+| #39 | Bulk selection: search, filters, «Select all matching»; bulk from Offers | Steps 177–179 | Fixed, automated; E1.20–E1.23 retest |
+
+### 4.4 #27 retest table (QA lead, November 28, build `8d0cce0`)
+
+| # | Item | Status |
+|---|---|---|
+| 1, 2, 4, 5, 7, 8, 12–15 | Refresh after bulk, Apply overlap, duplicate errors, invalid offers named, zero adjustments, background note, selection persistence, preview invalidation, minimum vs effective floor, shadow wording | Fixed (steps 174–179, 188); manual retest pending |
+| 3 | Numeric header alignment in bulk previews | Fixed — step 189 (rule `NUM_ALIGN` on all screens) |
+| 6 | Negative, zero and decimal input validation | **Partly** — one rule for bulk edit, strategy fields and unit cost; the QA lead to name any field that differs |
+| 9 | Session persistence after refresh | **Decision** — question open since November 28 (filters per tab, or staying signed in?) |
+| 10 | Second factor for bulk edits in shadow mode | **Decision** — question open since November 28 |
+| 11 | Owner permissions for product details import | **Decision** — question open since November 28 |
+| 16 | Consistent warning colors | **Partly** — fixed where found; the QA lead to name screens; observations #08, #14 continue it |
+| 17 | Sticky selection summary | Fixed — step 189 |
+
+### 4.5 QA-A reports of December 2–3 (step 191)
+
+| ID | Item | Status |
+|---|---|---|
+| A1 | Status line refreshes after any change | Fixed, automated |
+| A2 | Resume of any stop requires a second factor (R-257) | Fixed, database refuses; P0 row 3 |
+| A3 | Reload signs out | By design (R-78: the session token lives in page memory) |
+| A4 | Event ID and correlation ID | Fixed, no migration |
+| A5 | Export file name: days in the workspace zone | Fixed; observation #06 continues |
+| B | Wording: «Two-factor authentication (2FA)», «Today» preset, journal order, «Initiated by» | Fixed; observation #07 continues |
+| E1 | Status counters follow the current filter | Fixed; observation #09 continues |
+| E2 | Resume from the stopped target's card | Fixed, automated |
+| E3 | Stale data tone | Fixed, automated |
+| Matrix C | Queued writes before an account/storefront stop never go; overlapping stops | P0 rows 1, 2, 4 |
+
+### 4.6 QA-A check of December 4 (step 193)
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Shadow receipt «Already proposed $X, held in shadow mode» | Fixed, automated |
+| 2 | Workspace card «Price checks 24h» | Fixed, automated |
+| 3 | Demo competitive summary every 10 minutes | Fixed (demo constant) |
+| 4 | Empty Offers selection: message, counters, reset | Fixed; observations #14, #16 continue |
+| 5 | «Demo store — Amazon US» description | Fixed |
+| 6 | Loading line names the 8 s limit | Fixed |
+| 7 | «Client already executing a query» warning | Fixed — rule in every test process (R-146) |
+
+### 4.7 Open GitHub tickets
+
+| Ticket | State | Next |
+|---|---|---|
+| #24–#29 (UX by screen) | Built; open until the QA lead's retest | Retest on the next QA-A build |
+| #30–#33 (BUG-01…03, INV-01) | Fixed; open until retest | Same |
+| #34–#36 (proposals) | Built (steps 146, 169–172) | Same |
+| #38, #39 | Built (steps 177–183) | Same; observation #15 |
+| #48 (red nights December 8–12) | Fix — step 194.3 (`tar` advisories), merging in repair mode | Closes on a green full run of `main` |
+
+---
+
+## 5. Defects found in this round
+
+| ID | Defect | Severity | Found | Red test | Fix | Retest |
+|---|---|---|---|---|---|---|
+| D-01 | Expanded table view exits when a filter returns zero offers (observation #15) | S3 | QA lead, `dce7ca3` | Planned | Planned (P1) | — |
+| D-02 | The scheduler's database login could switch to the data-cleanup role and delete fresh audit rows, minimum and maximum price versions, unit costs and strategy assignments of any workspace, and could delete an active price stop or system halt directly. No product code did this; it needed the scheduler's credentials (the console holds them too). | S1 (if a process credential leaks) | Step 195, P0 test of items 1 and 13 | `audit-immutability-step195.pg.test.ts` — red on `main` `a7639fa` (7 deletions listed in the step evidence) | Step 195: the cleanup role only reads; writes belong to a separate role no login can enter; schema rule 14и; mutation row «шаг 195», 10 of 10 caught | Green locally; CI pending |
+
+---
+
+## 6. QA-B and pilot readiness (handover, section 7)
+
+*Being filled (P3, target: December 17). No row here uses money, a real seller account or live pricing.*
+
+| ID | Item | Status | Note |
+|---|---|---|---|
+| B.01 | QA-B deployment configuration | Not tested | Machine not purchased; tunnel, Access application, identity project and heartbeat checks prepared and inactive |
+| B.02 | Amazon SP-API integration | Not tested | Simulated only; real account — pilot |
+| B.03 | Seller authorization and real 2FA | Blocked | Needs QA-B machine |
+| B.04 | Session behavior | Not tested | |
+| B.05 | Notification processing (live queue receiver test) | Blocked | Needs the QA lead for 15 minutes (AWS); no IAM change |
+| B.06 | Monitoring and alerting | Not tested | Heartbeat checks prepared |
+| B.07 | Backup restoration and rollback | Not tested | Drill tests exist (steps 126, 131) |
+| B.08 | Live-write database guard | Not tested | P0 row 11 |
+| B.09 | Amazon day-boundary verification | Blocked | Needs a week of shadow on a real account (R-204) |
+| B.10 | Buy Box data accuracy | Blocked | Real account (A-29) |
+| B.11 | Amazon price-limit retrieval | Blocked | Real account (A-30) |
+| B.12 | Tax and price-basis assumptions | Blocked | First live write (R-116) |
+| B.13 | Pilot onboarding documentation | Not tested | Draft ready for review |
+| B.14 | Billing options | Not tested | Draft ready for review |
+| B.15 | Terms of Service and Privacy Policy | Not tested | Drafts; legal review required before publishing |
+| B.16 | First pilot: 10–20 Amazon US SKUs, 7 days of shadow, inventory writes off | Not tested | Plan in the December 18 report |
+| B.17 | Variant B: QA-B rehearsal on the pilot server | Not tested | Plan and risks in the December 18 report; decision by the QA lead |
+
+---
+
+## Update log
+
+| Date | Change |
+|---|---|
+| 2026-12-13 | Tracker opened: all earlier lists reconciled; P0 matrix in progress. |

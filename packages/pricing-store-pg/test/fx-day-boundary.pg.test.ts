@@ -148,17 +148,22 @@ test('Р-65: a US storefront has no substituted day boundary; Amazon US, eBay US
     [['ATVPDKIKX0DER', null, 'TO_VERIFY'], ['EBAY_US', null, 'TO_VERIFY'], ['WALMART_US', null, 'TO_VERIFY']]);
   assert.equal(new Set(storefronts.map((r) => r.time_zone_source)).size, 3, 'each US storefront has its own note: they are verified separately');
   assert.match(storefronts[1].time_zone_source, /250/, 'the eBay US note names the edit budget that depends on the day boundary');
-  // Свёртку пишет только задание закрытия дня (repracer_retention): без пояса витрины день не закрывается ни в каком поясе
-  const scheduler = createPool(PG_URL!.replace('svc_app@', 'svc_scheduler@'), { max: 1, applicationName: 'repracer-fx-test-scheduler' });
+  // Свёртку пишет только задание закрытия дня; с шага 195 право записи — у роли repracer_purger, которую не наследует
+  // ни одна роль входа (процесс планировщика только читает): без пояса витрины день не закрывается ни в каком поясе
+  const superuserUrl = new URL(process.env.REPRACER_PG_ADMIN_URL ?? ''); superuserUrl.pathname = new URL(PG_URL!).pathname;
+  const purgerPool = createPool(superuserUrl.toString(), { max: 1, applicationName: 'repracer-fx-test-purger' });
+  const purger = await purgerPool.connect();
   try {
+    await purger.query('SET ROLE repracer_purger');
     for (const dayTz of ['Europe/Berlin', 'America/Los_Angeles']) {
-      await assert.rejects(scheduler.query(
+      await assert.rejects(purger.query(
         `INSERT INTO tenant_data.price_daily (tenant_id, write_scope_id, price_type, price_day, day_tz, currency, price_basis, min_amount_minor, max_amount_minor,
            first_amount_minor, first_accepted_at, last_amount_minor, last_accepted_at, change_count, min_floor_minor)
          VALUES ($1, $2, 'REGULAR', current_date - 3, $3, 'USD', 'NET', 2000, 2000, 2000, now() - interval '3 days', 2000, now() - interval '3 days', 1, 1000)`,
         [world.tenantId, ws, dayTz]), /does not match the storefront time zone <NULL>/, `Р-65: a price day of a US storefront is not closed in ${dayTz}`);
     }
   } finally {
-    await scheduler.end();
+    purger.release();
+    await purgerPool.end();
   }
 });
