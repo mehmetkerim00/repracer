@@ -16,12 +16,13 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BulkWorkerConfig } from '../server/bulk-worker.ts';
 import { fetchFile, setAccessToken, setApiOrigin } from '../src/api.ts';
 import { confirmQuantityWritesAsOwner, connectionsOnly } from './quantity-writes.ts';
+import { calibrate, onReferenceRunner, REFERENCE_RUNNER_SECONDS, runnerFactor, type Calibration } from './runner-calibration.ts';
 
 /**
  * Р-136 (шаг 29): живой прогон ВСЕХ операций продавца ЧЕРЕЗ КОНСОЛЬ на объёме целевого клиента — 10 000 офферов. Не вызов
@@ -46,8 +47,16 @@ const SCREEN_LIMIT_SECONDS = 10;
  *
  * Число выросло с 45 до 120 секунд осознанно: задание правки границ считает различия ЗАНОВО и сверяет их с тем экраном, который
  * видел человек, — это удваивает работу по каталогу. Пока продавец не ждёт ответа, а видит ход, такая цена честности оправдана.
+ *
+ * Шаг 205: секунды — ОПОРНОГО раннера. Работа задания делится на коэффициент раннера (эталонная нагрузка этого раннера ÷ опорного,
+ * `runner-calibration.ts`): на одном коде предпросмотр шёл в CI от 60 до 107 с, и предел в настенных секундах мерил раннер,
+ * а не код. Число 120 не менялось. Экран (SCREEN_LIMIT_SECONDS) — обещание продавцу в настоящих секундах и не пересчитывается
  */
 const APPLY_LIMIT_SECONDS = 120;
+/** Шаг 205: калибровки раннера — до заданий (конец подготовки) и после них (последний тест) */
+const calibrations: Calibration[] = [];
+/** Коэффициент раннера: во сколько раз он медленнее опорного (бóльшая из калибровок) */
+const factor = () => runnerFactor(calibrations);
 /** Операции, у которых предел другой: продавец ждёт их сознательно, видя ход */
 const BULK_APPLY = /\(задание целиком\)$/;
 /** Скачивание готового файла [OQ-202] — не экран: его не разбирает браузер и не показывает страница */
@@ -116,8 +125,11 @@ function startWorker(): ChildProcess {
   return child;
 }
 
-/** Ждать, пока задание дойдёт до состояния, которое видит продавец на экране хода */
-async function pollJob(jobId: string, until: (job: BulkJobView) => boolean, limitSeconds = 120): Promise<BulkJobView> {
+/**
+ * Ждать, пока задание дойдёт до состояния, которое видит продавец на экране хода. Шаг 205: срок ожидания по умолчанию — защита
+ * от зависания, а не предел работы (его судит последний тест в секундах опорного раннера): дважды предел работы на ЭТОМ раннере
+ */
+async function pollJob(jobId: string, until: (job: BulkJobView) => boolean, limitSeconds = Math.ceil(2 * APPLY_LIMIT_SECONDS * factor())): Promise<BulkJobView> {
   const deadline = Date.now() + limitSeconds * 1000;
   for (;;) {
     const r = await call('GET', api('jobs', jobId));
@@ -269,10 +281,16 @@ before(async () => {
   workerConfigPath = join(mkdtempSync(join(tmpdir(), 'repracer-bulk-')), 'worker.json');
   writeFileSync(workerConfigPath, JSON.stringify(config), 'utf8');
   startWorker();
+  // Шаг 205: калибровка раннера — после посева, перед первым замером, на той же базе
+  calibrations.push(await calibrate(pool));
 });
 
 after(async () => {
-  console.log(JSON.stringify({ offers: OFFERS, operations: measured }, null, 1));
+  // Шаг 205: рядом с замерами — калибровки и коэффициент раннера; у работы заданий — и секунды опорного раннера
+  console.log(JSON.stringify({
+    offers: OFFERS, cpu: cpus()[0]?.model ?? null, cores: cpus().length, referenceRunnerSeconds: REFERENCE_RUNNER_SECONDS, calibrations, factor: calibrations.length > 0 ? Math.round(factor() * 1000) / 1000 : null,
+    operations: measured.map((x) => (BULK_APPLY.test(x.operation) && calibrations.length > 0 ? { ...x, onReferenceRunner: onReferenceRunner(x.seconds, factor()) } : x)),
+  }, null, 1));
   for (const child of workers) child.kill('SIGKILL');
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await db.drop();
@@ -538,7 +556,9 @@ test('OQ-199: предел импорта в 200 000 строк — замер �
    * продавец смотрит на ход, а не ждёт ответа
    */
   const measuredCheck = measured.find((x) => x.operation.startsWith('imports/check COSTS (200 000 строк') && x.operation.endsWith('(задание целиком)'))!;
-  assert.ok(measuredCheck.seconds < APPLY_LIMIT_SECONDS, `примерка 200 000 строк: ${measuredCheck.seconds} с при пределе работы ${APPLY_LIMIT_SECONDS} с`);
+  const checkOnReference = onReferenceRunner(measuredCheck.seconds, factor());
+  assert.ok(checkOnReference < APPLY_LIMIT_SECONDS,
+    `примерка 200 000 строк: ${checkOnReference} с опорного раннера (${measuredCheck.seconds} с здесь, раннер ×${factor().toFixed(2)}) при пределе работы ${APPLY_LIMIT_SECONDS} с`);
 });
 
 /**
@@ -642,13 +662,21 @@ test('Р-153: остатки на 10 000 предложений — файл, в
   assert.deepEqual(onboarding.body.steps.filter((x) => x.step.startsWith('STOCK')).map((x) => x.done), [true, true], 'оба шага остатков выведены из данных как сделанные');
 });
 
-test('Р-136: ни одна операция консоли не выходит за пределы живого экрана', () => {
+test('Р-136: ни одна операция консоли не выходит за пределы живого экрана', async () => {
+  // Шаг 205: вторая калибровка — после всех заданий; раннер, замедлившийся к концу прогона, не делает честную работу красной
+  calibrations.push(await calibrate(pool));
   // Пределы — про ЗАПРОСЫ продавца. Посев данных прогона (status 0) в них не входит: это подготовка, а не экран
   const requests = measured.filter((x) => x.status > 0);
   assert.ok(requests.length >= 20, `замерены все операции продавца: ${requests.length}`);
-  const slow = requests.filter((x) => x.seconds > (BULK_APPLY.test(x.operation) ? APPLY_LIMIT_SECONDS : SCREEN_LIMIT_SECONDS));
+  /**
+   * Шаг 205: работа задания судится в секундах ОПОРНОГО раннера — эталонная нагрузка нашего кода не исполняет, поэтому код вдвое
+   * медленнее даёт вдвое больше и здесь; экран — в настоящих секундах
+   */
+  const slow = requests.filter((x) => (BULK_APPLY.test(x.operation) ? onReferenceRunner(x.seconds, factor()) > APPLY_LIMIT_SECONDS : x.seconds > SCREEN_LIMIT_SECONDS));
   const heavy = requests.filter((x) => x.bytes > RESPONSE_LIMIT_BYTES && !FILE_DOWNLOAD.test(x.operation));
-  assert.deepEqual(slow.map((x) => `${x.operation}: ${x.seconds} с`), [], 'экран отвечает за разумное время, задание — за время работы');
+  assert.deepEqual(slow.map((x) => (BULK_APPLY.test(x.operation)
+    ? `${x.operation}: ${onReferenceRunner(x.seconds, factor())} с опорного раннера (${x.seconds} с здесь, раннер ×${factor().toFixed(2)})`
+    : `${x.operation}: ${x.seconds} с`)), [], 'экран отвечает за разумное время, задание — за время работы');
   assert.deepEqual(heavy.map((x) => `${x.operation}: ${Math.round(x.bytes / 1024)} КБ`), [], 'ответ экрана помещается в браузер');
   /**
    * Р-139: смысл шага — НАЖАТИЕ стало дешёвым. Утверждается это прямо: ни одно создание задания не ждёт дольше экрана, и
