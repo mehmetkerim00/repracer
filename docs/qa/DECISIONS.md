@@ -235,13 +235,15 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
      is switched or deleted on the pilot server.
    - *No QA-B at all.* The pilot itself becomes the first real run. We do not recommend it: the first seller would meet whatever the
      rehearsal would have found.
-6. **Recommendation.**
-   - Variant B is safe enough for the first rehearsal if the guarded switch is built and drilled first: a few days of shadow with no
-     extra machine.
-   - Before the pilot seller's first switch to live pricing (day 8 at the earliest), we recommend a real rehearsal of that release. Then
-     either QA-B gets its own machine for a short time (variant A from that point), or you accept that the live switch is first exercised
-     on the pilot.
-   - Your decision: A or B. If B, the switch step is built and drilled before the rehearsal starts.
+6. **Recommendation: variant A** — QA-B on its own machine, then a clean pilot on its own server.
+   - There is no safe switch from QA-B to the pilot today: on the pilot server it would mean deleting a database by hand. Building and
+     drilling that switch a week before the first customer adds a new risk exactly where it hurts most.
+   - Variant A needs no new code: QA-B and the pilot are the same deployment with different settings, and nothing is deleted on the pilot
+     server. It also keeps a real rehearsal stand for the releases of the pilot weeks, including the one that switches the seller to live
+     pricing.
+   - The cost is one more machine (4 vCPU, 8 GB RAM, 80 GB SSD) for as long as QA-B lives; you approve the purchase.
+   - Variant B stays the alternative described above, if the machine is not approved. Then the guarded switch is built and drilled
+     before the rehearsal starts.
 
 ## «Unavailable for purchase» and «Unpublished» do not stop price writes — Explanation
 
