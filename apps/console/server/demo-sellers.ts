@@ -1,6 +1,7 @@
 import { systemClock } from '@repracer/channel-port';
 import { US_STOREFRONTS } from '@repracer/console-model';
 import type { LiveWorld } from '@repracer/contract-tests/stand';
+import { QA_MAIN_ACCOUNT_OFFERS } from './demo-qa-scenarios.ts';
 import { addUsAccounts, channelPipeline, type DemoWorldPools } from './demo-world.ts';
 
 /**
@@ -57,7 +58,7 @@ export const DEMO_CLIENT_VIEW_SELLER: DemoSellerSpec = {
  * Включается `REPRACER_DEMO_QA_SCENARIOS=on` (QA-A); идёт после прежних — их номера посева прежние
  */
 export const DEMO_QA_SCENARIOS_SELLER: DemoSellerSpec = {
-  key: 'qa-scenarios', title: 'QA scenarios — Amazon US', slot: 'membership-manager', offers: 12, titles: { amazon: 160, ebay: 0 },
+  key: 'qa-scenarios', title: 'QA scenarios — Amazon US', slot: 'membership-manager', offers: QA_MAIN_ACCOUNT_OFFERS, titles: { amazon: 160, ebay: 0 },
   owner: { name: 'Jordan Reyes', mailbox: 'jordan.reyes' }, ebay: false, clientView: true, qaScenarios: true,
 };
 

@@ -25,7 +25,22 @@ export const QA_SCENARIO_PRODUCTS = {
   turnedOff: 7,
   /** Себестоимости нет — движок не включается [Р-131] — «Missing cost or fees» */
   missingCost: 8,
+  /**
+   * Шаг 196.4 (E1.11, E1.12, E1.13, E1.16): положительные случаи фильтров Setup, Money и держателя Buy Box — на QA-A их не было ни в одном
+   * пространстве. Стратегия не назначена — правило умолчания не задано, как у нового предложения из канала (шаг 103) — «No strategy»
+   */
+  noStrategy: 9,
+  /** Минимума и максимума нет — включить нельзя [Р-43] — «No minimum or maximum price» */
+  noBounds: 10,
+  /** Продавец поднял себестоимость выше нынешней цены (ввод на странице предложения, шаг 187) — «Price below break-even» (шаг 171) */
+  belowBreakEven: 11,
+  /** Amazon не показывает Buy Box ни у кого (Featured Offer нет) — держатель «No Buy Box» [Р-230] */
+  noBuyBox: 12,
+  /** Других продавцов у товара нет — Buy Box у нас: держатель «You» */
+  soleSeller: 13,
 } as const;
+/** Шаг 196.4: предложений на главном аккаунте — особые товары 0…3 всех демо США и состояния 4…13 */
+export const QA_MAIN_ACCOUNT_OFFERS = 14;
 
 /** Второй аккаунт продавца на amazon.com — остановлен человеком целиком: «Stopped» у его предложений [Р-69] */
 export const QA_STOPPED_ACCOUNT_OFFERS = 2;
@@ -38,8 +53,12 @@ export function qaScenarioMarket(): DemoUsScenario {
     skus: new Map([
       [QA_SCENARIO_PRODUCTS.automatePricing, { automatedPricing: true }],
       [QA_SCENARIO_PRODUCTS.limitsUnknown, { channelBounds: { minMinor: null, maxMinor: null } }],
+      [QA_SCENARIO_PRODUCTS.noBuyBox, { noFeaturedOffer: true }],
     ]),
     withoutCost: new Set([QA_SCENARIO_PRODUCTS.missingCost]),
+    withoutStrategy: new Set([QA_SCENARIO_PRODUCTS.noStrategy]),
+    withoutBounds: new Set([QA_SCENARIO_PRODUCTS.noBounds]),
+    soleSeller: new Set([QA_SCENARIO_PRODUCTS.soleSeller]),
   };
 }
 
@@ -79,6 +98,15 @@ export async function applyQaScenarios(input: {
     issues: { severities: ['ERROR'], enforcementActions: ['LISTING_SUPPRESSED'] },
   }]);
   if (listing.recorded !== 1) throw new Error(`QA scenarios: the not-buyable listing status was not recorded (${listing.recorded})`);
+
+  /**
+   * Шаг 196.4 (E1.12): продавец поднял себестоимость выше нынешней цены — вводом на странице предложения (шаг 187), тем же путём хранилища,
+   * без второго фактора [Р-144]. $34.00 при комиссии 15 % — безубыточность $40.00: выше нынешней цены, ниже потолка $50.00 (не «пол выше
+   * потолка»). В тени подъём к полу удержан — цена на витрине остаётся ниже безубыточности
+   */
+  const raised = await store.setOfferCost(seeded.tenantId, { writeScopeId: scopes[QA_SCENARIO_PRODUCTS.belowBreakEven]!.write_scope_id, currency: 'USD', unitCostMinor: 3400 },
+    { membershipId: seeded.ownerMembershipId, userId: seeded.userId, mfa: false });
+  if (raised.status !== 'SAVED') throw new Error(`QA scenarios: the unit cost of the below-break-even offer was not saved (${JSON.stringify(raised)})`);
 
   // Второй аккаунт продавца на amazon.com: две позиции, себестоимость, границы и стратегия — затем остановка аккаунта человеком
   const second = randomUUID();

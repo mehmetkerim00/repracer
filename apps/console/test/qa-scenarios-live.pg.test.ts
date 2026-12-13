@@ -11,7 +11,7 @@ import { PgChannelConnectStore } from '@repracer/pricing-store-pg';
 import type { StandToken, WorldSummary } from '../src/api-types.ts';
 import { createIsolatedDatabase, type IsolatedDatabase } from '../../../packages/pricing-store-pg/test/isolated-db.ts';
 import { readOnlyConnections } from '../server/connect.ts';
-import { QA_SCENARIO_PRODUCTS, QA_STOPPED_ACCOUNT_OFFERS } from '../server/demo-qa-scenarios.ts';
+import { QA_MAIN_ACCOUNT_OFFERS, QA_SCENARIO_PRODUCTS, QA_STOPPED_ACCOUNT_OFFERS } from '../server/demo-qa-scenarios.ts';
 import { DEMO_QA_SCENARIOS_SELLER, startDemoSellers, type RunningDemoSellers } from '../server/demo-sellers.ts';
 import { createStandApi, createStandServer } from '../server/stand-server.ts';
 
@@ -88,7 +88,7 @@ test('step 196 (E1.30): the QA scenarios workspace — a demo workspace, Amazon 
   const w = worlds.find((x) => x.id === worldId)!;
   assert.deepEqual([w.id, w.demo], ['demo/qa-scenarios', true]);
   const all = await offers();
-  assert.equal(all.counts.total, 12 + QA_STOPPED_ACCOUNT_OFFERS, 'twelve offers on the main account and two on the stopped account');
+  assert.equal(all.counts.total, QA_MAIN_ACCOUNT_OFFERS + QA_STOPPED_ACCOUNT_OFFERS, 'fourteen offers on the main account (step 196.4) and two on the stopped account');
   assert.deepEqual([...new Set(all.rows.map((r) => r.unit.marketplace))], ['ATVPDKIKX0DER'], 'only amazon.com');
 });
 
@@ -112,10 +112,12 @@ test('step 196 (E1.30, E1-r11…r14): every «needs attention» filter finds exa
 
 test('step 196 (E1.29, E1.16): repricing On / Off and the Stopped counter — both sides of each filter are present', async () => {
   const k = QA_SCENARIO_PRODUCTS;
-  // Off: выключил человек и не включён без себестоимости; On — все остальные, в том числе остановленные
-  assert.equal(refs(await offers({ pricing: 'OFF' })), [asin(k.turnedOff), asin(k.missingCost)].sort().join(' '), 'Off = turned off + never enabled without a unit cost');
+  // Off: выключил человек и не включены — без себестоимости [Р-131], без стратегии [Р-77] и без границ [Р-43] (шаг 196.4); On — все остальные,
+  // в том числе остановленные
+  assert.equal(refs(await offers({ pricing: 'OFF' })), [k.turnedOff, k.missingCost, k.noStrategy, k.noBounds].map(asin).sort().join(' '),
+    'Off = turned off + never enabled: without a unit cost, without a strategy, without bounds');
   const on = await offers({ pricing: 'ON' });
-  assert.equal(on.counts.total, 12 + QA_STOPPED_ACCOUNT_OFFERS - 2);
+  assert.equal(on.counts.total, QA_MAIN_ACCOUNT_OFFERS + QA_STOPPED_ACCOUNT_OFFERS - 4);
   /**
    * Stopped: счётчик — строки со статусом остановки [шаг 191, E1]; среди них оба предложения аккаунта, остановленного человеком [Р-69],
    * и (шаг 196.1, D-04) предложение, заблокированное Amazon Automate Pricing, — ровно эти три
@@ -224,4 +226,45 @@ test('step 196.2 (D-05): two Amazon accounts on amazon.com — the storefront fi
     `step 196.2 (D-05): Stop pricing names each account — ${cards.join(' | ')}`);
   const stopped = stop.accounts.find((c) => c.ownStop)!;
   assert.ok(stopped.label.includes(ids.find((id) => id.includes('QASTOP'))!), `the stopped card is the second account — ${stopped.label}`);
+});
+
+/**
+ * Шаг 196.4 (E1.11, E1.12, E1.13, E1.16): на QA-A не было ни одного предложения без стратегии, ниже безубыточности и без Buy Box — положительный
+ * случай этих фильтров проверить было нечем. Ожидаемое — из требований: чеклист готовности и фильтр Setup (шаг 170: стратегии нет; минимума
+ * или максимума нет [Р-43]), финансовые исключения (шаг 171: распродажа [Р-227]; цена ниже безубыточности — не в распродаже), держатель
+ * Buy Box (Р-230: «No Buy Box» — канал назвал, что Buy Box нет ни у кого; «You» — Buy Box у нас)
+ */
+test('step 196.4 (E1.11, E1.12, E1.13): Setup, Money and Buy Box holder filters each find exactly the offers of their state', async () => {
+  const k = QA_SCENARIO_PRODUCTS;
+  const fact = {
+    NO_STRATEGY: refs(await offers({ setup: 'NO_STRATEGY' })),
+    NO_BOUNDS: refs(await offers({ setup: 'NO_BOUNDS' })),
+    CLEARANCE: refs(await offers({ money: 'CLEARANCE' })),
+    BELOW_BREAK_EVEN: refs(await offers({ money: 'BELOW_BREAK_EVEN' })),
+    NONE: refs(await offers({ holder: 'NONE', bb: '1' })),
+    SELF: refs(await offers({ holder: 'SELF', bb: '1' })),
+  };
+  assert.deepEqual(fact, {
+    NO_STRATEGY: asin(k.noStrategy), NO_BOUNDS: asin(k.noBounds), CLEARANCE: asin(1), BELOW_BREAK_EVEN: asin(k.belowBreakEven),
+    NONE: asin(k.noBuyBox), SELF: asin(k.soleSeller),
+  }, 'step 196.4: each Setup, Money and holder filter finds exactly its scenario offer');
+});
+
+test('step 196.4 (E1.16): every Offers filter value has at least one matching and one non-matching offer', async () => {
+  const total = (await offers()).counts.total;
+  assert.equal(total, QA_MAIN_ACCOUNT_OFFERS + QA_STOPPED_ACCOUNT_OFFERS, 'the catalog of the QA scenarios workspace');
+  const values: Array<[string, string]> = [
+    ...['ON', 'OFF'].map((v) => ['pricing', v] as [string, string]),
+    ...['ANY', 'NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF'].map((v) => ['attention', v] as [string, string]),
+    ...['NO_STRATEGY', 'NO_BOUNDS'].map((v) => ['setup', v] as [string, string]),
+    ...['CLEARANCE', 'BELOW_BREAK_EVEN'].map((v) => ['money', v] as [string, string]),
+    ...['SELF', 'OTHER', 'NONE', 'UNKNOWN', 'NO_DATA'].map((v) => ['holder', v] as [string, string]),
+  ];
+  const oneSided: string[] = [];
+  for (const [key, value] of values) {
+    const n = (await offers({ [key]: value, bb: '1' })).counts.total;
+    if (n === 0 || n === total) oneSided.push(`${key}=${value}: ${n} of ${total}`);
+  }
+  // Факт строкой: список фильтров, у которых нет подходящего или нет неподходящего предложения
+  assert.equal(oneSided.join('; '), '', 'step 196.4 (E1.16): every filter value has a matching and a non-matching offer');
 });

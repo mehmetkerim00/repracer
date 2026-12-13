@@ -63,6 +63,11 @@ export interface AmazonSkuSpec {
    * называет их со значениями, как будет читать живой адаптер (A-30). Деактивацию листинга вне рамок модель не воспроизводит — в отложенном
    */
   channelBounds?: { minMinor: number | null; maxMinor: number | null };
+  /**
+   * Шаг 196.4 (E1.13): Amazon не показывает Buy Box (Featured Offer) ни у кого — бывает, когда цены предложений далеки от недавних или у
+   * листинга ограничения. Сводка без `featuredBuyingOptions`, уведомление без `BuyBoxPrices`; держатель — «No Buy Box» [Р-230]
+   */
+  noFeaturedOffer?: boolean;
 }
 /**
  * Шаг 97 [H]: `channelFulfilled` — предложение исполняет Amazon (FBA), `rating` — SellerFeedbackRating продавца (синтетический),
@@ -82,7 +87,7 @@ export interface AmazonPortModelSpec {
   selfChannelFulfilled?: boolean;
 }
 
-interface Listing { sku: string; asin: string; marketplace: string; title: string | null; automatedPricing: boolean; channelBounds: AmazonSkuSpec['channelBounds'] | null; priceMinor: number; quantity: number; pendingPrice: { minor: number; at: number } | null; pendingQuantity: { value: number; at: number } | null; edits: number[] }
+interface Listing { sku: string; asin: string; marketplace: string; title: string | null; automatedPricing: boolean; channelBounds: AmazonSkuSpec['channelBounds'] | null; noFeaturedOffer: boolean; priceMinor: number; quantity: number; pendingPrice: { minor: number; at: number } | null; pendingQuantity: { value: number; at: number } | null; edits: number[] }
 
 class Bucket {
   private tokens: number;
@@ -319,7 +324,9 @@ export class SimulatedAmazonPort implements ChannelAdapter {
     ].sort((a, b) => a.minor - b.minor);
     // Шаг 97 [H]: победитель — по формуле мира (landed минус бонус FBA) или прежнему правилу (минимальная цена товара)
     const order = new Map(this.competitors.map((c, i) => [c.sellerRef, i]));
-    const winner = this.spec.buyBox
+    // Шаг 196.4: у листинга без Featured Offer победителя нет
+    const featured = ![...this.listings.values()].some((l) => l.marketplace === marketplace && l.asin === asin && l.noFeaturedOffer);
+    const winner = !featured ? undefined : this.spec.buyBox
       ? rankForBuyBox(offers.map((o) => ({ ...o, key: o.isSelf ? '$self' : o.sellerRef, self: o.isSelf, landedMinor: o.minor + o.shippingMinor,
         order: o.isSelf ? Number.MAX_SAFE_INTEGER : order.get(o.sellerRef) ?? Number.MAX_SAFE_INTEGER })), null, this.spec.buyBox)[0]
       : offers[0];
@@ -434,7 +441,7 @@ export class SimulatedAmazonPort implements ChannelAdapter {
   addListing(s: AmazonSkuSpec): void {
     const title = s.title === undefined ? `Synthetic product ${s.sku}` : s.title;
     for (const m of s.marketplaces) {
-      this.listings.set(`${m}|${s.sku}`, { sku: s.sku, asin: s.asin, marketplace: m, title, automatedPricing: s.automatedPricing ?? false, channelBounds: s.channelBounds ?? null,
+      this.listings.set(`${m}|${s.sku}`, { sku: s.sku, asin: s.asin, marketplace: m, title, automatedPricing: s.automatedPricing ?? false, channelBounds: s.channelBounds ?? null, noFeaturedOffer: s.noFeaturedOffer ?? false,
         priceMinor: s.priceMinor, quantity: s.quantity, pendingPrice: null, pendingQuantity: null, edits: [] });
     }
   }
