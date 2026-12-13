@@ -186,6 +186,7 @@ deploy/qa/compose.sh exec -T bulk-worker node -e "fetch('http://stand:4318/healt
 ```sh
 deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/baseline.mjs        # E1-r01…r10, D-04, D-05
 deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/offers-filters.mjs  # E1.11–E1.19, «failures: 0»
+deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/screens.mjs         # R.01–R.12, «SCREENS GREEN» (шаг 204)
 ```
 
 Демо живёт на настоящих часах: число, прочитанное двумя запросами, может сдвинуться между ними. Проба печатает факты; разовое расхождение
