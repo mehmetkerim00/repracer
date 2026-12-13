@@ -156,6 +156,14 @@ prod_env=("REPRACER_SECRETS_DIR=$SECRETS" "REPRACER_BACKUP_DIR=$SECRETS" "REPRAC
   # Шаг 49 [Р-192]: приёмник eBay Account Deletion — адрес, как его зарегистрировали бы в портале eBay
   "REPRACER_EBAY_DELETION_ENDPOINT=https://app.example.invalid/ebay/account-deletion" "REPRACER_EBAY_DELETION_ENVIRONMENT=PRODUCTION"
   "REPRACER_EBAY_DELETION_CLIENT_ID=syn-ebay-client-ci")
+# Шаг 197.1: Compose складывает списки ports надстройки с базой, если не `!override`. В CI ни один порт профиля не публикуется мимо
+# loopback — иначе подъём зависит от того, свободен ли 443 раннера («address already in use», красный полный прогон шага 197).
+# То же держит правило репозитория; здесь — итог настоящего Compose раннера
+outward="$(env "${prod_env[@]}" docker compose "${PROD[@]}" config --format json | node -e '
+  const c = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  const out = Object.entries(c.services ?? {}).flatMap(([s, v]) => (v.ports ?? []).filter((p) => p.published && p.host_ip !== "127.0.0.1").map((p) => `${s} ${p.host_ip ?? "0.0.0.0"}:${p.published}`));
+  process.stdout.write(out.join(", "));')"
+if [ -n "$outward" ]; then echo "   в CI порт профиля production опубликован не на loopback: $outward"; failed=1; fi
 env "${prod_env[@]}" docker compose "${PROD[@]}" up -d
 prod_ok=0
 # Демо-тенант заводится при старте консоли: 200 предложений с конкурентами — это минуты, а не секунды

@@ -709,7 +709,8 @@ test('шаг 54: порты развёртываний публикуются т
         for (const item of inline[1]!.split(',').map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean)) out.push(`${file} ${service} ${item}`);
         continue;
       }
-      const ports = /^(\s+)ports:\s*$/.exec(line);
+      // Шаг 197.1: `ports: !override` — тот же список (надстройка заменяет базовый)
+      const ports = /^(\s+)ports:\s*(?:!override|!reset)?\s*$/.exec(line);
       if (ports) { inPorts = ports[1]!.length; continue; }
       if (inPorts >= 0) {
         const item = /^(\s+)-\s*["']?([^"'\s#]+)["']?/.exec(line);
@@ -730,6 +731,58 @@ test('шаг 54: порты развёртываний публикуются т
   const all = [...new Set([...files, ...ci])].flatMap((f) => published(f, readFileSync(new URL(f, root), 'utf8')));
   assert.ok(all.some((e) => e.includes('operator 127.0.0.1:4327:4327')), 'правило видит порт панели — иначе оно ничего не проверяет');
   assert.deepEqual(offending(all), [], 'порт, опубликованный не на loopback');
+});
+
+/**
+ * Шаг 197.1 (красный полный прогон шага 197): надстройка CI профиля production хотела «наружу — только локальный порт раннера»
+ * (`127.0.0.1:8080:80`), но Compose при слиянии файлов СКЛЕИВАЕТ списки `ports`, а не заменяет — в CI прокси публиковал ещё и
+ * 0.0.0.0:80 и 0.0.0.0:443, и раннер с занятым 443 ронял подъём профиля («address already in use»). Скрытый вход «порт 443 раннера
+ * свободен». Правило считает ИТОГОВЫЕ порты каждой надстройки CI так, как их сложит Compose (`!override` — замена), и требует в CI
+ * только loopback
+ */
+test('шаг 197.1: в CI каждое развёртывание публикует порты только на 127.0.0.1 — списки ports надстройки складываются с базой, если не !override', async () => {
+  // Порты сервисов, объявленные в файле: сервис → { список, заменяет ли он базовый (`ports: !override`) }
+  const portsOf = (text: string): Map<string, { ports: string[]; override: boolean }> => {
+    const out = new Map<string, { ports: string[]; override: boolean }>();
+    let service = '';
+    let indent = -1;
+    for (const line of text.split('\n')) {
+      const svc = /^  ([a-z0-9-]+):\s*$/.exec(line);
+      if (svc) { service = svc[1]!; indent = -1; continue; }
+      const head = /^(\s+)ports:\s*(!override|!reset)?\s*(#.*)?$/.exec(line);
+      if (head) { indent = head[1]!.length; out.set(service, { ports: [], override: head[2] !== undefined }); continue; }
+      if (indent >= 0) {
+        const item = /^(\s+)-\s*["']?([^"'\s#]+)["']?/.exec(line);
+        if (item && item[1]!.length >= indent) { out.get(service)!.ports.push(item[2]!); continue; }
+        if (line.trim() !== '' && !line.trim().startsWith('#')) indent = -1;
+      }
+    }
+    return out;
+  };
+  const merged = (base: string, overlay: string): string[] => {
+    const b = portsOf(base);
+    const o = portsOf(overlay);
+    return [...new Set([...b.keys(), ...o.keys()])].flatMap((svc) => {
+      const over = o.get(svc);
+      const ports = over?.override ? over.ports : [...(b.get(svc)?.ports ?? []), ...(over?.ports ?? [])];
+      return [...new Set(ports)].map((p) => `${svc} ${p}`);
+    });
+  };
+  const outward = (entries: string[]) => entries.filter((e) => !/ 127\.0\.0\.1:\d+:\d+$/.test(e));
+  // Положительный контроль: надстройка без !override не убирает базовый порт наружу; с !override — убирает
+  const base = 'services:\n  proxy:\n    ports:\n      - "80:80"\n      - "443:443"\n';
+  assert.deepEqual(outward(merged(base, 'services:\n  proxy:\n    ports:\n      - "127.0.0.1:8080:80"\n')), ['proxy 80:80', 'proxy 443:443']);
+  assert.deepEqual(outward(merged(base, 'services:\n  proxy:\n    ports: !override\n      - "127.0.0.1:8080:80"\n')), []);
+  // Пары «база → надстройка CI» — те же, что поднимает CI (scripts/deploy-smoke.sh) и сверяет scripts/deploy-config-check.mjs
+  const PAIRS: Array<[string, string]> = [
+    ['deploy/production/compose.yaml', 'deploy/ci/production.override.yaml'],
+    ['deploy/scheduler/compose.yaml', 'deploy/ci/scheduler.override.yaml'],
+    ['deploy/worker/compose.yaml', 'deploy/ci/worker.override.yaml'],
+    ['deploy/notification-receiver/compose.yaml', 'deploy/ci/receiver.override.yaml'],
+  ];
+  const all = PAIRS.flatMap(([b, o]) => merged(read(b), read(o)).map((e) => `${o} ${e}`));
+  assert.ok(all.some((e) => / proxy 127\.0\.0\.1:8080:80$/.test(e)), 'правило видит порт прокси в CI — иначе оно ничего не проверяет');
+  assert.deepEqual(outward(all.map((e) => e.replace(/^\S+ /, ''))), [], 'в CI порт опубликован не на loopback — надстройке нужен `ports: !override`');
 });
 
 /**
