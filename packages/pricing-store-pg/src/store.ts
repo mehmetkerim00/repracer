@@ -2367,10 +2367,11 @@ export class PgPricingStore implements PricingStore {
   async channelAccounts(tenantId: string): Promise<ChannelAccountRow[]> {
     return inTenant(this.admin('channelAccounts'), tenantId, async (tx) => {
       const { rows } = await tx.query(
-        `SELECT channel_account_id, channel, display_name, marketplaces, auth_status, access_blockers, write_mode
+        `SELECT channel_account_id, channel, display_name, external_account_id, marketplaces, auth_status, access_blockers, write_mode
            FROM tenant_data.channel_account WHERE tenant_id = $1 AND disconnected_at IS NULL ORDER BY connected_at, channel_account_id`, [tenantId]);
       return rows.map((r) => ({
         channelAccountId: r.channel_account_id as string, channel: r.channel as string, displayName: (r.display_name as string | null) ?? null,
+        externalAccountId: (r.external_account_id as string | null) ?? null,
         marketplaces: r.marketplaces as string[], authStatus: r.auth_status as ChannelAccountRow['authStatus'],
         accessBlockers: (r.access_blockers as ChannelAccountRow['accessBlockers']) ?? [],
         writeMode: r.write_mode === 'LIVE' ? 'LIVE' : 'SHADOW',

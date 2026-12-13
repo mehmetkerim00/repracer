@@ -1,7 +1,7 @@
 import { sellerLink } from './seller-link.ts';
 import type { Messages } from './i18n/index.ts';
 import { BUYBOX_SHARE_KEEP_DAYS, buyboxFacts, type BuyboxFacts, type BuyboxFactsInput } from './competition.ts';
-import { storefrontName, type StandWorld } from './world.ts';
+import { accountNameIfAmbiguous, storefrontName, type StandWorld } from './world.ts';
 
 /**
  * Шаг 105 [Р-230]: сводка Buy Box на Offers — держатель, цена Buy Box, разрыв со знаком и доля за 7 дней у каждого предложения, фильтр
@@ -114,9 +114,12 @@ export function offerBuyboxCells(input: BuyboxFactsInput, ctx: { currency: strin
 
 /** Выбор витрины фильтра Offers: аккаунт и витрина — значение, витрина словами — подпись; одинаковые подписи различает канал */
 export function storefrontChoices(world: StandWorld, m: Messages): Array<{ value: string; label: string }> {
-  const out = world.accounts.flatMap((a) => a.marketplaces.map((mk) => ({ value: `${a.channelAccountId}|${mk}`, label: storefrontName(a.channel, mk, m), channel: a.channel })));
+  const out = world.accounts.flatMap((a) => a.marketplaces.map((mk) => ({ value: `${a.channelAccountId}|${mk}`, label: storefrontName(a.channel, mk, m), channel: a.channel,
+    // Шаг 196.2 (D-05): два аккаунта одного канала на одной витрине — подпись называет и аккаунт, как Channels
+    account: accountNameIfAmbiguous(world, a.channelAccountId) })));
   return out.map((x) => ({
     value: x.value,
-    label: out.filter((y) => y.label === x.label).length > 1 ? `${x.label} · ${(m.values as Record<string, string | undefined>)[x.channel] ?? x.channel}` : x.label,
+    label: out.filter((y) => y.label === x.label).length > 1
+      ? [x.label, (m.values as Record<string, string | undefined>)[x.channel] ?? x.channel, ...(x.account ? [x.account] : [])].join(' · ') : x.label,
   }));
 }

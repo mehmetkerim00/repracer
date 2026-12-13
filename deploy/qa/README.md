@@ -186,7 +186,7 @@ deploy/qa/compose.sh exec -T bulk-worker node -e "fetch('http://stand:4318/healt
 | Что | Команда |
 |---|---|
 | Новая версия | `deploy/qa/deploy.sh <тег>` — база заново (миграции новой версии), демо заново |
-| Чистые данные | `deploy/qa/reset.sh` — около 6 минут (376 с на первом сервере) |
+| Чистые данные | `deploy/qa/reset.sh` — около 11–12 минут: 699 с 2026-12-13 при пяти демо-пространствах (база ~90 с, посев ~600 с — прожатая неделя каждого: Demo store 210 с, Blue Ridge 71, Lakeside 61, Demo store — Amazon US 110, QA scenarios 121); при четырёх было 505–565 с, при трёх — 373–376 с |
 | Журналы | `deploy/qa/compose.sh logs -f stand bulk-worker` |
 | Что работает | `deploy/qa/compose.sh ps`; сборка — подвал страницы или `curl -s 127.0.0.1:4318/healthz` |
 

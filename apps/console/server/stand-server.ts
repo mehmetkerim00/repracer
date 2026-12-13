@@ -840,6 +840,14 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
        * находка 4).
        */
       w.demo = w.state.demo;
+      /**
+       * Шаг 196.2 (D-05): у пространства два аккаунта одного канала — экраны называют, какой из них, как Channels (имя аккаунта или его
+       * идентификатор в канале). Имена — из базы и только в этом случае: у остальных пространств ни одного лишнего запроса
+       */
+      if (w.accounts.some((a, i) => w.accounts.findIndex((b) => b.channel === a.channel) !== i)) {
+        const names = new Map((await live.store.channelAccounts(live.tenantId)).map((a) => [a.channelAccountId, a.displayName ?? a.externalAccountId ?? null] as const));
+        w.accounts = w.accounts.map((a) => ({ ...a, name: names.get(a.channelAccountId) ?? null }));
+      }
       if (services.people) w.people = services.people;
       if (targeted && extra.catalogPage) w.catalogPage = extra.catalogPage;
       if (targeted && extra.facts) w.catalogFacts = extra.facts;

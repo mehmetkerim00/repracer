@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { ProductListView } from '@repracer/console-model';
+import type { ProductListView, StopView } from '@repracer/console-model';
 import { pgStandJoinAs, pgStandUsers, STAND_ACCOUNTS, STAND_AUDIENCE, STAND_ISSUER, STAND_PEOPLE } from '@repracer/contract-tests/stand';
 import { createAuthenticator, staticJwks } from '@repracer/identity';
 import { PgIdentityDirectory } from '@repracer/identity/pg';
@@ -204,4 +204,24 @@ test('step 196.1 (cause): a block for a cause the seller cannot resolve in Amazo
     `step 196.1 (cause): Resume refuses a block the seller cannot resolve and names the cause — ${r.message}`);
   const [after] = await db.rows<{ status: string }>(`SELECT status FROM tenant_data.write_scope WHERE write_scope_id = $1`, [ws]);
   assert.equal(after!.status, 'BLOCKED', 'the offer stays blocked');
+});
+
+/**
+ * Шаг 196.2 (D-05): у пространства два аккаунта Amazon на amazon.com (второй остановлен человеком). Фильтр витрин Offers показывал
+ * «amazon.com · Amazon» дважды, карточки Stop pricing — «Amazon account» дважды. Каждая подпись называет аккаунт так же, как Channels, —
+ * его идентификатором в канале (имени у синтетических аккаунтов нет)
+ */
+test('step 196.2 (D-05): two Amazon accounts on amazon.com — the storefront filter and Stop pricing name which account', async () => {
+  const sf = (await offers()).filters.storefronts.map((s) => s.label);
+  const ids = (await db.rows<{ external_account_id: string }>(`SELECT external_account_id FROM tenant_data.channel_account ORDER BY external_account_id`)).map((r) => r.external_account_id);
+  // Факт — строкой: число разных подписей и названы ли в них оба аккаунта
+  assert.equal(`${new Set(sf).size} of ${sf.length}; ${ids.every((id) => sf.some((l) => l.includes(id)))}`, '2 of 2; true',
+    `step 196.2 (D-05): the storefront filter names each account — ${sf.join(' | ')}`);
+  const stop = await fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/stop`, { headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' } })
+    .then((r) => r.json()) as StopView;
+  const cards = stop.accounts.map((c) => c.label);
+  assert.equal(`${new Set(cards).size} of ${cards.length}; ${ids.every((id) => cards.some((l) => l.includes(id)))}`, '2 of 2; true',
+    `step 196.2 (D-05): Stop pricing names each account — ${cards.join(' | ')}`);
+  const stopped = stop.accounts.find((c) => c.ownStop)!;
+  assert.ok(stopped.label.includes(ids.find((id) => id.includes('QASTOP'))!), `the stopped card is the second account — ${stopped.label}`);
 });

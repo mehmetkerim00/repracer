@@ -2013,6 +2013,8 @@ export interface ChannelAccountRow {
   channelAccountId: string;
   channel: string;
   displayName: string | null;
+  /** Шаг 196.2 (D-05): идентификатор аккаунта в канале — так его называет Channels, когда имени нет */
+  externalAccountId?: string | null;
   marketplaces: string[];
   authStatus: ChannelAuthStatus;
   accessBlockers: ChannelAccessBlocker[];

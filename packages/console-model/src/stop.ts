@@ -2,7 +2,7 @@ import { can, type StopScope } from '@repracer/pricing-model';
 import type { PageInfo } from './page.ts';
 import type { Messages } from './i18n/index.ts';
 import type { ConsoleAuditRow, ConsoleDistrustRow } from '@repracer/pricing-pipeline';
-import { channelOf, gap, storefrontChip, storefrontName, type ConsoleHalt, type ConsoleScope, type ConsoleStop, type Gap, type StandWorld, type StorefrontChip, type Tone } from './world.ts';
+import { accountNameIfAmbiguous, channelOf, gap, storefrontChip, storefrontName, type ConsoleHalt, type ConsoleScope, type ConsoleStop, type Gap, type StandWorld, type StorefrontChip, type Tone } from './world.ts';
 
 /**
  * Экран E: три вида остановки, у каждого своя таблица, своя причина и свой путь снятия.
@@ -185,9 +185,11 @@ function targetLabel(world: StandWorld, target: StopTarget | ConsoleStop, m: Mes
   if (kind === 'TENANT') return m.ui.stop.wholeTenant;
   const accountId = 'kind' in target ? (target as { channelAccountId: string }).channelAccountId : (target as ConsoleStop).channelAccountId!;
   const channel = m.values[channelOf(world, accountId) as keyof typeof m.values] ?? channelOf(world, accountId);
-  if (kind === 'CHANNEL_ACCOUNT') return m.ui.stop.account(channel);
+  // Шаг 196.2 (D-05): два аккаунта одного канала — карточка и строка состояния называют, какой аккаунт (как Channels)
+  const named = (label: string) => { const name = accountNameIfAmbiguous(world, accountId); return name ? `${label} · ${name}` : label; };
+  if (kind === 'CHANNEL_ACCOUNT') return named(m.ui.stop.account(channel));
   const marketplace = 'kind' in target ? (target as { marketplace: string }).marketplace : (target as ConsoleStop).marketplace!;
-  return m.ui.stop.storefront(channel, storefrontName(channelOf(world, accountId), marketplace, m));
+  return named(m.ui.stop.storefront(channel, storefrontName(channelOf(world, accountId), marketplace, m)));
 }
 
 

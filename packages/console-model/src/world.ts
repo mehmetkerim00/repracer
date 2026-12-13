@@ -22,6 +22,11 @@ export interface StandAccount {
    * стенда может не быть — тогда маршрут спрашивает хранилище
    */
   writeMode?: 'SHADOW' | 'LIVE';
+  /**
+   * Шаг 196.2 (D-05): как аккаунт называет Channels — имя аккаунта или его идентификатор в канале. Нужен, только когда у пространства
+   * два аккаунта одного канала: тогда фильтр витрин и Stop pricing называют, какой из них. Нет — подписи как прежде
+   */
+  name?: string | null;
 }
 
 /** Кто смотрит: от его роли зависят действия [OQ-125] */
@@ -151,6 +156,16 @@ export function storefrontChip(world: Pick<StandWorld, 'accounts'> | null, chann
   const full = storefrontName(channel, marketplace, m);
   const names = new Set([full, ...(world?.accounts ?? []).filter((a) => a.channel === channel).flatMap((a) => a.marketplaces.map((mk) => storefrontName(channel, mk, m)))]);
   return { channel, letter: CHIP_LETTERS[channel] ?? channel.slice(0, 1).toLowerCase(), full, short: names.size > 1 ? /^[a-z]+(\.[a-z.]+)$/.exec(full)?.[1] ?? full : null };
+}
+
+/**
+ * Шаг 196.2 (D-05): имя аккаунта — только если у пространства есть ещё аккаунт того же канала (иначе подпись канала однозначна);
+ * имени нет — null, подпись как прежде
+ */
+export function accountNameIfAmbiguous(world: Pick<StandWorld, 'accounts'>, channelAccountId: string): string | null {
+  const account = world.accounts.find((a) => a.channelAccountId === channelAccountId);
+  if (!account?.name) return null;
+  return world.accounts.some((a) => a.channel === account.channel && a.channelAccountId !== channelAccountId) ? account.name : null;
 }
 
 export function channelOf(world: StandWorld, channelAccountId: string): string {
