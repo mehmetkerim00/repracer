@@ -70,7 +70,12 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      # Шаг 206 (решение владельца): источник packages.microsoft.com из образа раннера нам не нужен — его 403 на apt-get update
+      # красил задание до первого теста (проба шага 205). Источник снимается до обновления списков; файлы без него не трогаются
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       # Шаг 52 (OWASP A06), шаг 53: уязвимости РАБОЧИХ зависимостей уровня high и выше — красная сборка; dev-зависимости
       # (сборка, типы) — отчётом, который сборку не краснит: новая уязвимость в сборщике не должна останавливать коммит без изменений кода.
@@ -123,7 +128,10 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Database — migrations, template, smoke tests of the schema
         run: scripts/db/prepare.sh repracer_eu
@@ -186,7 +194,10 @@ jobs:
             clickhouse/clickhouse-server:26.8.4.11@sha256:b1d9f9baec7727c779a6febb2a95eb08a8e1de3f463294e3ebb35c3d3fb30360
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18123/ping && exit 0; sleep 2; done
           docker logs clickhouse; exit 1
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Every test file is in the build (Р-89)
         run: node scripts/check-test-inclusion.mjs
@@ -244,7 +255,10 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Database — migrations, template, smoke tests of the schema
         run: scripts/db/prepare.sh repracer_eu
@@ -281,7 +295,10 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Database — migrations, template
         run: scripts/db/prepare.sh repracer_eu
@@ -314,7 +331,10 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Database — migrations, template
         run: scripts/db/prepare.sh repracer_eu
@@ -347,7 +367,10 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Database — migrations, template
         run: scripts/db/prepare.sh repracer_eu
@@ -381,7 +404,10 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - name: Database — migrations, template
         run: scripts/db/prepare.sh repracer_eu
@@ -422,7 +448,10 @@ jobs:
             clickhouse/clickhouse-server:26.8.4.11@sha256:b1d9f9baec7727c779a6febb2a95eb08a8e1de3f463294e3ebb35c3d3fb30360
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18123/ping && exit 0; sleep 2; done
           docker logs clickhouse; exit 1
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: PostgreSQL client (packages.microsoft.com source off)
+        run: |
+          { grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null || true; } | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - run: scripts/db/prepare.sh repracer_eu
       - run: node infra/local/apply-clickhouse.mjs
