@@ -329,8 +329,9 @@ label { color: var(--text); }
 /* шаг 94: ряд фильтров — поля стандарта в строку: подписи над полями, низ полей на одной линии, кнопки — в конце ряда */
 .field-toolbar { align-items: flex-end; }
 .field-toolbar > .field { flex: 0 1 18rem; min-width: 14rem; }
-/* короткий выбор (статус, период) — уже поля поиска: ряд фильтров ленты помещается в одну строку при 1440 */
-.field-toolbar > .field:has(> select) { flex-basis: 12rem; min-width: 10rem; }
+/* короткий выбор (статус, период) — уже поля поиска: ряд фильтров ленты помещается в одну строку при 1440;
+   шаг 197 (#18): ширина — по самому длинному пункту, не уже 10rem и не шире 20rem: выбранное значение не обрезается («Amazon price limits unknown») */
+.field-toolbar > .field:has(> select) { flex: 0 1 auto; min-width: 10rem; max-width: 20rem; }
 /* галочка в ряду фильтров — на линии полей: блок высотой поля, строка галочки — по его середине */
 .field-toolbar > .check-field { align-self: flex-end; min-height: var(--control-h); align-content: center; }
 /* шаг 104 [Р-229]: выгрузка — поле ряда фильтров (CSV и XLSX рядом); подпись о заголовках и ход задания — своими строками во всю ширину панели */

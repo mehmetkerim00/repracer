@@ -35,3 +35,123 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
    December 13). Retest on QA-A after the next deploy: workspace «QA scenarios — Amazon US», the Automate Pricing offer — stopped, no
    price decisions, the sentence in three places; Resume signed in with a password only is refused; with 2FA the offer is no longer
    stopped and the button is gone.
+
+## #07. Who appears under «Initiated by» in the audit log, and why Walmart is there — Decision
+
+1. **Why it exists.** The audit log on Stop pricing answers «who did this» for every stop, resume, role change and marketplace event. A
+   seller who sees prices stopped must know whether a colleague, TMPrice itself or the marketplace caused it.
+2. **The client's problem.** Without the initiator a stop looks like a malfunction. With the wrong initiator the seller asks the wrong
+   person: a colleague, our support, or Seller Central.
+3. **How it works today.** The column holds one of three kinds of value:
+   - a person — shown by role: «You (Owner)» for the viewer, otherwise «Owner» or «Manager»; the person's name is in the Subject and in
+     the headline («Stopped … by Jamie Lee»), not in this column;
+   - «System» — TMPrice stopped or released something on its own (a storefront halt on suspicious market data, a release after a fresh
+     sample);
+   - a marketplace name — an event the marketplace caused. Today there is exactly one such event: Walmart unpublished an offer under its
+     uncompetitive-price rule («the same product is cheaper elsewhere»). That is why «Walmart» appears: «Demo store» has walmart.com, and two
+     of its offers are unpublished by the simulated Walmart rule. An Amazon US workspace never shows a marketplace row today — Amazon's
+     «Unavailable for purchase» status is shown on Offers and in Health, not in this log.
+4. **Why this way.** One column keeps the log narrow and answers the one question the seller asks. The marketplace event sits in the same
+   log because it changes what shoppers see, and the seller should find it where the stops are.
+5. **Is there something simpler?**
+   - *A separate «Event source» column (Person / TMPrice / Marketplace).* Clearer at a glance, but the table gets wider on every screen
+     size, and the column repeats what the value already says.
+   - *Clearer values in the existing column.* «Jamie Lee (Owner)» instead of «Owner», «TMPrice» instead of «System», «Walmart — marketplace
+     event» instead of «Walmart». Same width, the three kinds can no longer be confused.
+6. **Recommendation.** Clearer values in the one column (the second option): the person's name with the role, «TMPrice», and «<marketplace>
+   — marketplace event». No new column. The export keeps the same values. Needs your decision before we change it.
+
+## #08. «View original message» for marketplace issues — Decision
+
+1. **Why it exists.** When a marketplace restricts an offer, TMPrice shows one plain sentence and what to do. You asked to see the
+   marketplace's own wording as well.
+2. **The client's problem.** Our sentence is short and translated into plain words. When the seller opens a case with Amazon, they need
+   Amazon's exact text and code, and they need to trust that we did not reword a restriction.
+3. **How it works today.** For Amazon we store the status of the listing (buyable, discoverable, deleted), the severities of its issues and
+   Amazon's enforcement actions (for example «listing suppressed»). We do **not** store Amazon's issue message text: the adapter reads it
+   and drops it. So there is nothing to show behind «View original message» yet. For Walmart (demo only) the event comes from the
+   simulator, and there is no original text at all.
+4. **Why this way.** Until now the screen needed only the facts that drive a decision: can the offer be bought, and what does the seller
+   do. Amazon's message is long, technical, English-only, and changes wording without notice.
+5. **Is there something simpler?**
+   - *Show nothing more.* The seller copies the SKU and looks the issue up in Seller Central — one extra step, but no new stored data.
+   - *Store and show Amazon's message as is.* Keep Amazon's issue code, message and severity per offer (Amazon Information, kept at most
+     18 months like other channel data), and show it unchanged behind «View original message — provided by Amazon» in the Health details
+     (#19). One step of work: storage, the adapter keeps the text, the screen shows it.
+6. **Recommendation.** Store and show Amazon's message unchanged (the second option), for Amazon only — the only MVP channel. Our one-line
+   sentence stays the primary text; the original is one click away. On QA-A the demo can only show synthetic messages, clearly marked.
+   Needs your decision; it is one step of work.
+
+## #11. Color circles under product names — Decision
+
+1. **Why it exists.** Sellers often sell one product in several colors: «Plant pot» green and «Plant pot» terracotta. In a long table the
+   names look the same; the color tells the variants apart.
+2. **The client's problem.** Without it the seller opens the wrong offer, or changes bounds of the wrong variant.
+3. **How it works.** The color is the seller's own word for the product, set by the import «Product details» (Costs & floors → More
+   imports). It is shown as a second line under the product name. A small circle appears only when the word is one of 12 known colors
+   (in English, German, Spanish or French); an unknown word is shown as text without a circle. TMPrice never guesses a color from the
+   product name. In the demo the colors are synthetic product data, seeded as a seller would import them. A real client sees colors only
+   after importing them.
+4. **Why this way.** Only the seller knows the variant. Guessing from the name would be wrong often enough to mislead.
+5. **Is there something simpler?**
+   - *Remove the circles, keep the color word.* Same information, a little less visual help.
+   - *Remove colors entirely.* Variants become indistinguishable in tables.
+6. **Recommendation.** Keep them — they represent real product variants and come from the seller's own data — and make them slightly more
+   visible as you suggested (a slightly larger circle and the tooltip «Color from your product details»). Needs your confirmation.
+
+## #18a. «Turned off» next to «Repricing → Off» — Decision
+
+1. **Why it exists.** «Repricing → Off» lists every offer TMPrice does not price. «Turned off» (under issues) lists only the offers a
+   person deliberately turned off, with who, when and the note.
+2. **The client's problem.** An offer can be off for two very different reasons, and each needs a different action:
+   - *not set up yet* — the seller adds the missing unit cost, bounds or strategy, then switches it on;
+   - *excluded on purpose* — someone decided «do not touch this SKU» (a negotiated price, a product being phased out). The seller should
+     review now and then whether the exclusion is still needed.
+3. **How it works.** «Repricing → Off» is the pricing switch of the offer: off for any reason — never enabled because setup is missing, a
+   new offer from Amazon (repricing never switches itself on), or turned off by a person. «Turned off» is only the last case: the journal
+   of the switch has a person's «Turn off» as its latest entry. In your test «Demo store» returned Off = 2 (offers without unit cost, never
+   enabled) and Turned off = 0 (nobody had turned anything off) — both are correct. In «QA scenarios — Amazon US» Off has four offers, and
+   Turned off exactly one of them.
+4. **Why this way.** A deliberate exclusion is a business decision that should stay visible; «not set up» is a to-do. Mixing them hides
+   either the decisions or the to-dos.
+5. **Is there something simpler?**
+   - *Only «Repricing → Off».* One filter fewer, but «why is this SKU not repriced?» needs a click into each offer.
+   - *Rename «Turned off» to «Repricing disabled — pending justification»* (your table). It says the difference, but «pending
+     justification» promises a review step that does not exist: the note is optional today, and nothing asks for it again.
+6. **Recommendation.** Keep both filters and rename «Turned off» to **«Turned off by a person»**, so the difference from Off is in the
+   name. If you want a justification to be required, that is a feature change (a mandatory note on «Turn off») — your decision.
+
+## #18b. Should «Below channel minimum» appear under «All issues»? — Decision
+
+1. **Why it exists.** Amazon lets a seller set their own Min and Max price on a SKU in Seller Central. «Below channel minimum» means our
+   floor is lower than that Amazon Min.
+2. **The client's problem.** The seller might expect TMPrice to go down to its own floor, while Amazon will not accept a price below its
+   Min.
+3. **How it works.** TMPrice never sends a price below the channel's Min: such a decision is held («no change, outside the channel's
+   limits») with both amounts shown in the receipt. The offer is still priced normally above the Min. The offer page and Health show both
+   limits side by side. «All issues» today collects only what stops or blocks repricing or needs data: missing cost or fees, Amazon
+   Automate Pricing, Amazon price limits unknown, unavailable for purchase, turned off (the names from your #18 table, renamed in step 197).
+4. **Why this way.** «All issues» is the seller's to-do list: every entry means repricing is not working for that offer. «Below channel
+   minimum» is a narrower range, not a failure — prices are protected and still move.
+5. **Is there something simpler?**
+   - *Add it to «All issues».* The list grows with offers that work, and the real blockers are harder to see.
+   - *Keep it out, but findable.* Health already names it; a separate filter «Channel limits narrower than ours» could list such offers.
+6. **Recommendation.** Keep it out of «All issues»; keep it visible in Health with a neutral (informational) look. A separate filter only
+   if pilot sellers ask for it.
+
+## «Unavailable for purchase» and «Unpublished» do not stop price writes — Explanation
+
+1. **Why it exists.** Amazon can stop selling a listing («Unavailable for purchase on Amazon», formerly «Not buyable»), and Walmart can unpublish an offer because the same product is
+   cheaper elsewhere («Unpublished — uncompetitive price»). TMPrice shows both on Offers and in Health; an owner gets an email when an
+   Amazon offer with repricing on stops being buyable.
+2. **The client's problem.** The seller must see that shoppers no longer see the offer, and why — and must not lose price protection
+   meanwhile.
+3. **How it works.** The status is shown and alerted, but price decisions and sends continue. Every protection still applies: the floor
+   and ceiling are recalculated before each send, stops, shadow mode, write budgets. If Amazon itself rejects a price write, the write ends
+   as «rejected» with Amazon's reason, the previous price stays on Amazon, an alert is raised, and nothing is retried automatically; after
+   every accepted write TMPrice reads the listing back, including its status and issues.
+4. **Why this way.** For «uncompetitive price» the price is exactly what brings the offer back: blocking the write would keep it hidden.
+   For Amazon's restrictions, a correct price never makes things worse, and Amazon rejects what it does not accept.
+5. **Is there something simpler?** *Block writes while the offer is unavailable for purchase.* Safer-looking, but it freezes the one lever that can
+   restore visibility, and the block would need its own release rules.
+6. **Recommendation.** Leave as is (Product Owner's decision, December 13).

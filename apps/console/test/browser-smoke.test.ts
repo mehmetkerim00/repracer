@@ -5722,3 +5722,79 @@ test('step 196.3 (D-01): a maximized table stays maximized through loading, empt
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 197 (наблюдение Мердана #18, P2): утверждённые названия причин «требует внимания» — одним словом у пункта фильтра Offers и у причины
+ * строки состояния, куда ведёт её ссылка. «Turned off» не меняется (решение у Мердана, docs/qa/DECISIONS.md #18a). Причины строки состояния
+ * смоук-мир не даёт (хранилище в памяти не знает статусов листинга) — подставлены видом той же модели (`statusLineView`). Снимки обеих тем
+ * 1440 и 375 — при REPRACER_SMOKE_SHOTS, ДО утверждений: тем же тестом на прежнем словаре сняты снимки «до» (Р-254)
+ */
+test('step 197 (#18, #17): the status line and the Offers attention filter use the approved words, no filter value is cut off — light and dark, 1440 and 375', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const shots = process.env.REPRACER_SMOKE_SHOTS ?? null;
+  const byReason = { NO_UNIT_COST: 2, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 2, NOT_BUYABLE: 1, TURNED_OFF: 1 };
+  const synthetic = statusLineView({
+    worldId: 'x', now: '2026-12-13T12:00:00.000Z', tenantStop: null, activeStops: 0, accounts: [], freshness: [], attention: { any: 7, byReason },
+  } as never, en);
+  statusPatch = (body) => { body.attention = synthetic.attention; };
+  currentApi = euApi;
+  const approved = ['All issues', 'Missing cost or fees', 'Amazon Automate Pricing on', 'Amazon price limits unknown', 'Unavailable for purchase', 'Turned off'];
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products/attention/NOT_BUYABLE`)}, true)`);
+    await settled(b, 'Offers filtered by one attention reason');
+    await waitFor(b, `document.querySelectorAll('.status-line [data-reason]').length === 5`, 'the status line with five reasons');
+    // #17 (обрезанные значения выпадающих списков): каждый пункт каждого выбора в ряду фильтров Offers помещается в поле, когда выбран.
+    // Мерило — сам браузер: тот же выбор с одним пунктом и шириной по содержимому (`width: auto`) рядом с полем; шире поля — пункт обрезан
+    const seen = async () => b.evaluate<{ reasons: string[]; options: string[]; selected: string; clipped: string[] }>(`(() => {
+      const select = [...document.querySelectorAll('form.filters select')].find((s) => [...s.options].some((o) => o.value === 'NOT_BUYABLE'));
+      const clipped = [...document.querySelectorAll('form.filters select')].flatMap((s) => [...s.options].flatMap((o) => {
+        const probe = s.cloneNode(false);
+        probe.style.cssText = 'width:auto;min-width:0;max-width:none;flex:none;position:absolute;visibility:hidden';
+        probe.append(o.cloneNode(true));
+        s.parentElement.append(probe);
+        const need = probe.getBoundingClientRect().width;
+        probe.remove();
+        return need > s.getBoundingClientRect().width + 0.5 ? [o.textContent.trim()] : [];
+      }));
+      return { reasons: [...document.querySelectorAll('.status-line [data-reason]')].map((a) => a.textContent.trim()),
+        options: [...select.options].filter((o) => o.value).map((o) => o.textContent.trim()), selected: select.selectedOptions[0].textContent.trim(), clipped };
+    })()`);
+    const runs: Array<{ where: string; reasons: string[]; options: string[]; selected: string; clipped: string[]; fits: boolean }> = [];
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const width of [1440, 375]) {
+        await b.setViewport(width, 900);
+        await new Promise((r) => setTimeout(r, 300));
+        if (shots) {
+          const { mkdirSync, writeFileSync } = await import('node:fs');
+          mkdirSync(shots, { recursive: true });
+          writeFileSync(`${shots}/${scheme}-${width}-offers-attention-terms.jpg`, await b.screenshot());
+        }
+        runs.push({ where: `${scheme} ${width}`, ...(await seen()), fits: await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth') });
+      }
+    }
+    // Утверждения — после всех снимков: на прежнем словаре тест снимает все четыре «до» и только потом краснеет
+    for (const now of runs) {
+      assert.deepEqual(now.options, approved, `${now.where}: the attention filter of Offers`);
+      assert.equal(now.selected, 'Unavailable for purchase', `${now.where}: the reason opened by the link is named as in the filter`);
+      assert.deepEqual(now.reasons, ['2 missing cost or fees', '1 Amazon Automate Pricing on', '2 Amazon price limits unknown', '1 unavailable for purchase', '1 turned off'],
+        `${now.where}: the status line names each reason with the words of its filter`);
+      assert.ok(now.fits, `${now.where}: no sideways scroll`);
+      assert.deepEqual(now.clipped, [], `${now.where}: no filter value is cut off when chosen (#17)`);
+    }
+  } finally {
+    statusPatch = null;
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
