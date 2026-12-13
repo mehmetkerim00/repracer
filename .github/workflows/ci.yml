@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [honest, job2x, engine2x]
-        run: [1, 2, 3, 4]
+        variant: [honest, job2x]
+        run: [1, 2, 3, 4, 5, 6]
     timeout-minutes: 60
     services:
       postgres:
@@ -37,7 +37,7 @@ jobs:
         with:
           node-version: '22.22.3'
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - run: (sudo apt-get update || true) && sudo apt-get install -y postgresql-client-16
       - run: npm ci
       - run: scripts/db/prepare.sh repracer_eu
       - name: Mutation

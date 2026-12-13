@@ -35,7 +35,6 @@ const REFERENCE_SQL = `SELECT count(*)::int AS n, sum(a.x + j.x)::bigint AS s FR
   JOIN generate_series(1, 400) AS d(x) ON d.x = c.x JOIN generate_series(1, 400) AS e(x) ON e.x = d.x
   JOIN generate_series(1, 400) AS f(x) ON f.x = e.x JOIN generate_series(1, 400) AS g(x) ON g.x = f.x
   JOIN generate_series(1, 400) AS i(x) ON i.x = g.x JOIN generate_series(1, 400) AS j(x) ON j.x = i.x`;
-const ROUND_TRIPS = 250;
 
 /** Фиксированная работа JavaScript на обращение: объекты, словарь, JSON — то, из чего состоит оценка одного предложения */
 function scriptWork(seed: number): number {
@@ -47,17 +46,45 @@ function scriptWork(seed: number): number {
   return acc + (JSON.parse(text) as unknown[]).length;
 }
 
-/** Один проход эталонной нагрузки — настенные секунды */
-async function referenceRun(pool: PgPool): Promise<number> {
-  const started = process.hrtime.bigint();
-  let acc = 0;
-  for (let i = 0; i < ROUND_TRIPS; i++) {
-    const r = await pool.query<{ n: number }>(REFERENCE_SQL);
-    acc += r.rows[0]!.n + scriptWork(i);
+/** Вид эталона: PLAN — планирование тяжёлого запроса; TABLE — индексные чтения своих временных таблиц; TRIP — пустые обращения */
+export type ReferenceKind = 'PLAN' | 'TABLE' | 'TRIP';
+
+/** Временные таблицы эталона TABLE: 20 000 и 60 000 строк, индексы — как у таблиц каталога; данные детерминированы */
+const TABLE_SETUP = [
+  'CREATE TEMP TABLE IF NOT EXISTS ref_cal_a (id int PRIMARY KEY, k int NOT NULL, v text NOT NULL)',
+  'CREATE TEMP TABLE IF NOT EXISTS ref_cal_b (id int PRIMARY KEY, a_id int NOT NULL, w int NOT NULL)',
+  'TRUNCATE ref_cal_a, ref_cal_b',
+  "INSERT INTO ref_cal_a SELECT g, g % 2000, md5(g::text) FROM generate_series(1, 20000) g",
+  'INSERT INTO ref_cal_b SELECT g, (g % 20000) + 1, (g * 37) % 100 FROM generate_series(1, 60000) g',
+  'CREATE INDEX IF NOT EXISTS ref_cal_a_k ON ref_cal_a (k)',
+  'CREATE INDEX IF NOT EXISTS ref_cal_b_a ON ref_cal_b (a_id, w)',
+  'ANALYZE ref_cal_a, ref_cal_b',
+];
+const tableSql = (k: number) => `SELECT count(*)::int AS n, sum(coalesce(b.cnt, 0) + coalesce(c.s, 0))::bigint AS s FROM ref_cal_a a
+  LEFT JOIN LATERAL (SELECT count(*) AS cnt, max(w) AS mx FROM ref_cal_b b WHERE b.a_id = a.id) b ON true
+  LEFT JOIN LATERAL (SELECT sum(w) AS s FROM ref_cal_b b2 WHERE b2.a_id = a.id AND b2.w > ${k % 50}) c ON true
+  LEFT JOIN LATERAL (SELECT max(a2.id) AS m FROM ref_cal_a a2 WHERE a2.k = (a.k + 1) % 2000) d ON true
+  WHERE a.k = ${k % 2000}`;
+const ROUND_TRIPS: Record<ReferenceKind, number> = { PLAN: 250, TABLE: 5000, TRIP: 6000 };
+
+/** Один проход эталонной нагрузки — настенные секунды. Обращения — по одному соединению, как у исполнителя заданий */
+async function referenceRun(pool: PgPool, kind: ReferenceKind): Promise<number> {
+  const client = await pool.connect();
+  try {
+    if (kind === 'TABLE') for (const sql of TABLE_SETUP) await client.query(sql);
+    const started = process.hrtime.bigint();
+    let acc = 0;
+    for (let i = 0; i < ROUND_TRIPS[kind]; i++) {
+      if (kind === 'PLAN') acc += (await client.query<{ n: number }>(REFERENCE_SQL)).rows[0]!.n + scriptWork(i);
+      else if (kind === 'TABLE') acc += (await client.query<{ n: number }>(tableSql(i * 7))).rows[0]!.n + (i % 10 === 0 ? scriptWork(i) : 1);
+      else acc += (await client.query<{ n: number }>('SELECT $1::int AS n', [i + 1])).rows[0]!.n;
+    }
+    // Результат нужен, иначе работу можно было бы выбросить; проверка — что эталон исполнился целиком
+    if (acc <= 0) throw new Error('эталонная нагрузка не исполнилась');
+    return Number(process.hrtime.bigint() - started) / 1e9;
+  } finally {
+    client.release();
   }
-  // Результат нужен, иначе работу можно было бы выбросить; проверка — что эталон исполнился целиком
-  if (acc <= 0) throw new Error('эталонная нагрузка не исполнилась');
-  return Number(process.hrtime.bigint() - started) / 1e9;
 }
 
 export interface Calibration {
@@ -67,9 +94,9 @@ export interface Calibration {
 }
 
 /** Калибровка: три прохода эталона, медиана — один выброс (сборка мусора, соседний процесс) её не сдвигает */
-export async function calibrate(pool: PgPool): Promise<Calibration> {
+export async function calibrate(pool: PgPool, kind: ReferenceKind = 'PLAN'): Promise<Calibration> {
   const samples: number[] = [];
-  for (let k = 0; k < 3; k++) samples.push(Math.round((await referenceRun(pool)) * 1000) / 1000);
+  for (let k = 0; k < 3; k++) samples.push(Math.round((await referenceRun(pool, kind)) * 1000) / 1000);
   const seconds = [...samples].sort((a, b) => a - b)[1]!;
   return { seconds, samples };
 }
