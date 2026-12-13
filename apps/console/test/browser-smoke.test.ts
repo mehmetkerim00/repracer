@@ -3520,10 +3520,10 @@ test('step 179 (#39): Offers hands its selection to the bounds edit and to the s
     const offers = async () => {
       await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
       await settled(b, 'offers');
-      await waitFor(b, `document.querySelectorAll('table.products tbody tr td.offer input.row-check').length > 1`, 'row checkboxes on Offers');
+      await waitFor(b, `document.querySelectorAll('table.products tbody tr td.pick input.row-check').length > 1`, 'row checkboxes on Offers');
     };
     await offers();
-    const ids = await b.evaluate<number>(`[...document.querySelectorAll('table.products tbody tr td.offer input.row-check')].slice(0, 2).map((x) => x.click()).length`);
+    const ids = await b.evaluate<number>(`[...document.querySelectorAll('table.products tbody tr td.pick input.row-check')].slice(0, 2).map((x) => x.click()).length`);
     await waitFor(b, `document.querySelector('.offers-selection .selection-count').textContent.trim() === ${JSON.stringify(t.counter(2, 0))}`, 'two selected on Offers', 10_000);
     assert.equal(ids, 2);
     // В правку границ — с этим выбором
@@ -3533,7 +3533,7 @@ test('step 179 (#39): Offers hands its selection to the bounds edit and to the s
     assert.equal(await b.evaluate<number>(`document.querySelectorAll('.costs table.selectable tbody tr td.pick input:checked').length`), 2, 'the two offers are ticked');
     // В назначение стратегии — с новым выбором
     await offers();
-    await b.evaluate(`([...document.querySelectorAll('table.products tbody tr td.offer input.row-check')].slice(0, 3).forEach((x) => x.click()), true)`);
+    await b.evaluate(`([...document.querySelectorAll('table.products tbody tr td.pick input.row-check')].slice(0, 3).forEach((x) => x.click()), true)`);
     await waitFor(b, `document.querySelector('.offers-selection .selection-count').textContent.trim() === ${JSON.stringify(t.counter(3, 0))}`, 'three selected on Offers', 10_000);
     assert.ok(await b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('.offers-selection button')].find((x) => x.textContent.trim() === ${JSON.stringify(t.toStrategy)}); if (!x || x.disabled) return false; x.click(); return true; })()`), t.toStrategy);
     await waitFor(b, `location.hash.includes('/strategies')`, 'Strategies');
@@ -3746,19 +3746,22 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
     await go('products');
     await b.evaluate(`([...document.querySelectorAll('details.column-picker input[type=checkbox]')].filter((x) => !x.checked).forEach((x) => (x.dataset.smoke = 'on', x.click())), true)`);
     await waitFor(b, `(() => { const w = document.querySelector('table.products').closest('.table-wrap'); return w.querySelector('table').scrollWidth > w.clientWidth + 1; })()`, 'Offers wider than its frame');
-    const inFrame = await b.evaluate<{ height: number; room: number; th: number; frame: number; offer: number; left: number }>(`(() => {
+    const inFrame = await b.evaluate<{ height: number; room: number; th: number; frame: number; offer: number; pick: number; pickRight: number; left: number }>(`(() => {
       const wrap = document.querySelector('table.products').closest('.table-wrap');
       wrap.scrollIntoView({ block: 'start' });
       wrap.scrollTop = 300; wrap.scrollLeft = 200;
       const box = wrap.getBoundingClientRect();
       return { height: Math.round(box.height), room: Math.round(window.innerHeight - document.querySelector('.topbar').getBoundingClientRect().bottom),
         th: Math.round(wrap.querySelector('thead th').getBoundingClientRect().top), frame: Math.round(box.top + wrap.clientTop),
-        offer: Math.round(wrap.querySelector('tbody td.offer').getBoundingClientRect().left), left: Math.round(box.left + wrap.clientLeft) };
+        // Шаг 198 (#20): у края — колонка выбора, предложение закреплено сразу за ней
+        offer: Math.round(wrap.querySelector('tbody td.offer').getBoundingClientRect().left), pick: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().left ?? NaN),
+        pickRight: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().right ?? NaN), left: Math.round(box.left + wrap.clientLeft) };
     })()`);
     await shot('offers-1012-all-columns-frame-scrolled');
     assert.ok(inFrame.height <= inFrame.room, `the frame of a table wider than it is no taller than the window: ${inFrame.height}px, room ${inFrame.room}px`);
     assert.ok(Math.abs(inFrame.th - inFrame.frame) <= 1, `the header stays at the top of the frame while its rows scroll: ${JSON.stringify(inFrame)}`);
-    assert.ok(Math.abs(inFrame.offer - inFrame.left) <= 1, `the offer column stays pinned while the frame scrolls sideways: ${JSON.stringify(inFrame)}`);
+    assert.ok(Math.abs(inFrame.pick - inFrame.left) <= 1 && Math.abs(inFrame.offer - inFrame.pickRight) <= 1,
+      `the selection column and the offer column stay pinned while the frame scrolls sideways: ${JSON.stringify(inFrame)}`);
     await b.evaluate(`([...document.querySelectorAll('details.column-picker input[data-smoke=on]')].forEach((x) => (delete x.dataset.smoke, x.click())), true)`);
 
     // (3) «Maximize the table»: ширина окна; фильтры и строка состояния — на месте; выбор помнит браузер, у другого экрана — свой вид
@@ -3833,7 +3836,8 @@ test('step 183 (#38): columns resize by mouse and keyboard, the browser remember
     // Ручка — у каждой колонки с подписью, с доступным именем; у колонки действий её нет (шаг 188: у неё подпись «Actions», закреплённая колонка)
     const handles = await b.evaluate<{ labelled: number; handles: string[] }>(`(() => {
       const heads = [...document.querySelectorAll('table.products thead th')];
-      return { labelled: heads.filter((th) => th.textContent.trim() !== '' && !th.classList.contains('actions-head')).length,
+      // Шаг 198 (#20): колонка выбора — узкая, своей ширины; её подпись только для чтения с экрана, ручки у неё нет
+      return { labelled: heads.filter((th) => th.textContent.trim() !== '' && !th.classList.contains('actions-head') && !th.classList.contains('pick')).length,
         handles: heads.map((th) => th.querySelector('[role=separator]')?.getAttribute('aria-label')).filter(Boolean) };
     })()`);
     assert.equal(handles.handles.length, handles.labelled, `every labelled Offers column has a resize handle: ${JSON.stringify(handles)}`);
@@ -4408,7 +4412,7 @@ test('step 168: a row is yellow only for a real reason — on Offers exactly the
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
-test('step 167: the Spruce Hybrid theme — fonts from the console itself, headings in Schibsted Grotesk, no monospace, a dark sidebar with its active item, uppercase labels; both themes', async () => {
+test('step 167: the Spruce Hybrid theme — fonts from the console itself, headings in Schibsted Grotesk, no monospace, a dark sidebar with its active item, uppercase section titles; both themes', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -4438,7 +4442,8 @@ test('step 167: the Spruce Hybrid theme — fonts from the console itself, headi
         mono: [...document.querySelectorAll('body *')].some((e) => /mono/i.test(getComputedStyle(e).fontFamily)),
         sidebar: css(document.querySelector('.sidebar'), 'backgroundColor'),
         activeText: css(active, 'color'), activeWeight: css(active, 'fontWeight'), activeEdge: css(active, 'boxShadow'),
-        th: [css(document.querySelector('table.products th'), 'textTransform'), css(document.querySelector('table.products th'), 'fontSize')],
+        // Шаг 198 (#21, утверждено Мерданом и владельцем): подписи колонок — как написаны, 14 px (у шага 167 были заглавными 10.5px)
+        th: [css(document.querySelector('table.products th.offer-head'), 'textTransform'), css(document.querySelector('table.products th.offer-head'), 'fontSize')],
         // кнопка сортировки в шапке колонки — тем же видом, что подпись (у кнопки браузер сбрасывает text-transform)
         sortHead: [...document.querySelectorAll('table.products th > .sort-head')].map((x) => css(x, 'textTransform') + ' ' + css(x, 'fontSize')).filter((v, i, a) => a.indexOf(v) === i),
         section: [css(document.querySelector('.nav-group .group-title'), 'textTransform'), css(document.querySelector('.nav-group .group-title'), 'letterSpacing')],
@@ -4448,10 +4453,11 @@ test('step 167: the Spruce Hybrid theme — fonts from the console itself, headi
       h2: 'Schibsted Grotesk', body: 'Inter', heading: true, inter: true, fontsOwnOrigin: true, money: 'Inter', mono: false,
       sidebar: scheme === 'dark' ? 'rgb(10, 17, 13)' : 'rgb(15, 43, 29)',
       activeText: 'rgb(255, 255, 255)', activeWeight: '600', activeEdge: 'rgb(108, 192, 139) 3px 0px 0px 0px inset',
-      th: ['uppercase', '10.5px'], sortHead: ['uppercase 10.5px'], section: ['uppercase', '0.84px'],
+      th: ['none', '14px'], sortHead: ['none 14px'], section: ['uppercase', '0.84px'],
     }, `${scheme}: ${JSON.stringify(seen)}`);
-    // Контроль помощника plainText: innerText подписи колонки — заглавными, тот же текст через plainText — словами словаря
-    const head = await b.evaluate<[string, string]>(`[document.querySelector('table.products th').innerText.trim(), ${plainText(`document.querySelector('table.products th').innerText.trim()`)}]`);
+    // Контроль помощника plainText: innerText заголовка раздела меню — заглавными, тот же текст через plainText — словами словаря
+    // (шаг 198: подписи колонок больше не заглавные — образец заглавной отрисовки теперь заголовок раздела меню)
+    const head = await b.evaluate<[string, string]>(`[document.querySelector('.nav-group .group-title').innerText.trim(), ${plainText(`document.querySelector('.nav-group .group-title').innerText.trim()`)}]`);
     assert.ok(head[0] === head[1].toUpperCase() && head[0] !== head[1], `${scheme}: rules read words, not the uppercase rendering — ${JSON.stringify(head)}`);
     for (const width of [375, 1440]) {
       await b.setViewport(width, 900);
@@ -5349,7 +5355,7 @@ test('step 189 (#27, items 3 and 17): number headers over their numbers in the b
     const screens = [
       { route: 'costs', pick: '.costs table.selectable tbody tr td.pick input', table: '.costs table.selectable', count: '.costs .selection-count', header: true },
       { route: 'strategies', pick: null, table: '.pick-card table.strategy-picks', count: '.pick-card .selection-count', header: false },
-      { route: 'products', pick: 'table.products tbody tr td.offer input.row-check', table: 'table.products', count: '.offers-selection .selection-count', header: true },
+      { route: 'products', pick: 'table.products tbody tr td.pick input.row-check', table: 'table.products', count: '.offers-selection .selection-count', header: true },
     ] as const;
     await b.setViewport(1440, 600);
     for (const s of screens) {
@@ -5793,6 +5799,116 @@ test('step 197 (#18, #17): the status line and the Offers attention filter use t
     }
   } finally {
     statusPatch = null;
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг 198 (наблюдения Мердана #09, #13, #14, #16, #20, #21 — P2, утверждено; передача QA 12 декабря). Утверждения — из формулировок
+ * Мердана, а не из вёрстки: счётчики статусов Offers крупнее (как текст, 14 px) и цветом статуса (Total — нейтральный, On — зелёный,
+ * In progress — янтарный, Stopped — красный, Off — серый); подписи полей и шапки колонок — ~14 px, полужирные, как написаны (без
+ * заглавных), цветом текста; пустая выборка — нейтральной плашкой, на 8–12 px ниже счётчиков; галочка выбора — своей узкой колонкой
+ * первой, на одной вертикали во всех строках, колонка предложения закреплена сразу за ней. Обе темы, 1440 и 375; снимки — при
+ * REPRACER_SMOKE_SHOTS, до утверждений (снимки «до» — тем же тестом на прежней вёрстке)
+ */
+test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the empty result and the selection column of Offers — light and dark, 1440 and 375', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const shots = process.env.REPRACER_SMOKE_SHOTS ?? null;
+  // Мир цветов (шаг 112): 16 предложений одного пространства — строк хватает, чтобы сравнить галочки
+  currentApi = colorsApi;
+  type Seen = {
+    counters: Array<{ key: string; size: number; bg: string }>; tones: Record<string, string>; surface: string; muted: string; text: string;
+    labels: Array<{ size: number; weight: number; transform: string; color: string }>;
+    heads: Array<{ size: number; weight: number; transform: string; color: string; position: string }>;
+    pick: { first: boolean; rows: number; xs: number[]; offerLeft: number; pickRight: number; offerPinned: boolean };
+  };
+  const look = () => b.evaluate<Seen>(`(() => {
+    const resolve = (prop, value) => { const d = document.createElement('div'); d.style[prop] = value; document.body.append(d); const c = getComputedStyle(d)[prop]; d.remove(); return c; };
+    const font = (x) => { const s = getComputedStyle(x); return { size: parseFloat(s.fontSize), weight: Number(s.fontWeight), transform: s.textTransform, color: s.color }; };
+    const rows = [...document.querySelectorAll('table.products tbody tr')];
+    const firstCell = (tr) => tr.querySelector('td');
+    const pickInputs = rows.map((tr) => firstCell(tr)?.querySelector('input.row-check')).filter(Boolean);
+    const offerTh = document.querySelector('table.products thead th.offer-head') ?? document.querySelector('table.products thead th');
+    const pickTh = document.querySelector('table.products thead th');
+    return {
+      counters: [...document.querySelectorAll('.status-counters li')].map((li) => ({ key: li.dataset.count, size: parseFloat(getComputedStyle(li).fontSize), bg: getComputedStyle(li).backgroundColor })),
+      tones: { on: resolve('backgroundColor', 'var(--accent-soft)'), applying: resolve('backgroundColor', 'var(--warning-soft)'), stopped: resolve('backgroundColor', 'var(--danger-soft)'), off: resolve('backgroundColor', 'var(--neutral-soft)') },
+      surface: resolve('backgroundColor', 'var(--surface)'), muted: resolve('backgroundColor', 'var(--surface-muted)'), text: resolve('color', 'var(--text)'),
+      labels: [...document.querySelectorAll('form.filters .field-label')].map(font),
+      heads: [...document.querySelectorAll('table.products thead th')].filter((th) => th.textContent.trim()).map((th) => ({ ...font(th), position: getComputedStyle(th).position })),
+      pick: { first: !!pickTh?.classList.contains('pick') && rows.every((tr) => firstCell(tr)?.classList.contains('pick')), rows: rows.length,
+        xs: pickInputs.map((i) => { const r = i.getBoundingClientRect(); return Math.round(r.left + r.width / 2); }),
+        offerLeft: Math.round(rows[0]?.querySelector('td.offer')?.getBoundingClientRect().left ?? -1), pickRight: Math.round(firstCell(rows[0])?.getBoundingClientRect().right ?? -2),
+        offerPinned: !!rows[0] && getComputedStyle(rows[0].querySelector('td.offer')).position === 'sticky' && getComputedStyle(firstCell(rows[0])).position === 'sticky' },
+    };
+  })()`);
+  const empty = () => b.evaluate<{ bg: string; gap: number }>(`(() => {
+    // Счётчики — блок целиком: на 375 строка «of N in the workspace» переносится под пункты
+    const note = document.querySelector('.empty-selection p.notice'); const counters = document.querySelector('.empty-selection .status-counters-wrap');
+    return { bg: getComputedStyle(note).backgroundColor, gap: Math.round(note.getBoundingClientRect().top - counters.getBoundingClientRect().bottom) };
+  })()`);
+  const runs: Array<{ where: string; seen: Seen; empty: { bg: string; gap: number } }> = [];
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const search = (text: string) => b.evaluate(`(() => { const i = document.querySelector('form.filters input[type=search]'); i.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const width of [1440, 375]) {
+        await b.setViewport(width, 900);
+        await b.evaluate(`(sessionStorage.clear(), location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+        await settled(b, 'Offers');
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 1`, 'Offers rows');
+        await new Promise((r) => setTimeout(r, 300));
+        if (shots) {
+          const { mkdirSync, writeFileSync } = await import('node:fs');
+          mkdirSync(shots, { recursive: true });
+          writeFileSync(`${shots}/${scheme}-${width}-offers-table.jpg`, await b.screenshot());
+        }
+        const seen = await look();
+        await search('zz-no-such-offer-198');
+        await waitFor(b, `!!document.querySelector('.empty-selection p.notice')`, 'the empty result');
+        await new Promise((r) => setTimeout(r, 200));
+        if (shots) {
+          const { writeFileSync } = await import('node:fs');
+          writeFileSync(`${shots}/${scheme}-${width}-offers-empty.jpg`, await b.screenshot());
+        }
+        runs.push({ where: `${scheme} ${width}`, seen, empty: await empty() });
+        // Сброс выборки — кнопкой пустой выборки (шаг 193): следующий круг начинается с полной таблицы
+        await b.click(en.ui.products.resetFilters);
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 1`, 'Offers rows after the reset');
+      }
+    }
+    // Все нарушения одним списком: красное называет каждое наблюдение, а не только первое
+    const problems: string[] = [];
+    const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+    for (const { where, seen, empty: e } of runs) {
+      const bg = Object.fromEntries(seen.counters.map((c) => [c.key, c.bg]));
+      check(seen.counters.map((c) => c.key).join() === 'total,on,applying,stopped,off', `${where}: five counters`);
+      check(seen.counters.every((c) => c.size >= 14), `${where} #09: counters at least 14 px — ${seen.counters.map((c) => c.size).join(',')}`);
+      check(JSON.stringify(bg) === JSON.stringify({ total: seen.surface, ...seen.tones }), `${where} #09: counters in the approved colours — ${JSON.stringify(bg)}`);
+      check(seen.labels.length >= 5 && seen.labels.every((l) => l.size >= 14 && l.weight >= 600 && l.transform === 'none' && l.color === seen.text),
+        `${where} #13: filter labels ~14 px, semibold, as written, text colour — ${JSON.stringify(seen.labels[0])}`);
+      check(seen.heads.length >= 4 && seen.heads.every((h) => h.size >= 13 && h.size <= 14 && h.weight >= 600 && h.transform === 'none' && h.color === seen.text && h.position === 'sticky'),
+        `${where} #21: column headers 13–14 px, semibold, as written, text colour, sticky — ${JSON.stringify(seen.heads[0])}`);
+      check(e.bg === seen.muted, `${where} #14: the empty result is a neutral notice — ${e.bg}`);
+      check(e.gap >= 8 && e.gap <= 12, `${where} #16: the empty result 8–12 px below the counters — ${e.gap} px`);
+      check(seen.pick.first && seen.pick.xs.length === seen.pick.rows, `${where} #20: the checkbox has its own first column in every row`);
+      check(seen.pick.xs.length > 1 && Math.max(...seen.pick.xs) - Math.min(...seen.pick.xs) <= 1, `${where} #20: the checkboxes on one vertical — ${[...new Set(seen.pick.xs)].join(',')}`);
+      check(seen.pick.offerPinned && Math.abs(seen.pick.offerLeft - seen.pick.pickRight) <= 1, `${where} #20: the offer column pinned right after the selection column — ${seen.pick.offerLeft} vs ${seen.pick.pickRight}`);
+    }
+    assert.deepEqual(problems, [], 'step 198: observations not met');
+  } finally {
+    currentApi = euApi;
     await b.setColorScheme(null);
     await b.setViewport(1440, 900);
   }

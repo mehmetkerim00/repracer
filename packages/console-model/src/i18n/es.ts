@@ -2202,7 +2202,7 @@ export const es: Messages = {
       review: 'Revisar selección', reviewBack: 'Mostrar todas las ofertas', reviewTitle: 'Solo las ofertas seleccionadas', clear: 'Borrar selección',
       selectAllMatching: (n: number) => (n === 1 ? 'Seleccionar la 1 oferta que coincide' : `Seleccionar las ${n} que coinciden`), selectAll: (n: number) => (n === 1 ? 'Seleccionar la 1 oferta' : `Seleccionar las ${n} ofertas`),
       badge: (filter: string) => `Todas las que coinciden: ${filter}`, wholeCatalog: 'todo el catálogo', remove: 'Quitar',
-      pick: (label: string) => `Seleccionar ${label}`,
+      column: 'Seleccionar', pick: (label: string) => `Seleccionar ${label}`,
       limit: (max: number) => `Puede marcar a mano hasta ${max} ofertas. Para más, filtre la lista y use «Seleccionar las que coinciden».`,
       bad: (max: number) => `No se pudo leer la selección: marque a mano hasta ${max} ofertas, o filtre la lista y use «Seleccionar las que coinciden». No se cambió nada.`,
       planAll: (n: number) => `Todas las ofertas de este cambio (${n})`,

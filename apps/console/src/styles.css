@@ -294,8 +294,9 @@ label { color: var(--text); }
  * одним рядом в конце группы; плашка канала — заголовок, пилюля, суть и подробности по раскрытию, текст не шире ~80 знаков
  */
 .field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-/* шаг 167: подписи полей — заглавными 10.5px цветом подписей */
-.field-label { font-weight: var(--weight-heading); font-size: var(--font-size-label); color: var(--label); line-height: var(--line-height-tight); text-transform: uppercase; }
+/* шаг 167: подписи полей — заглавными 10.5px цветом подписей.
+   Шаг 198 (#13, утверждено): подпись поля не мельче названия предложения — 14 px, полужирная, как написана (без заглавных), цветом текста */
+.field-label { font-weight: var(--weight-heading); font-size: var(--font-size); color: var(--text); line-height: var(--line-height-tight); }
 .field > input:not([type='checkbox']):not([type='radio']), .field > select, .field > textarea { width: 100%; max-width: 100%; }
 .field-caption { margin: 0; font-size: var(--font-size-sm); color: var(--text-2); max-width: 80ch; }
 .field-error { margin: 0; font-size: var(--font-size-sm); color: var(--danger); }
@@ -366,10 +367,9 @@ th.num > .sort-head { justify-content: flex-end; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--divider); vertical-align: top; text-align: left; }
 th {
-  position: sticky; top: var(--topbar-h); z-index: 2; background: var(--surface-muted); color: var(--label); font-weight: var(--weight-medium);
-  font-size: var(--font-size-label); font-weight: var(--weight-heading); border-bottom: var(--border-width) solid var(--table-border); white-space: nowrap;
-  /* шаг 167: подписи колонок — заглавными 10.5px цветом подписей */
-  text-transform: uppercase;
+  position: sticky; top: var(--topbar-h); z-index: 2; background: var(--surface-muted); color: var(--text);
+  font-size: var(--font-size); font-weight: var(--weight-heading); border-bottom: var(--border-width) solid var(--table-border); white-space: nowrap;
+  /* шаг 167: подписи колонок были заглавными 10.5px цветом подписей; шаг 198 (#21, утверждено) — 14 px, полужирные, как написаны, цветом текста */
 }
 .table-wrap th { top: 0; }
 td { line-height: var(--line-height); }
@@ -509,15 +509,23 @@ td.actions > a.wrap-link { white-space: normal; max-width: 7.5rem; }
 table.products td.offer { min-width: 220px; }
 table.products td.strategy { min-width: 150px; white-space: nowrap; }
 table.products th { white-space: normal; min-width: 72px; }
-table.products th.num { white-space: nowrap; }
+/* шаг 198 (#21): подписи 14 px — числовые колонки переносят подпись в две строки («Effective / floor»), таблица помещается в 1440, как прежде */
 .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 table.products .cell { min-width: 150px; }
 table.products .cell-ok .cell-detail, table.products .cell-progress .cell-detail, table.products .cell-off .cell-detail { display: none; }
 table.products .cell { cursor: help; }
 /* у широкой таблицы товаров предложение остаётся на месте при прокрутке вбок */
-table.products td.offer, table.products th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--divider); }
-table.products th:first-child { z-index: 3; background: var(--surface-muted); }
-table.products tbody tr:hover td.offer { background: var(--surface-muted); }
+table.products td.offer, table.products th.offer-head { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--divider); }
+table.products th.offer-head { z-index: 3; background: var(--surface-muted); }
+table.products tbody tr:hover td.offer, table.products tbody tr:hover td.pick { background: var(--surface-muted); }
+/* Шаг 198 (#20, утверждено): галочка выбора — своей узкой колонкой первой, на одной вертикали во всех строках; закреплены обе колонки —
+   выбор у края, предложение сразу за ним */
+table.products th.pick, table.products td.pick { position: sticky; left: 0; z-index: 1; width: var(--touch-target); min-width: var(--touch-target); max-width: var(--touch-target);
+  padding-left: 0; padding-right: 0; text-align: center; background: var(--surface); }
+table.products th.pick { z-index: 3; background: var(--surface-muted); }
+table.products td.pick input.row-check { width: var(--space-4); height: var(--space-4); margin: 0; vertical-align: middle; }
+table.products.with-pick td.offer, table.products.with-pick th.offer-head { left: var(--touch-target); }
+table.products tbody tr.attention > td.pick { background: var(--attention-row-bg); }
 .product-ref { font-size: var(--font-size-xs); color: var(--text-3); margin-top: var(--base-size-2); font-weight: var(--weight-normal); }
 /* шаг 112: во второй строке Offers — цвет товара, затем идентификатор товара в канале именем канала (ASIN, Walmart ID); разделитель — в тексте */
 /* откуда пол — пояснение переносится, а не раздвигает таблицу */
@@ -688,8 +696,9 @@ progress::-moz-progress-bar { background: var(--success-strong); border-radius: 
 .notice {
   background: var(--surface-muted); color: var(--text-2); border: var(--border-width) solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4);
 }
-/* сообщение о состоянии (выбрано N, задание создано) — нейтральным акцентом: зелёный — только для успеха и боя */
-p.notice[role='status'] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); }
+/* сообщение о состоянии (выбрано N, задание создано, пустая выборка). Шаг 198 (#14, утверждено): нейтральное — в теме Spruce акцент зелёный,
+   а зелёный — только успех и бой */
+p.notice[role='status'] { background: var(--surface-muted); color: var(--text); border-color: var(--border); }
 .error { color: var(--text); background: var(--danger-soft); border: var(--border-width) solid var(--danger-border); padding: var(--space-3) var(--space-4); border-radius: var(--radius); }
 .error button { margin-top: var(--space-2); }
 .loading { display: flex; align-items: center; gap: var(--space-3); color: var(--text-2); padding: var(--space-5) var(--space-4); }
@@ -942,7 +951,7 @@ ul.selection-badges > li { display: inline-flex; align-items: center; gap: var(-
   .selection-scope .table-wrap.framed { scroll-margin-top: calc(var(--topbar-h) + var(--selection-h, 0px) + var(--space-2)); }
   .selection-scope .table-wrap.framed:not(.fits) { max-height: calc(100vh - var(--topbar-h) - var(--selection-h, 0px) - 2 * var(--space-4)); }
 }
-table.products td.offer input.row-check { width: var(--space-4); height: var(--space-4); margin: 0 var(--space-2) 0 0; vertical-align: middle; }
+/* шаг 179: галочка жила в ячейке предложения; с шага 198 (#20) — своя колонка (выше, у закреплённых колонок Offers) */
 /* Шаг 179 (#39): импорт описания товара (цвет) — свёрнутым разделом «More imports» */
 details.more-imports > summary { cursor: pointer; font-weight: var(--weight-heading); min-height: var(--touch-target); display: flex; align-items: center; }
 table.selectable th.pick, table.selectable td.pick { width: var(--touch-target); text-align: center; }
@@ -1216,7 +1225,9 @@ p.notice.live-blocked { margin: 0; }
    * Плотные справочные таблицы (выбор «б»): листается сама таблица внутри своей рамки, а не страница; закреплена первая колонка
    * (предложение или товар), закрепление последней колонки на узком экране снято — иначе на телефоне не остаётся места для данных
    */
-  table.sticky-end:not(.cardify) th:last-child, table.sticky-end:not(.cardify) td:last-child { position: static; box-shadow: none; }
+  table.sticky-end:not(.cardify) td:last-child { position: static; box-shadow: none; }
+  /* шаг 198 (#21): у шапки последней колонки снимается только закрепление справа — сверху она держится, как остальные подписи */
+  table.sticky-end:not(.cardify) th:last-child { right: auto; box-shadow: none; }
   .table-wrap > table:not(.cardify) th:first-child, .table-wrap > table:not(.cardify) td:first-child {
     position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--divider);
   }
@@ -1529,5 +1540,14 @@ details.calc > .cards, details.calc > section, details.calc > .breakdown { margi
 /* Шаг 191 (E1): счётчики статусов Offers — отдельными пунктами с подписью и числом; точка тона — не единственный носитель смысла */
 .status-counters-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .status-counters { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
-.status-counters li { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--badge-h); padding: 0 var(--space-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--font-size-sm); color: var(--text-2); }
+.status-counters li { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-3); border: var(--border-width) solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--font-size); color: var(--text); }
+/* Шаг 198 (#09, утверждено): крупнее (как текст) и цветом статуса — Total нейтральный, On зелёный, In progress янтарный, Stopped красный, Off серый */
+.status-counters li[data-count='on'] { background: var(--accent-soft); border-color: var(--accent-border); }
+.status-counters li[data-count='applying'] { background: var(--warning-soft); border-color: var(--warning-border); }
+.status-counters li[data-count='stopped'] { background: var(--danger-soft); border-color: var(--danger-border); }
+.status-counters li[data-count='off'] { background: var(--neutral-soft); }
 .status-counters .counter-value { color: var(--text); font-weight: var(--weight-heading); }
+
+/* Шаг 198 (#16, утверждено): пустая выборка — на 12 px ниже счётчиков, кнопка сброса — на том же шаге */
+.empty-selection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.empty-selection > * { margin: 0; }

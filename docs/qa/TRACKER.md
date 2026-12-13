@@ -51,7 +51,7 @@ used (owner's decision 2026-12-13): the harness covers the same ground without a
 |---|---:|---:|---:|---:|---:|
 | P0 financial safety | 20 | 18 | 2 (fixed, in main `915f25a`) | 0 | 0 |
 | Offers scenarios E1 | 37 | 26 | 1 (E1.26 — D-01, fixed in step 196.3, CI pending) | 0 | 9 + 1 not testable on QA-A (E1.29b) |
-| Observations #01–#22 | 22 | 2 (#17, #18 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 19 |
+| Observations #01–#22 | 22 | 8 (#09, #13, #14, #16, #17, #18, #20, #21 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 13 |
 | Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
 | Regression of other screens | 12 | 0 | 0 | 0 | 12 |
 | QA-B and pilot readiness | 17 | see section 6 | | | |
@@ -185,19 +185,19 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 06 | Export file names and columns: report, filters, one DEMO mark | UX | Approved — change | Not tested |
 | 07 | Audit «Initiated by»: user / TMPrice / marketplace; why Walmart appears | UX question | **Decision** — explanation first | Not tested |
 | 08 | Marketplace issue messages: plain wording, «View original message», neutral look | UX | Wording and neutral look approved; «View original message» — **Decision** (explanation first) | Not tested |
-| 09 | Offers status counters: larger, approved colors, follow filters | UX | Approved — change | Not tested |
+| 09 | Offers status counters: larger, approved colors, follow filters | UX | Approved — change: 14 px, field height; Total neutral, On green, In progress amber, Stopped red, Off grey (the dot stays); counts follow filters since step 191 | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 10 | Row height and density | UX | Approved — change (with #22) | Not tested |
 | 11 | Product color circles: purpose and source | UX question | **Decision** — explanation first | Not tested |
 | 12 | Optional row number column (#) | UX | Approved — add | Not tested |
-| 13 | Filter labels ~14 px, semibold, high contrast | UX | Approved — change | Not tested |
-| 14 | Empty state: neutral instead of green | UX | Approved — change | Not tested |
+| 13 | Filter labels ~14 px, semibold, high contrast | UX | Approved — change: every form label in the console — 14 px, semibold, text colour, as written (no capitals) | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
+| 14 | Empty state: neutral instead of green | UX | Approved — change: status notices (empty result, «N selected», «job created») neutral; success and live stay green | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 15 | Expanded view resets when a filter returns zero offers | **Defect** S3 | Fix with a red test first | **Fail → fixed** (step 196.3, D-01; also during loading and on return to the screen) |
-| 16 | Empty-state spacing from the counters (8–12 px) | UX | Approved — change | Not tested |
+| 16 | Empty-state spacing from the counters (8–12 px) | UX | Approved — change: 12 px between the counters, the notice and «Reset filters» | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 17 | Truncated dropdown values | UX | Approved — change: a filter dropdown is as wide as its longest value (10–20 rem); before, «Unavailable for purchase» was cut at 1440 | Pass (automated, step 197; red on the earlier width) — QA-A after the deploy |
 | 18 | Filter terminology table | UX | Approved renames done (step 197): All issues, Missing cost or fees, Amazon Automate Pricing on, Amazon price limits unknown, Unavailable for purchase — the same words in the status line, Overview, the offer pill and the readiness checklist; ES/FR/DE their own words. «Turned off» — **Decision** (#18a); «Below channel minimum» under «All issues» — **Decision** (#18b) | Pass (automated, step 197; red on the earlier dictionary) — QA-A after the deploy |
 | 19 | Health column: short primary warning, details on expand | UX | Approved — change; critical safety stays visible | Not tested |
-| 20 | Checkbox column alignment | UX | Approved — change | Not tested |
-| 21 | Column headers: 13–14 px, semibold, sticky, numeric alignment | UX | Approved — change | Not tested |
+| 20 | Checkbox column alignment | UX | Approved — change: on Offers the checkbox is its own narrow first column; the selection and offer columns stay pinned | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
+| 21 | Column headers: 13–14 px, semibold, sticky, numeric alignment | UX | Approved — change: every table header — 14 px, semibold, text colour, as written; numeric headers wrap so Offers still fits at 1440; the actions header stays sticky on phones too | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 22 | Density options: Compact / Standard / Comfortable | UX | Approved — add | Not tested |
 
 ---
@@ -358,3 +358,4 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 2026-12-13 | Step 196.2 merged (`c3c2c14`) and deployed to QA-A with a reset (696 s): baseline 10 of 10, D-04 and D-05 verified on QA-A. New probes `deploy/qa/probes` (baseline; Offers filters E1.11–E1.19 — 150 of 151 checks OK, the one miss transient). E1.13, E1.14, E1.17–E1.19 Pass, E1.15 Pass (automated); E1.11, E1.12, E1.16 partly verified — QA-A has no offer without a strategy, below break-even or without a Buy Box. Summary recounted: section 2 has 37 rows, not 39. Step 196.3: D-01 (#15) fixed — wider than reported. |
 | 2026-12-13 | Step 196.4: QA scenarios gets offers without a strategy, without bounds, below break-even, with no Buy Box and with our Buy Box (16 offers). E1.11, E1.12, E1.16 Pass (automated, red on the earlier seeding); QA-A check after the deploy. |
 | 2026-12-13 | Step 196.3 fast CI red: the new screen store lacked a server snapshot, and seven console tests that render on the server failed; fixed (step 196.3, second commit). Step 197: approved #18 renames (except «Turned off») and #17 (filter dropdown values no longer cut off) — Pass (automated, red first). Explanations for #07, #08, #11, #18a, #18b and «Unavailable for purchase / Unpublished do not stop writes» — DECISIONS.md. |
+| 2026-12-13 | Step 198: #09, #13, #14, #16, #20, #21 — Pass (automated; every one red first on the earlier layout, light and dark, 1440 and 375). |

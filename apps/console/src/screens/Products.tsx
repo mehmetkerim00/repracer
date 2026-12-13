@@ -239,12 +239,14 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             </details>
           </span>
         )}>
-        <table className={`products sticky-end compact${col.health ? ' with-health' : ''}`}>
+        <table className={`products sticky-end compact${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}`}>
           <thead>
             <tr>
               {/* Шаг 79 (ревью): статус — сразу после предложения: широкая таблица листается под закреплённой колонкой действий, и статус не прячется */}
               {/* Шаг 183 (#38): у каждой подписанной колонки — ручка ширины; память ширин — браузера */}
-              <ColHead col="unit" label={c.unit} /><ColHead col="status" label={c.status} /><ColHead col="current" label={c.current} className="num" />
+              {/* Шаг 198 (#20): галочка выбора — своей узкой колонкой первой; подпись — для чтения с экрана */}
+              {pick ? <th className="pick"><span className="visually-hidden">{m.ui.selection.column}</span></th> : null}
+              <ColHead col="unit" label={c.unit} className="offer-head" /><ColHead col="status" label={c.status} /><ColHead col="current" label={c.current} className="num" />
               {/* Шаг 105: колонки Buy Box — рядом с текущей ценой (разрыв — наша цена минус Buy Box): включённые видны без прокрутки таблицы */}
               {col.bbHolder ? sortHead('bbHolder', false) : null}{col.bbPrice ? sortHead('bbPrice', true) : null}{col.bbGap ? sortHead('bbGap', true) : null}{col.bbShare ? sortHead('bbShare', true) : null}
               {col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
@@ -258,10 +260,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             {view.rows.map((r) => (
               // Шаг 168: строка с причиной «требует внимания» (та же, что считает строка состояния) — подсвечена
               <tr key={r.unit.writeScopeId} className={r.attention.length > 0 ? 'attention' : undefined}>
+                {/* Шаг 179 (#39): галочка выбора; шаг 198 (#20) — своей колонкой, а не в ячейке предложения */}
+                {pick ? <td className="pick"><RowCheck label={m.ui.selection.pick(r.unit.label)} checked={pick.picked(r.unit.writeScopeId)}
+                  disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)} /></td> : null}
                 <td className="offer">
-                  {/* Шаг 179 (#39): галочка выбора — в ячейке предложения: колонки и закреплённая первая колонка таблицы прежние */}
-                  {pick ? <RowCheck label={m.ui.selection.pick(r.unit.label)} checked={pick.picked(r.unit.writeScopeId)}
-                    disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)} /> : null}
                   <strong><UnitName unit={r.unit} variant={false} /></strong>
                   {/*
                     * Шаг 162 (#27): пометки строки (распродажа — шаг 102, истёкшая комиссия — шаг 142, пол выше потолка — шаг 102, рамки канала —
