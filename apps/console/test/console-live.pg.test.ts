@@ -49,7 +49,7 @@ const SCREEN_LIMIT_SECONDS = 10;
  * видел человек, — это удваивает работу по каталогу. Пока продавец не ждёт ответа, а видит ход, такая цена честности оправдана.
  *
  * Шаг 205: секунды — ОПОРНОГО раннера. Работа задания делится на коэффициент раннера (эталонная нагрузка этого раннера ÷ опорного,
- * `runner-calibration.ts`): на одном коде предпросмотр шёл в CI от 60 до 107 с, и предел в настенных секундах мерил раннер,
+ * `runner-calibration.ts`): на одном коде предпросмотр шёл в CI от 51 до 107 с, и предел в настенных секундах мерил раннер,
  * а не код. Число 120 не менялось. Экран (SCREEN_LIMIT_SECONDS) — обещание продавцу в настоящих секундах и не пересчитывается
  */
 const APPLY_LIMIT_SECONDS = 120;
@@ -57,8 +57,6 @@ const APPLY_LIMIT_SECONDS = 120;
 const calibrations: Calibration[] = [];
 /** Коэффициент раннера: во сколько раз он медленнее опорного (бóльшая из калибровок) */
 const factor = () => runnerFactor(calibrations);
-/** Проба шага 205: остальные виды эталона */
-const probeCalibrations: Array<Record<string, unknown>> = [];
 /** Операции, у которых предел другой: продавец ждёт их сознательно, видя ход */
 const BULK_APPLY = /\(задание целиком\)$/;
 /** Скачивание готового файла [OQ-202] — не экран: его не разбирает браузер и не показывает страница */
@@ -285,13 +283,12 @@ before(async () => {
   startWorker();
   // Шаг 205: калибровка раннера — после посева, перед первым замером, на той же базе
   calibrations.push(await calibrate(pool));
-  for (const kind of ['TABLE', 'BIG'] as const) probeCalibrations.push({ when: 'before', kind, ...(await calibrate(pool, kind)) });
 });
 
 after(async () => {
   // Шаг 205: рядом с замерами — калибровки и коэффициент раннера; у работы заданий — и секунды опорного раннера
   console.log(JSON.stringify({
-    offers: OFFERS, cpu: cpus()[0]?.model ?? null, cores: cpus().length, referenceRunnerSeconds: REFERENCE_RUNNER_SECONDS, calibrations, probeCalibrations, factor: calibrations.length > 0 ? Math.round(factor() * 1000) / 1000 : null,
+    offers: OFFERS, cpu: cpus()[0]?.model ?? null, cores: cpus().length, referenceRunnerSeconds: REFERENCE_RUNNER_SECONDS, calibrations, factor: calibrations.length > 0 ? Math.round(factor() * 1000) / 1000 : null,
     operations: measured.map((x) => (BULK_APPLY.test(x.operation) && calibrations.length > 0 ? { ...x, onReferenceRunner: onReferenceRunner(x.seconds, factor()) } : x)),
   }, null, 1));
   for (const child of workers) child.kill('SIGKILL');
@@ -668,7 +665,6 @@ test('Р-153: остатки на 10 000 предложений — файл, в
 test('Р-136: ни одна операция консоли не выходит за пределы живого экрана', async () => {
   // Шаг 205: вторая калибровка — после всех заданий; раннер, замедлившийся к концу прогона, не делает честную работу красной
   calibrations.push(await calibrate(pool));
-  for (const kind of ['TABLE', 'BIG'] as const) probeCalibrations.push({ when: 'after', kind, ...(await calibrate(pool, kind)) });
   // Пределы — про ЗАПРОСЫ продавца. Посев данных прогона (status 0) в них не входит: это подготовка, а не экран
   const requests = measured.filter((x) => x.status > 0);
   assert.ok(requests.length >= 20, `замерены все операции продавца: ${requests.length}`);
