@@ -6165,3 +6165,127 @@ test('step 200 (#05): under «Period» the exact interval — Today from the wor
   assert.deepEqual(problems, [], problems.join('\n'));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 201 (трекер P1, E1.20, E1.21, E1.24, E1.25): выбор на самом Offers — до сих пор его держали смоуки Costs & floors (шаг 177) и передача выбора
+ * (шаг 179), а снятия галочки и «всех подходящих» через страницы на Offers не проверял никто. Страница — по 5 предложений (память страницы
+ * вкладки), мир цветов — 16 предложений, то есть 4 страницы. Ожидаемое — из Р-140 (уточнение 2026-11-25): выбор переживает страницы и
+ * фильтры только видимым — «N selected · M outside current view», «Select all matching» — весь каталог по фильтру, «Review selection»
+ * перечисляет выбранное
+ */
+test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the counter; «Select all» takes every page; a filter counts the selection outside it; review lists it; chosen columns are kept; a column is never narrower than its content', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const t = en.ui.selection;
+  currentApi = colorsApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (route: string) => { await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`); await settled(b, route); };
+    await go('costs');
+    // Ключ памяти вкладки — по идентификатору пространства, а не по его записи в адресе
+    const key = (screen: string) => JSON.stringify(`repracer.view:${decodeURIComponent(world)}:${screen}`);
+    await b.evaluate(`(sessionStorage.setItem(${key('offers.page')}, JSON.stringify({ offset: 0, limit: 5 })), sessionStorage.removeItem(${key('offers.filter')}), true)`);
+    await go('products');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr td.pick input.row-check').length === 5`, 'five offers on the first page');
+    const count = () => b.evaluate<string>(`document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? ''`);
+    const waitCount = (text: string, what: string) => waitFor(b, `(document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? '') === ${JSON.stringify(text)}`, what, 10_000);
+    const ticks = () => b.evaluate<boolean[]>(`[...document.querySelectorAll('table.products tbody tr td.pick input.row-check')].map((x) => x.checked)`);
+    const tick = (i: number) => b.evaluate(`(document.querySelectorAll('table.products tbody tr td.pick input.row-check')[${i}].click(), true)`);
+    const buttons = () => b.evaluate<boolean[]>(`[...document.querySelectorAll('.offers-selection > .buttons button')].map((x) => x.disabled)`);
+    const press = (label: string) => b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('.offers-selection button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!x || x.disabled) return false; x.click(); return true; })()`);
+    const pagerNext = () => b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.ui.feed.next)}); if (!x || x.disabled) return false; x.click(); return true; })()`);
+
+    // E1.20: галочка, снятие, счётчик; кнопки переходов — только при выбранном
+    check(await count() === t.counter(0, 0), `nothing selected at first — «${await count()}»`);
+    check((await buttons()).every((d) => d), 'the bounds and strategy buttons wait for a selection');
+    await tick(0); await tick(1);
+    await waitCount(t.counter(2, 0), 'two ticked');
+    check((await ticks()).slice(0, 2).every(Boolean), 'the two rows show ticked');
+    check((await buttons()).every((d) => !d), 'with a selection the bounds and strategy buttons are on');
+    await tick(0);
+    await waitCount(t.counter(1, 0), 'one unticked');
+    check(JSON.stringify((await ticks()).slice(0, 2)) === '[false,true]', 'the unticked row shows unticked');
+    await tick(1);
+    await waitCount(t.counter(0, 0), 'all unticked');
+    check((await buttons()).every((d) => d), 'nothing selected — the buttons wait again');
+
+    // E1.21: «Select all matching» — весь каталог, а не страница; отмеченное видно на следующих страницах; снятие там — минус одно
+    // Без фильтра кнопка называет весь каталог («Select all 16 offers»), с фильтром — подходящие («Select all N matching»)
+    check(await press(t.selectAll(16)), `«${t.selectAll(16)}» on the whole catalog`);
+    await waitCount(t.counter(16, 0), 'all 16 selected');
+    check((await ticks()).every(Boolean), 'page 1: every row ticked');
+    check(await pagerNext(), 'to page 2');
+    await waitFor(b, `(document.querySelector('table.products tbody tr td.pick input.row-check') !== null) && [...document.querySelectorAll('table.products tbody tr td.offer')].length === 5`, 'page 2');
+    check((await ticks()).every(Boolean), 'page 2: every row ticked — the selection is the catalog, not the page');
+    await tick(0);
+    await waitCount(t.counter(15, 0), 'one unticked on page 2');
+    // Фильтр: поиск «Desk lamp» — три предложения; выбранное вне фильтра названо числом
+    await b.evaluate(`(() => { const i = document.querySelector('form.filters input[type=search]'); i.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Desk lamp'); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr td.offer').length === 3`, 'three Desk lamps');
+    // Сводку выбора сервер считает своим запросом: сначала — её число, потом галочки строк того же вида
+    await waitFor(b, `/^15 selected · ([1-9]\\d*) outside current view$/.test(document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? '')`, 'the selection outside the filter is counted', 10_000);
+    const outside = Number(/· (\d+) outside/.exec(await count())?.[1]);
+    await waitFor(b, `[...document.querySelectorAll('table.products tbody tr td.pick input.row-check')].filter((x) => x.checked).length === ${15 - outside}`, 'the rows in view show the rest ticked');
+    check(15 - outside >= 2 && 15 - outside <= 3, `the Desk lamps in view keep their ticks — ${await count()}`);
+    // «Review selection» — ровно выбранное: 15, снятое на второй странице — нет
+    check(await press(t.review), '«Review selection»');
+    // Список проверки приходит своим запросом — ждём его строки, а не заголовок
+    const reviewRows = `(() => { const h = [...document.querySelectorAll('h4')].find((x) => x.textContent.trim() === ${JSON.stringify(t.reviewTitle)}); return h ? h.parentElement.querySelectorAll('table tbody tr').length : -1; })()`;
+    await waitFor(b, `${reviewRows} > 0`, 'the review list');
+    await new Promise((r) => setTimeout(r, 300));
+    const reviewed = await b.evaluate<number>(reviewRows);
+    check(reviewed === 15, `the review lists every selected offer — ${reviewed}`);
+    check(await press(t.reviewBack), '«Show all offers»');
+    check(await press(t.clear), '«Clear selection»');
+    await waitCount(t.counter(0, 0), 'cleared');
+
+    // E1.24: видимые колонки — выбор браузера: «Maximum price» включена, уход на другой экран и возврат — она на месте; выключена — её нет
+    const col = en.ui.products.columns.ceiling;
+    const toggleColumn = async () => {
+      await b.evaluate(`(document.querySelector('details.column-picker').open = true, true)`);
+      await b.evaluate(`([...document.querySelectorAll('details.column-picker .menu label')].find((l) => l.textContent.trim() === ${JSON.stringify(col)}).click(), true)`);
+      await b.evaluate(`(document.querySelector('details.column-picker').open = false, true)`);
+    };
+    const shown = () => b.evaluate<boolean>(`!!document.querySelector('table.products thead th[data-col=ceiling]')`);
+    check(!(await shown()), '«Maximum price» is off by default');
+    await toggleColumn();
+    await waitFor(b, `!!document.querySelector('table.products thead th[data-col=ceiling]')`, 'the column is on');
+    await go('channels');
+    await go('products');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, 'Offers again');
+    check(await shown(), 'the chosen column survives leaving the screen and coming back');
+    check(await b.evaluate<boolean>(`JSON.parse(localStorage.getItem('repracer.products.view') ?? '{}').columns?.ceiling === true`), 'the browser keeps the choice');
+    await toggleColumn();
+    await waitFor(b, `!document.querySelector('table.products thead th[data-col=ceiling]')`, 'the column is off again');
+
+    // E1.25: Home — самая узкая ширина ручки, но колонка не уже своего содержимого: пилюли статуса не обрезаны и не вылезают из ячеек
+    await b.evaluate(`(() => { const h = document.querySelector('table.products thead th[data-col=status] [role=separator]'); h.focus();
+      h.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); return true; })()`);
+    // Задана наименьшая ширина (64 px — она в памяти браузера), а ручка называет ширину, которую видно: колонка не уже содержимого
+    await waitFor(b, `JSON.parse(localStorage.getItem('repracer.table-widths:offers') ?? '{}').status === 64`, 'Home — the narrowest width is set');
+    await new Promise((r) => setTimeout(r, 200));
+    const narrow = await b.evaluate<{ th: number; widest: number; overflow: number }>(`(() => {
+      const cells = [...document.querySelectorAll('table.products tbody td.status-cell')];
+      return { th: Math.round(document.querySelector('table.products thead th[data-col=status]').getBoundingClientRect().width),
+        widest: Math.max(...cells.flatMap((td) => [...td.querySelectorAll('.badge')].map((x) => Math.ceil(x.getBoundingClientRect().width)))),
+        overflow: cells.filter((td) => td.scrollWidth > td.clientWidth + 1).length };
+    })()`);
+    check(narrow.th >= narrow.widest && narrow.overflow === 0, `the narrowest Status column is still as wide as its pills — ${JSON.stringify(narrow)}`);
+    const valueNow = Number(await b.evaluate<string>(`document.querySelector('table.products thead th[data-col=status] [role=separator]').getAttribute('aria-valuenow')`));
+    check(narrow.th > 64 && Math.abs(valueNow - narrow.th) <= 1, `the handle reports the width on screen, not the 64 px asked — ${valueNow} vs ${narrow.th}`);
+    await b.click(en.ui.app.resetColumns, 'button.reset-widths');
+    await waitFor(b, `localStorage.getItem('repracer.table-widths:offers') === null`, 'the widths are cleared');
+  } finally {
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
