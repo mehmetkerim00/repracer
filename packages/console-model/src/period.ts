@@ -137,3 +137,15 @@ export function periodPhrase(p: Period, m: Messages): string {
   const human = (date: string) => m.date(date);
   return m.ui.period.between(human(p.from), human(p.to));
 }
+
+/**
+ * Шаг 200 (наблюдение Мердана #05): точный интервал выбранного периода — под полем «Period», тем же окном, что считает сервер
+ * (`periodRange`): «Today» — от полуночи пространства до сейчас, «Last 24 hours» — ровно 24 часа назад до сейчас; свой диапазон — до
+ * последней минуты последнего дня (конец окна исключительный — полночь следующего дня)
+ */
+export function periodExactText(p: Period, now: string, timeZone: string | null | undefined, maxDays: number, m: Messages): string {
+  const r = periodRange(p, now, timeZone, maxDays);
+  const toNow = !('from' in p) || Date.parse(r.until) >= Date.parse(now);
+  const last = new Date(Math.max(Date.parse(r.since), Date.parse(r.until) - 60_000)).toISOString();
+  return m.ui.period.exact(m.when(r.since), toNow ? m.ui.period.now : m.when(last));
+}

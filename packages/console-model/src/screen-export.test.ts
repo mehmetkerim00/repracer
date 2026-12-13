@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { csvOf } from './exports.ts';
-import { amountText, changePercent, EXPORT_HEADERS, EXPORT_SCREENS, exportAboutLines, exportFileName, exportPeriodPart, isoInZone, workspaceSlug } from './screen-export.ts';
+import { amountText, changePercent, demoFileName, EXPORT_HEADERS, EXPORT_SCREENS, exportAboutLines, exportFileName, exportPeriodName, exportPeriodPart, isoInZone, readableHeader } from './screen-export.ts';
 import { periodRange } from './period.ts';
 
 /**
@@ -29,10 +29,7 @@ test('step 104 [Р-229]: times are ISO 8601 with the workspace zone, amounts are
   assert.equal(JSON.stringify([changePercent(2000, 1750), changePercent(null, 1750), changePercent(0, 10)]), JSON.stringify(['-12.5', '', '']));
 });
 
-test('step 104 [Р-229]: the file name is <workspace>-<screen>-<period>; «About this export» names the workspace, screen, period, filters, who, when and rows', () => {
-  assert.equal(exportFileName('Demo store (simulator)', 'price-changes', '2026-10-13_2026-10-20'), 'demo-store-simulator-price-changes-2026-10-13_2026-10-20');
-  assert.equal(workspaceSlug('Tienda de demostración'), 'tienda-de-demostracion', 'accents become plain letters');
-  assert.equal(workspaceSlug('***'), 'workspace');
+test('step 104 [Р-229]: «About this export» names the workspace, screen, period, filters, who, when and rows', () => {
   const lines = exportAboutLines({ workspace: 'Demo store', screen: 'decisions', period: { since: '2026-10-13T04:00:00.000Z', until: null }, filters: { outcome: 'REJECTED', search: '' },
     exportedBy: 'Alex Porter', exportedAt: '2026-10-20T14:00:00.000Z', rows: 37, timeZone: 'America/New_York' });
   assert.deepEqual(lines.slice(0, 8), ['About this export', 'Workspace: Demo store', 'Screen: Price changes — all decisions',
@@ -62,4 +59,44 @@ test('step 191 (A5): the file name names the chosen days in the workspace zone �
   assert.equal(exportPeriodPart(null, null, now, 'America/New_York'), 'all_2026-12-03');
   // Сегодня в Нью-Йорке, когда в UTC уже завтра: «сейчас» — 2026-12-04 02:00 UTC — это 3 декабря в 21:00 по Нью-Йорку
   assert.equal(exportPeriodPart(null, null, '2026-12-04T02:00:00.000Z', 'America/New_York'), 'all_2026-12-03');
+});
+
+/**
+ * Шаг 200 (наблюдение Мердана #06): имя называет отчёт, период и фильтры — «TMPrice_<пространство>_<отчёт>_<период>[_<фильтры>]»,
+ * метка DEMO одна, у главного демо пространства в имени нет (как в примерах Мердана: «TMprice_DEMO_AuditLog_Today_2026-12-08.csv»)
+ */
+test('step 200 (#06): the file name names the report, the period and the filters; one DEMO mark', () => {
+  const now = '2026-12-08T17:40:00.000Z';
+  const tz = 'America/New_York';
+  const name = (period: Parameters<typeof exportPeriodName>[0], filters: Record<string, string> = {}, ws = '') => exportFileName(ws, 'audit-log', exportPeriodName(period, now, tz), filters);
+  // Примеры Мердана: Today — дата пространства; Last 24 hours — конец окна UTC; 30 дней — с и по
+  assert.equal(demoFileName(name({ period: { preset: 'today' }, since: '2026-12-08T05:00:00.000Z', until: null })), 'TMPrice_DEMO_AuditLog_Today_2026-12-08');
+  assert.equal(demoFileName(name({ period: { preset: '24h' }, since: '2026-12-07T17:40:00.000Z', until: null })), 'TMPrice_DEMO_AuditLog_Last24Hours_2026-12-08_174000Z');
+  assert.equal(demoFileName(name({ period: { preset: '30d' }, since: '2026-11-08T17:40:00.000Z', until: null })), 'TMPrice_DEMO_AuditLog_Last30Days_2026-11-08_to_2026-12-08');
+  assert.equal(name({ period: { preset: '7d' }, since: '2026-12-01T17:40:00.000Z', until: null }, {}, 'Blue Ridge Trading'), 'TMPrice_Blue-Ridge-Trading_AuditLog_Last7Days_2026-12-01_to_2026-12-08');
+  // Свой диапазон — даты пространства, один день — одна дата (шаг 191, A5)
+  assert.equal(name({ period: { from: '2026-11-21', to: '2026-11-21' }, since: '2026-11-21T05:00:00.000Z', until: '2026-11-22T05:00:00.000Z' }), 'TMPrice_AuditLog_2026-11-21');
+  assert.equal(name({ period: { from: '2026-11-01', to: '2026-11-07' }, since: '2026-11-01T04:00:00.000Z', until: '2026-11-08T05:00:00.000Z' }), 'TMPrice_AuditLog_2026-11-01_to_2026-11-07');
+  assert.equal(name({ period: { since: '2026-12-07T21:15:09.000Z' }, since: '2026-12-07T21:15:09.000Z', until: null }), 'TMPrice_AuditLog_Since_2026-12-07_211509Z');
+  assert.equal(name({ period: null, since: null, until: null }), 'TMPrice_AuditLog_AllKept_to_2026-12-08', 'the whole feed');
+  // Состояние на момент выгрузки и фильтры: коды — словами, порядок и колонки в имени не нужны
+  assert.equal(exportFileName('Lakeside Home Goods', 'offers', exportPeriodName(null, now, tz), { storefront: 'amazon.com', needs_attention: 'NO_UNIT_COST', repricing: '', search: 'Plant pot, green', sort: 'price asc', buy_box_columns: 'on' }),
+    'TMPrice_Lakeside-Home-Goods_Offers_AsOf_2026-12-08_174000Z_Storefront-amazon-com_NeedsAttention-NoUnitCost_Search-Plant-pot-green');
+  // Одна метка демо: «Demo» в начале имени пространства после неё не повторяется; имя не по правилу бренда — приставкой, как прежде
+  assert.equal(demoFileName('TMPrice_Demo-store-Amazon-US_Offers_AsOf_2026-12-08_174000Z'), 'TMPrice_DEMO_Store-Amazon-US_Offers_AsOf_2026-12-08_174000Z');
+  assert.equal(demoFileName('TMPrice_Demolition-Supplies_Offers'), 'TMPrice_DEMO_Demolition-Supplies_Offers', 'a word that only starts with «demo» stays');
+  assert.equal(demoFileName('price-feed'), 'DEMO_price-feed');
+  // Буквы с диакритикой — простыми, знаки — дефисами; ни точки, ни «_» внутри части
+  assert.equal(exportFileName('Tienda de demostración · Norte', 'inventory', ['AsOf', '2026-12-08', '174000Z']), 'TMPrice_Tienda-de-demostracion-Norte_Inventory_AsOf_2026-12-08_174000Z');
+  for (const screen of EXPORT_SCREENS) assert.match(exportFileName('W', screen, ['Today', '2026-12-08']), /^TMPrice_W_[A-Z][A-Za-z]+_Today_2026-12-08$/, screen);
+  // Имя не латиницей — «Workspace», а не пропуск: файл агентства не теряет, чьё он (как «workspace» шага 104)
+  assert.equal(exportFileName('Массовый сдвиг', 'offers', ['AsOf', '2026-12-08', '174000Z']), 'TMPrice_Workspace_Offers_AsOf_2026-12-08_174000Z');
+});
+
+test('step 200 (#06): CSV keeps the technical headers; XLSX shows readable headings', () => {
+  assert.deepEqual(EXPORT_HEADERS['audit-log'].map(readableHeader), ['Time', 'Event ID', 'Correlation ID', 'Action', 'Action text', 'Actor', 'Subject', 'Note', 'Detail']);
+  assert.deepEqual(['change_percent', 'write_scope_id', 'buy_box_share_7d', 'holds_buy_box', 'file_sha256', 'sku', 'gtin', 'seller_url'].map(readableHeader),
+    ['Change %', 'Write scope ID', 'Buy Box share 7d', 'Holds Buy Box', 'File SHA-256', 'SKU', 'GTIN', 'Seller URL']);
+  // Каждый заголовок каждого экрана — читаемым: без «_», с заглавной
+  for (const screen of EXPORT_SCREENS) for (const h of EXPORT_HEADERS[screen]) assert.match(readableHeader(h), /^[A-Z][^_]*$/, `${screen}: ${h}`);
 });

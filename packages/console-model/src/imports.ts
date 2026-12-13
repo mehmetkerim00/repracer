@@ -590,7 +590,8 @@ export interface ImportTemplate {
 }
 
 /** Имя файла шаблона — латиницей во всех языках: исполнитель приводит имя к безопасному виду, и не латиница стала бы подчёркиваниями */
-export const IMPORT_FILE_NAMES: Readonly<Record<ImportKind, string>> = { COSTS: 'unit-costs', STOCK: 'stock', BOUNDS: 'min-max-prices', STRATEGY: 'strategies', PRODUCTS: 'product-details' };
+/** Шаг 200 (#06): вид импорта в имени файла — «TMPrice_<пространство>_UnitCostsTemplate», «…_UnitCostsImportErrors_<файл>» */
+export const IMPORT_FILE_NAMES: Readonly<Record<ImportKind, string>> = { COSTS: 'UnitCosts', STOCK: 'Stock', BOUNDS: 'MinMaxPrices', STRATEGY: 'Strategies', PRODUCTS: 'ProductDetails' };
 
 /** Шаблон каждого импорта, заполненный текущими значениями каталога: продавец правит то, что есть */
 export function importTemplate(kind: ImportKind, world: StandWorld, m: Messages, context: ImportPlanContext = {}): ImportTemplate {
@@ -634,7 +635,7 @@ export function importTemplate(kind: ImportKind, world: StandWorld, m: Messages,
       example = [`# ${t.exampleKey}`, t.exampleTitle, t.exampleColor];
       break;
   }
-  return { fileName: `${IMPORT_FILE_NAMES[kind]}-template`, header, example, notes: t.notes[kind], rows };
+  return { fileName: `${IMPORT_FILE_NAMES[kind]}Template`, header, example, notes: t.notes[kind], rows };
 }
 
 // ------------------------------------------------------------------------------------------------------------------- экран

@@ -18,7 +18,7 @@ export { OFFER_CHOICES } from './compliance.ts';
 export { catalogPageOf, LIST_PAGE_DEFAULT, LIST_PAGE_MAX, listQuery, pageOf, parseListQuery, selectionAfterPaging, type ListQuery, type PageInfo } from './page.ts';
 export { FEED_MAX_DAYS, FEED_PAGE_MAX, FEED_PERIODS_DAYS, SEARCH_FILTER_LIMIT, FEED_STATUS_GROUPS, parseFeedQuery, priceFeed, feedPageQuery, feedItemOf, type FeedItem, type FeedQuery, type FeedStatusGroup, type PriceFeedView } from './price-feed.ts';
 export { dangerousReport, HOT_DECISIONS_DAYS, REPORT_PERIODS_DAYS, type DangerousItem, type DangerousReportView } from './dangerous-report.ts';
-export { parsePeriod, PERIOD_PRESETS, periodDays, periodPhrase, periodRange, periodSearch, zonedDate, zonedDayStart, type Period, type PeriodPreset, type PeriodRange } from './period.ts';
+export { parsePeriod, PERIOD_PRESETS, periodDays, periodExactText, periodPhrase, periodRange, periodSearch, zonedDate, zonedDayStart, type Period, type PeriodPreset, type PeriodRange } from './period.ts';
 export { complianceView, discountCheckView, historyDepthView, PRICE_EVIDENCE_HEADER, priceEvidenceRows, type ComplianceRow, type ComplianceView, type DiscountCheckView, type HistoryDepthView, type OfferDepthRow } from './compliance.ts';
 // Шаг 99 [Р-224, Р-225]: импорты продавца — схемы колонок, шаблон, примерка с отпечатком, экран, отчёт и история
 export {
@@ -51,7 +51,7 @@ export { DECISION_CAUSES, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETU
 export {
   amountText, AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, auditExportRows, changePercent, dateInZone, exportPeriodPart, decisionExportRows, EXPORT_ABOUT_SHEET, EXPORT_FORMATS, EXPORT_HEADERS, EXPORT_MAX_ROWS,
   EXPORT_NUMERIC_COLUMNS, EXPORT_SCREEN_TITLES, EXPORT_SCREENS, exportAboutLines, exportFileName, feedExportRows, importExportRows, isoInZone, offerExportRows, competitorExportRows, exportHeaders, OFFER_BUYBOX_HEADERS, protectionExportRows,
-  stockExportRows, workspaceSlug, type ExportAbout, type ExportFormat, type ExportScreen,
+  stockExportRows, FILE_BRAND, fileNamePart, workspaceFilePart, brandedFileName, demoFileName, EXPORT_REPORT_NAMES, exportPeriodName, exportFilterParts, readableHeader, type ExportAbout, type ExportFormat, type ExportScreen,
 } from './screen-export.ts';
 export type { ExportRef } from './export-ref.ts';
 export { auditCards } from './stop.ts';

@@ -2022,6 +2022,7 @@ export const de: Messages = {
       clipped: (days: number) => `Hier werden nur die letzten ${days} Tage aufbewahrt: frühere Tage werden nicht gezeigt.`,
       // Шаг 172 (#34): «с момента» — окно Daily Overview от прошлого визита
       since: (when: string) => `seit ${when}`,
+      exact: (from: string, to: string) => `Von ${from} bis ${to}`, now: 'jetzt',
     },
     /** Шаг 99 [Р-224, Р-225]: импорты продавца — заголовки колонок файла английские во всех языках; пояснение — на языке пространства */
     imports: {

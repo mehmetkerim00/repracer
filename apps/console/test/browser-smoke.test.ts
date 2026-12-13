@@ -6083,3 +6083,85 @@ test('step 199 (#19, #08, #12, #10, #22): Health in short with details, row numb
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 200 (наблюдение Мердана #05): «Today» и «Last 24 hours» остаются оба; под полем «Period» — точный интервал тем же окном, что
+ * считает сервер: «Today» — от полуночи пространства до сейчас, «Last 24 hours» — ровно сутки назад до сейчас. Price changes и
+ * Protections; обе темы, 1440 и 375 — подпись видна целиком и нейтральна (цвет пояснений поля)
+ */
+test('step 200 (#05): under «Period» the exact interval — Today from the workspace midnight, Last 24 hours exactly a day back — light and dark, 1440 and 375', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const shots = process.env.REPRACER_SMOKE_SHOTS ?? null;
+  const t = en.ui.period;
+  currentApi = euApi;
+  const offsetOf = (label: string) => {
+    const m = /^UTC(?:([+−-])(\d{1,2})(?::(\d\d))?)?$/.exec(label);
+    assert.ok(m, `a zone label: ${label}`);
+    return m[1] ? (m[1] === '+' ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) : 0;
+  };
+  // Дата и минута в поясе подписи — как их пишет консоль («Dec 13, 2026», «10:42»); минута — с запасом на ход часов между запросом и проверкой
+  const dayText = (ms: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(ms));
+  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+  const near = (fromMs: number) => [0, 1, 2, 3].map((k) => fromMs - k * 60_000);
+  const choose = async (preset: 'today' | '24h') => {
+    await b.evaluate(`(document.querySelector('.drp-trigger').click(), true)`);
+    await b.evaluate(`([...document.querySelectorAll('.drp-presets button')].find((x) => x.textContent.trim() === ${JSON.stringify(t.presetsLong[preset])}).click(), true)`);
+    await new Promise((x) => setTimeout(x, 150));
+    await b.evaluate(`(document.querySelector('.drp-foot button.primary').click(), true)`);
+    await settled(b, `period ${preset}`);
+  };
+  const exact = () => b.evaluate<string>(`document.querySelector('.period-exact')?.textContent.trim() ?? ''`);
+  const problems: string[] = [];
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (route: string) => { await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`); await settled(b, route); };
+    for (const route of ['feed', 'protections']) {
+      await go(route);
+      await choose('today');
+      const today = await exact();
+      const mt = /^From (\w{3} \d{1,2}, \d{4}), 00:00 (UTC\S*) to now$/.exec(today);
+      if (!mt) problems.push(`${route} Today: «${today}»`);
+      else if (!near(Date.now() + offsetOf(mt[2]!) * 60_000).map(dayText).includes(mt[1]!)) problems.push(`${route} Today: not today in its zone — «${today}»`);
+      await choose('24h');
+      const day = await exact();
+      const m24 = /^From (\w{3} \d{1,2}, \d{4}), (\d\d:\d\d) (UTC\S*) to now$/.exec(day);
+      if (!m24) problems.push(`${route} Last 24 hours: «${day}»`);
+      else {
+        const start = near(Date.now() - 86_400_000 + offsetOf(m24[3]!) * 60_000);
+        if (!start.some((ms) => dayText(ms) === m24[1] && clock(ms) === m24[2])) problems.push(`${route} Last 24 hours: not exactly a day back — «${day}»`);
+      }
+    }
+    // Вид: обе темы, 1440 и 375 — подпись под полем видна целиком, в границах поля, цветом пояснений поля
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const width of [1440, 375]) {
+        await b.setViewport(width, 900);
+        await go('feed');
+        const look = await b.evaluate<{ text: string; inField: boolean; color: string; caption: string; wraps: boolean }>(`(() => {
+          const el = document.querySelector('.period-exact'); const field = el?.closest('.field'); const r = el?.getBoundingClientRect(); const f = field?.getBoundingClientRect();
+          const caption = field?.querySelector('.field-caption');
+          return { text: el?.textContent.trim() ?? '', inField: !!r && !!f && r.width > 0 && r.left >= f.left - 1 && r.right <= f.right + 1,
+            color: el ? getComputedStyle(el).color : '', caption: caption ? getComputedStyle(caption).color : '', wraps: document.documentElement.scrollWidth > window.innerWidth + 1 };
+        })()`);
+        if (!/^From .+ to now$/.test(look.text)) problems.push(`${scheme} ${width}: the exact interval is shown — «${look.text}»`);
+        if (!look.inField) problems.push(`${scheme} ${width}: the exact interval stays inside its field`);
+        if (look.color !== look.caption) problems.push(`${scheme} ${width}: the exact interval is a neutral field caption — ${look.color} vs ${look.caption}`);
+        if (look.wraps) problems.push(`${scheme} ${width}: the page scrolls sideways`);
+        if (shots) { const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync(shots, { recursive: true }); writeFileSync(`${shots}/${scheme}-${width}-period-exact.jpg`, await b.screenshot()); }
+      }
+    }
+  } finally {
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { messagesFor, parsePeriod, periodDays, periodPhrase, periodRange, zonedDayStart } from './index.ts';
+import { messagesFor, parsePeriod, periodDays, periodExactText, periodPhrase, periodRange, zonedDayStart } from './index.ts';
 
 const q = (s: string) => parsePeriod(new URLSearchParams(s));
 
@@ -104,4 +104,27 @@ test('step 195 (P0): «Last 24 hours» is exactly 86 400 000 ms back from now �
   const today = periodRange({ preset: 'today' }, '2026-11-02T04:59:59.999Z', 'America/New_York', 30).since;
   const last24 = periodRange({ preset: '24h' }, '2026-11-02T04:59:59.999Z', 'America/New_York', 30).since;
   assert.ok(Date.parse(today) < Date.parse(last24), 'the 25-hour day starts before 24 hours ago');
+});
+
+/**
+ * Шаг 200 (наблюдение Мердана #05): «Today» и «Last 24 hours» остаются оба; под полем — точный интервал тем же окном, что считает сервер,
+ * в поясе пространства: «Today» — от местной полуночи до сейчас, «Last 24 hours» — ровно сутки назад до сейчас, свой диапазон — до последней
+ * минуты последнего дня. 15:42 UTC 13 декабря — 10:42 в Нью-Йорке (UTC−5)
+ */
+test('step 200 (#05): under the period the exact interval — Today from the local midnight, Last 24 hours exactly a day back, a range to its last minute', () => {
+  const now = '2026-12-13T15:42:30.000Z';
+  const tz = 'America/New_York';
+  const en = messagesFor('en', { timeZone: tz });
+  const exact = (p: Parameters<typeof periodExactText>[0]) => periodExactText(p, now, tz, 90, en);
+  assert.equal(exact({ preset: 'today' }), 'From Dec 13, 2026, 00:00 UTC−5 to now');
+  assert.equal(exact({ preset: '24h' }), 'From Dec 12, 2026, 10:42 UTC−5 to now');
+  assert.equal(exact({ preset: '7d' }), 'From Dec 6, 2026, 10:42 UTC−5 to now');
+  assert.equal(exact({ from: '2026-12-01', to: '2026-12-07' }), 'From Dec 1, 2026, 00:00 UTC−5 to Dec 7, 2026, 23:59 UTC−5');
+  assert.equal(exact({ from: '2026-12-10', to: '2026-12-13' }), 'From Dec 10, 2026, 00:00 UTC−5 to now', 'a range that ends today ends now');
+  // Сутки перехода часов: 1 ноября 2026 в Нью-Йорке — 25 часов, конец дня — 23:59 по местным часам (UTC−5), начало — 00:00 (UTC−4)
+  assert.equal(exact({ from: '2026-11-01', to: '2026-11-01' }), 'From Nov 1, 2026, 00:00 UTC−4 to Nov 1, 2026, 23:59 UTC−5');
+  // Глубже хранения — от первого хранимого момента, а не от выбранного дня
+  assert.equal(periodExactText({ from: '2026-09-01', to: '2026-09-02' }, now, tz, 30, en).startsWith('From Nov 13, 2026, 10:42 UTC−5'), true);
+  assert.equal(periodExactText({ preset: 'today' }, now, tz, 90, messagesFor('fr', { timeZone: tz })).startsWith('Du '), true);
+  assert.equal(periodExactText({ preset: 'today' }, now, tz, 90, messagesFor('es', { timeZone: tz })).endsWith(' hasta ahora'), true);
 });

@@ -34,14 +34,16 @@ export interface ScreenExportQuery {
 export interface ScreenExportParams {
   screen: ExportScreen;
   format: ExportFormat;
-  /** Имя рабочего пространства — в имени файла и на листе «About this export» */
+  /** Имя рабочего пространства — на листе «About this export» (и в имени файла, если нет `fileWorkspace`) */
   workspace: string;
+  /** Шаг 200 (#06): пространство в имени файла; у главного демо — пусто: его называет метка DEMO, как в примерах Мердана */
+  fileWorkspace?: string;
   /** Кто выгрузил — имя или адрес человека, как его назвал вход */
   exportedBy: string;
   /** Когда нажата кнопка (часы сервера, ISO UTC) */
   exportedAt: string;
-  /** Часть имени файла: даты периода или дата выгрузки */
-  periodPart: string;
+  /** Период частями имени файла (`exportPeriodName`); строка — у заданий, созданных до шага 200 */
+  periodPart: readonly string[] | string;
   /** Период экрана; null — состояние на момент выгрузки (Offers, Inventory) */
   period: { since: string | null; until: string | null } | null;
   /** Фильтры экрана словами файла и события аудита */

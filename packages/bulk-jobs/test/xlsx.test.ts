@@ -64,3 +64,43 @@ test('step 99 (Р-145): the executor builds the workbook — base64 in the datab
   // На листе данных — заголовок, пример и строки; пояснение — только на листе справки
   assert.deepEqual(parseXlsx(bytes).rows, [['sku', 'unit_cost'], ['# example: ABC-123', '1.00'], ['A-1', '7.50']]);
 });
+
+/**
+ * Шаг 200 (наблюдение Мердана #06): у файла демо-тенанта метка DEMO одна — «TMPrice_DEMO_…», и слово «Demo» в начале имени пространства
+ * после неё не повторяется; на листе данных XLSX — читаемые подписи (и «Demo» у колонки метки), в CSV — технические заголовки
+ */
+test('step 200 (#06): one DEMO mark in a branded name; XLSX shows readable headings, CSV keeps the technical ones', async () => {
+  const fileOf = async (demo: boolean, format: 'csv' | 'xlsx') => {
+    const saved: Array<{ fileName: string; content: string }> = [];
+    let claims = 0;
+    const job = {
+      jobId: 'bf000000-0000-4000-8000-000000000992', kind: 'SCREEN_EXPORT', status: 'RUNNING', params: {}, phase: 'PREPARING', totalItems: null, doneItems: 0,
+      result: null, errorCode: null, attempts: 1, createdWithMfa: false, createdByMembershipId: 'm-1', createdByUserId: 'u-1', createdAt: '2026-12-08T17:40:00.000Z',
+      startedAt: null, finishedAt: null, leaseOwner: 'worker', leaseUntil: '2026-12-08T17:41:00.000Z', leaseExpired: false,
+    } as BulkJobRow;
+    const store = {
+      async tenantIsDemo() { return demo; },
+      async claimBulkJob() { claims += 1; return claims === 1 ? job : null; },
+      async updateBulkJobProgress() { return true; },
+      async finishBulkJob() { return true; },
+      async saveBulkJobArtifact(_t: string, _j: string, a: { fileName: string; content: string }) { saved.push({ ...a }); },
+    } as unknown as PricingStore;
+    const handlers: BulkJobHandlers = {
+      async SCREEN_EXPORT() {
+        return { total: 1, async run(_p, produce) {
+          return { ...await produce({ fileName: 'TMPrice_Demo-store-Amazon-US_AuditLog_Today_2026-12-08', header: ['time', 'event_id'], displayHeader: ['Time', 'Event ID'],
+            rows: [['2026-12-08T12:40:00-05:00', 'e-1']], format }) };
+        } };
+      },
+    };
+    await runNextBulkJob({ store, tenantId: '10000000-0000-4000-8000-000000000992', owner: 'worker', handlers });
+    return saved[0]!;
+  };
+  const demoCsv = await fileOf(true, 'csv');
+  assert.equal(demoCsv.fileName, 'TMPrice_DEMO_Store-Amazon-US_AuditLog_Today_2026-12-08.csv');
+  assert.match(demoCsv.content.replace(/^﻿/, ''), /^time,event_id,demo\r?\n/, 'CSV keeps the technical headers');
+  const demoXlsx = await fileOf(true, 'xlsx');
+  assert.equal(demoXlsx.fileName, 'TMPrice_DEMO_Store-Amazon-US_AuditLog_Today_2026-12-08.xlsx');
+  assert.deepEqual(parseXlsx(Buffer.from(demoXlsx.content, 'base64')).rows[0], ['Time', 'Event ID', 'Demo'], 'XLSX shows readable headings');
+  assert.equal((await fileOf(false, 'csv')).fileName, 'TMPrice_Demo-store-Amazon-US_AuditLog_Today_2026-12-08.csv', 'no mark for an ordinary tenant');
+});

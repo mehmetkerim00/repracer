@@ -161,6 +161,27 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
 6. **Recommendation.** Keep Standard as it is for the pilot, and lower Comfortable to the earlier padding (~96 px → closer to your
    80 px) only if pilot sellers ask. If you prefer your 56–64 px for Standard, we move Enable / Turn off into «⋯» — your decision.
 
+## #06. Export file names: the workspace in the name, and the spelling «TMPrice» — Decision
+
+1. **Why it exists.** You asked for meaningful file names that name the report and the filters, with one DEMO mark (#06). This is done:
+   `TMPrice_DEMO_AuditLog_Today_2026-12-08.csv`, `TMPrice_DEMO_AuditLog_Last24Hours_2026-12-08_174000Z.xlsx`,
+   `TMPrice_DEMO_AuditLog_Last30Days_2026-11-08_to_2026-12-08.csv` — for every screen export, import template, import error report and
+   price evidence file. Two details differ from your examples and need your answer.
+2. **The client's problem.** An agency downloads files from several workspaces into one folder; a file must say whose data it holds.
+3. **How it works.**
+   - *The workspace name is part of the file name* for every workspace except the main demo:
+     `TMPrice_Blue-Ridge-Trading_Offers_AsOf_2026-12-13_154200Z_NeedsAttention-NoUnitCost.csv`. The main demo has none — the DEMO mark
+     names it, exactly as in your examples. A demo seller with its own name keeps it after the mark, without repeating «Demo»:
+     `TMPrice_DEMO_Store-Amazon-US_…` for «Demo store — Amazon US».
+   - *The brand is spelled «TMPrice»*, as in the product and in your own report files («TMPrice_QA-A_Bug_Report_1.0.pdf»); your examples
+     wrote «TMprice».
+4. **Why this way.** Without the workspace, files of two sellers from the same day have the same name, and the browser saves the second
+   as «(1)». The spelling follows the brand rule of the console.
+5. **Is there something simpler?**
+   - *Exactly your examples* — no workspace name and «TMprice». One line each to change; files of different workspaces then differ only
+     inside the file (the «About this export» sheet of an XLSX names the workspace; a CSV does not).
+6. **Recommendation.** Keep the workspace name and «TMPrice». If you prefer your examples literally, we change it in one step.
+
 ## «Unavailable for purchase» and «Unpublished» do not stop price writes — Explanation
 
 1. **Why it exists.** Amazon can stop selling a listing («Unavailable for purchase on Amazon», formerly «Not buyable»), and Walmart can unpublish an offer because the same product is

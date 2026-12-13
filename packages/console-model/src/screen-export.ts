@@ -8,6 +8,7 @@ import { effectiveFloor } from './bounds.ts';
 import type { DangerousItem, FloorHoldItem } from './dangerous-report.ts';
 import type { ExportRef } from './export-ref.ts';
 import type { Messages } from './i18n/index.ts';
+import type { Period } from './period.ts';
 import { importHistoryView, secondsOf } from './imports.ts';
 import { feedItemOf } from './price-feed.ts';
 import { strategyLabel, type ProductRow } from './products.ts';
@@ -282,15 +283,99 @@ export function auditExportRows(world: StandWorld, m: Messages, timeZone: string
 
 // ------------------------------------------------------------------------------------------------- файл
 
-/** Рабочее пространство в имени файла: строчными, через дефис, без знаков */
-export function workspaceSlug(name: string): string {
-  const slug = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
-  return slug === '' ? 'workspace' : slug;
+/**
+ * Шаг 200 (наблюдение Мердана #06): имя файла — одно правило у всех выгрузок: «TMPrice_<пространство>_<отчёт>_<период>[_<фильтры>]».
+ * Части — через «_», слова внутри части — через «-»; имя говорит, что за отчёт, за какой период и с какими фильтрами, не открывая файла.
+ * Пространство в имени — чтобы файлы агентства из разных пространств не путались; у главного демо его нет (как в примерах Мердана) —
+ * демо называет метка DEMO, её ставит исполнитель [Р-151, Р-145]. Расширение ставит исполнитель по виду содержимого
+ */
+export const FILE_BRAND = 'TMPrice';
+
+/** Часть имени: латиница и цифры, слова — через дефис; ни точки (исполнитель принял бы её за расширение), ни «_» (разделитель частей) */
+export function fileNamePart(text: string): string {
+  return text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
 }
 
-/** Имя файла: «<workspace>-<screen>-<period>» (расширение ставит исполнитель по виду содержимого [Р-145]) */
-export function exportFileName(workspace: string, screen: ExportScreen, period: string): string {
-  return `${workspaceSlug(workspace)}-${screen}-${period}`;
+/**
+ * Пространство частью имени: пустое — у главного демо (его называет метка DEMO); имя, от которого после латиницы ничего не осталось
+ * (кириллица, иероглифы), — «Workspace», как прежнее правило шага 104, а не пропуск: иначе файл агентства теряет, чьё он
+ */
+export function workspaceFilePart(name: string): string {
+  return name.trim() === '' ? '' : fileNamePart(name) || 'Workspace';
+}
+
+/** Имя из частей: бренд первым, пустые части пропускаются */
+export function brandedFileName(parts: readonly string[]): string {
+  return [FILE_BRAND, ...parts.map(fileNamePart).filter((x) => x !== '')].join('_');
+}
+
+/**
+ * Метка демо — одна [Р-151]: «TMPrice_DEMO_…»; слово «Demo» в начале имени пространства после метки не повторяется («Demo store — Amazon US»
+ * → «TMPrice_DEMO_Store-Amazon-US_…»). Имя не по правилу бренда (старые виды файлов) — приставкой «DEMO_», как прежде
+ */
+export function demoFileName(name: string): string {
+  const brand = `${FILE_BRAND}_`;
+  if (!name.startsWith(brand)) return `DEMO_${name}`;
+  const rest = name.slice(brand.length).replace(/^demo(?:-|_(?=.))/i, '');
+  return `${brand}DEMO_${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
+}
+
+/** Отчёт в имени файла — по экрану */
+export const EXPORT_REPORT_NAMES: Readonly<Record<ExportScreen, string>> = {
+  'price-changes': 'PriceChanges', decisions: 'AllDecisions', 'stopped-by-people': 'StoppedByPeople', 'prevented-by-rules': 'PreventedByRules', offers: 'Offers',
+  'offer-competitors': 'OfferCompetitors', inventory: 'Inventory', imports: 'ImportHistory', 'audit-log': 'AuditLog',
+};
+
+/** Момент UTC частями имени: «2026-12-08», «174000Z» — как в примере Мердана «Last24Hours_2026-12-08_174000Z» */
+function utcStamp(instant: string): [string, string] {
+  const iso = new Date(Math.floor(Date.parse(instant) / 1000) * 1000).toISOString();
+  return [iso.slice(0, 10), `${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z`];
+}
+
+/**
+ * Период частями имени: «Today_<дата>», «Last24Hours_<дата>_<время>Z» (конец окна, UTC), «Last7Days_<с>_to_<по>», «Last30Days_<с>_to_<по>»,
+ * свой диапазон — «<с>_to_<по>» (один день — одна дата), «Since_<дата>_<время>Z» (с прошлого визита), вся лента — «AllKept_to_<дата>»;
+ * состояние на момент выгрузки (Offers, Inventory) — «AsOf_<дата>_<время>Z». Дни — в поясе пространства (шаг 191, A5), моменты — UTC
+ */
+export function exportPeriodName(window: { period: Period | null; since: string | null; until: string | null } | null, now: string, timeZone: string | null): string[] {
+  if (window === null) return ['AsOf', ...utcStamp(now)];
+  const p = window.period;
+  const days = exportPeriodPart(window.since, window.until, now, timeZone).split('_');
+  const fromTo = days.length === 1 ? days : [days[0]!, 'to', days[1]!];
+  if (p && 'preset' in p) {
+    if (p.preset === 'today') return ['Today', dateInZone(now, timeZone)];
+    if (p.preset === '24h') return ['Last24Hours', ...utcStamp(now)];
+    return [p.preset === '7d' ? 'Last7Days' : 'Last30Days', ...fromTo];
+  }
+  if (p && 'since' in p) return ['Since', ...utcStamp(window.since ?? p.since)];
+  if (days[0] === 'all') return ['AllKept', 'to', days[1]!];
+  return fromTo;
+}
+
+/** Фильтры, которые в имени не нужны: порядок и колонки не меняют, какие строки в файле */
+const NAMELESS_FILTERS = new Set(['sort', 'buy_box_columns']);
+const pascal = (code: string) => code.toLowerCase().split(/[_\s]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+
+/** Фильтры экрана частями имени: «NeedsAttention-NoUnitCost», «Storefront-amazon-com», «Search-mug» */
+export function exportFilterParts(filters: Readonly<Record<string, string>>): string[] {
+  return Object.entries(filters).filter(([k, v]) => v !== '' && !NAMELESS_FILTERS.has(k))
+    .map(([k, v]) => `${pascal(k)}-${/^[A-Z][A-Z0-9_]*$/.test(v) ? pascal(v) : fileNamePart(v)}`);
+}
+
+/** Имя файла выгрузки экрана; расширение ставит исполнитель по виду содержимого [Р-145] */
+export function exportFileName(workspace: string, screen: ExportScreen, period: readonly string[], filters: Readonly<Record<string, string>> = {}): string {
+  return brandedFileName([workspaceFilePart(workspace), EXPORT_REPORT_NAMES[screen], ...period, ...exportFilterParts(filters)]);
+}
+
+/**
+ * Шаг 200 (#06): заголовки колонок — технические в CSV (их читают программы, они стабильны), читаемые в XLSX (его читает человек):
+ * «decision_id» → «Decision ID», «change_percent» → «Change %», «buy_box_share_7d» → «Buy Box share 7d»
+ */
+const HEADER_WORDS: Readonly<Record<string, string>> = { id: 'ID', sku: 'SKU', url: 'URL', gtin: 'GTIN', sha256: 'SHA-256', percent: '%', '7d': '7d' };
+export function readableHeader(header: string): string {
+  const words = header.replace(/buy_box/g, 'Buy Box').split('_').filter(Boolean).map((w) => HEADER_WORDS[w] ?? w);
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Что сказано в файле о выгрузке — лист «About this export» книги XLSX; английский, как заголовки */

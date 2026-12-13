@@ -126,7 +126,7 @@ test('step 99 (Р-224, E): the template is prefilled, reads back unchanged, and 
   const owner = await login('OWNER');
   const { file } = await template(owner, 'COSTS', 'csv');
   assert.equal(file.contentType, 'text/csv');
-  assert.match(file.fileName, /^unit-costs-template\.csv$/);
+  assert.match(file.fileName, /^TMPrice_[A-Za-z0-9-]+_UnitCostsTemplate\.csv$/, file.fileName);
   const table = readTable(Buffer.from(String(file.content)));
   assert.deepEqual(table.rows[0], IMPORT_SCHEMAS.COSTS.map((s) => s.field), 'первая строка — заголовки по-английски');
   assert.equal(table.rows[1]![0], '# example: ABC-123', 'вторая — пример, закомментированный «#»');
@@ -259,7 +259,7 @@ test('step 99: an import apply in its one transaction is shown as busy — a spi
 test('step 112 [Р-238]: Product details — the template per product, check and apply without a second factor; Offers and the Offers file carry the color', async () => {
   const owner = await login('OWNER');
   const { file } = await template(owner, 'PRODUCTS', 'csv');
-  assert.match(file.fileName, /^product-details-template\.csv$/);
+  assert.match(file.fileName, /^TMPrice_[A-Za-z0-9-]+_ProductDetailsTemplate\.csv$/, file.fileName);
   const table = readTable(Buffer.from(String(file.content)));
   assert.deepEqual(table.rows[0], ['sku', 'title', 'color']);
   const data = importDataRows(table).map((r) => [...r.cells]);

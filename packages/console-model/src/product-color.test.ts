@@ -52,7 +52,7 @@ test('step 112 [Р-238]: the Product details template — one row per product (n
   const tpl = importTemplate('PRODUCTS', w, en);
   assert.deepEqual(tpl.header, ['sku', 'title', 'color']);
   assert.deepEqual(tpl.rows, [['SYN-MUG', 'Travel mug', 'grey'], ['SYN-LAMP', 'Desk lamp', '']], 'two offers of one product — one row');
-  assert.equal(tpl.fileName, 'product-details-template');
+  assert.equal(tpl.fileName, 'ProductDetailsTemplate', 'the report part; the executor adds TMPrice and the workspace (step 200)');
   assert.deepEqual(IMPORT_SCHEMAS.PRODUCTS.map((s) => s.field), ['sku', 'title', 'color']);
 });
 

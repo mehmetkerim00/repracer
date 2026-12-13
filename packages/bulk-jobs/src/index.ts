@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { systemClock } from '@repracer/channel-port';
-import { csvOf } from '@repracer/console-model';
+import { csvOf, demoFileName } from '@repracer/console-model';
 import { XLSX_CONTENT_TYPE, type BulkJobKind, type BulkJobPhase, type BulkJobRow, type PricingStore } from '@repracer/pricing-pipeline';
 import { xlsxOf } from './xlsx.ts';
 
@@ -41,9 +41,14 @@ export interface BulkJobFile {
   sheets?: { data: string; help: string; helpLines: readonly string[] };
   /** Шаг 104 [Р-229]: колонки чисел по имени заголовка — в XLSX числовые ячейки (в CSV число и так без защиты от формул) */
   numericColumns?: readonly string[];
+  /**
+   * Шаг 200 (#06): подписи колонок листа данных XLSX для человека («Decision ID» вместо «decision_id»); CSV и числовые колонки — по
+   * техническим `header`. Только у выгрузок экранов: шаблон импорта возвращается в импорт и держит технические заголовки
+   */
+  displayHeader?: readonly string[];
 }
 
-/** Р-151: метка файла демо-тенанта — в имени и в каждой строке */
+/** Р-151: метка файла демо-тенанта — в имени и в каждой строке; имя по правилу бренда (шаг 200) — «TMPrice_DEMO_…», иное — приставкой */
 export const DEMO_FILE_PREFIX = 'DEMO_';
 export const DEMO_ROW_MARK = 'DEMO: synthetic data, not a real channel';
 
@@ -174,7 +179,8 @@ export async function runNextBulkJob(options: BulkJobRunnerOptions): Promise<{ j
     const demo = await store.tenantIsDemo(tenantId);
     const produce: ProduceBulkJobFile = async (declared) => {
       const file: BulkJobFile = demo
-        ? { ...declared, fileName: `${DEMO_FILE_PREFIX}${declared.fileName}`, header: [...declared.header, 'demo'], rows: declared.rows.map((r) => [...r, DEMO_ROW_MARK]) }
+        ? { ...declared, fileName: demoFileName(declared.fileName), header: [...declared.header, 'demo'], rows: declared.rows.map((r) => [...r, DEMO_ROW_MARK]),
+          ...(declared.displayHeader ? { displayHeader: [...declared.displayHeader, 'Demo'] } : {}) }
         : declared;
       /**
        * Шаг 99 [Р-224]: книга XLSX — тот же единственный путь: строки объявляет обработчик, байты делает исполнитель. В базе книга лежит
@@ -182,7 +188,7 @@ export async function runNextBulkJob(options: BulkJobRunnerOptions): Promise<{ j
        */
       if (file.format === 'xlsx') {
         await progress(0, 'PRODUCING');
-        const data = [file.header, ...(file.comments ?? []).filter((c) => c.onDataSheet).map((c) => c.cells), ...file.rows];
+        const data = [file.displayHeader ?? file.header, ...(file.comments ?? []).filter((c) => c.onDataSheet).map((c) => c.cells), ...file.rows];
         const sheets = file.sheets ?? { data: 'Data', help: 'Help', helpLines: [] };
         const bytes = xlsxOf([
           { name: sheets.data, rows: data, header: true, numeric: new Set(file.header.flatMap((h, i) => (file.numericColumns?.includes(h) ? [i] : []))) },

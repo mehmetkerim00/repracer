@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { humanDate, monthDay, nameTag, PERIOD_PRESETS, type Period } from '@repracer/console-model';
+import { humanDate, monthDay, nameTag, PERIOD_PRESETS, periodExactText, type Period } from '@repracer/console-model';
 import { useMessages } from './components.tsx';
 import { Field, FormActions } from './forms.tsx';
 import { Octicon } from './icons.tsx';
@@ -284,8 +284,11 @@ export function DateRangePicker({ id, value, onChange, maxDays = 30, 'aria-descr
  */
 export function PeriodPicker({ value, onChange, maxDays = 30 }: { value: Period; onChange: (period: Period) => void; maxDays?: number }) {
   const m = useMessages();
+  const zone = useContext(ZoneContext);
+  // Шаг 200 (#05): под полем — точный интервал тем же окном, что считает сервер («Today» — от полуночи пространства, «Last 24 hours» — сутки назад)
+  const now = new Date(Date.now()).toISOString(); // real-clock: интервал периода продавца — «до сейчас» по часам браузера, как календарь выше
   return (
-    <Field label={m.ui.period.label}>
+    <Field label={m.ui.period.label} caption={<span className="period-exact">{periodExactText(value, now, zone, maxDays, m)}</span>}>
       <DateRangePicker value={value} onChange={onChange} maxDays={maxDays} />
     </Field>
   );

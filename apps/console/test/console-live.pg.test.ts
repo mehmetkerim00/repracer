@@ -458,7 +458,8 @@ test('Р-136: экспорт доказательной истории цен з
   assert.equal(byLink.status, 401, 'переход по ссылке без заголовка файл не отдаёт — и не отдаёт его никому постороннему');
   const download = await consoleDownload('compliance/evidence (скачивание файла клиентом консоли)', api('jobs', `${whole.jobId}/artifact`));
   assert.equal(download.contentType, 'text/csv');
-  assert.match(download.fileName, /^price-evidence_/, 'имя файла приходит от сервера, а не придумано экраном');
+  // Шаг 200 (#06): имя по общему правилу — «TMPrice_<пространство>_PriceEvidence_<с>_to_<по>»
+  assert.match(download.fileName, /^TMPrice_[A-Za-z0-9-]+_PriceEvidence_\d{4}-\d{2}-\d{2}(_to_\d{4}-\d{2}-\d{2})?\.csv$/, `имя файла приходит от сервера, а не придумано экраном: ${download.fileName}`);
   // Файл — это файл, а не JSON: он не проходит через разбор экрана и не обязан помещаться в предел ответа экрана
   assert.ok(download.bytes > RESPONSE_LIMIT_BYTES, `файл доказательства на каталог: ${Math.round(download.bytes / 1024 / 1024)} МБ`);
   // Доказательство по одному предложению — так им и пользуются в споре
@@ -489,7 +490,8 @@ test('Р-142: отчёт об импорте и выгрузка ленты це
   const report = await consoleDownload('imports (скачивание отчёта примерки клиентом консоли)', api('jobs', `${checked.jobId}/artifact`));
   assert.equal(report.contentType, 'text/csv');
   // Имя файла продавец видит в своих «Загрузках»: расширение исходной выгрузки не удваивается (`report.csv.csv`)
-  assert.equal(report.fileName, 'unit-costs-errors_report.csv', `имя файла отчёта: ${report.fileName}`);
+  // Шаг 200 (#06): «TMPrice_<пространство>_UnitCostsImportErrors_<имя загруженного файла>»
+  assert.match(report.fileName, /^TMPrice_[A-Za-z0-9-]+_UnitCostsImportErrors_report\.csv$/, `имя файла отчёта: ${report.fileName}`);
   const reportLines = report.text.trim().split('\n');
   assert.equal(reportLines[0], 'line,sku,column,problem,problem_text');
   assert.equal(reportLines.length, checked.view.counts.rejected + 1, 'строк в файле столько же, сколько названо на ЭКРАНЕ примерки');

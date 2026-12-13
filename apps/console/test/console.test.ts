@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
-import { boundsView, describe, NO_SELECTION, EXPORT_HEADERS, EXPORT_MAX_ROWS, messagesFor, type ConnectionsView, type EnableResultView, type OnboardingView, type StockView, type DecisionListView, type BulkJobView, type ComplianceView, type CompetitionView, type UnchangedView, type ReadinessView, type OverviewView, type ImportCheckView, type DiscountCheckView, type BoundsDiffView, type BoundsView, type DangerousReportView, type DecisionListItem, type DecisionTrace, type Locale, type PriceFeedView, type ProductListView, type RejectedView, type StopPlan, type StopView, type StrategyListView, type StrategyPreviewView } from '@repracer/console-model';
+import { boundsView, describe, NO_SELECTION, EXPORT_HEADERS, EXPORT_MAX_ROWS, fileNamePart, messagesFor, readableHeader, type ConnectionsView, type EnableResultView, type OnboardingView, type StockView, type DecisionListView, type BulkJobView, type ComplianceView, type CompetitionView, type UnchangedView, type ReadinessView, type OverviewView, type ImportCheckView, type DiscountCheckView, type BoundsDiffView, type BoundsView, type DangerousReportView, type DecisionListItem, type DecisionTrace, type Locale, type PriceFeedView, type ProductListView, type RejectedView, type StopPlan, type StopView, type StrategyListView, type StrategyPreviewView } from '@repracer/console-model';
 import { buildStandWorlds, memoryStandDirectory, STAND_ACCOUNTS, STAND_AUDIENCE, STAND_ISSUER, type LiveWorld } from '@repracer/contract-tests/stand';
 import { createAuthenticator, staticJwks } from '@repracer/identity';
 import { createTestIssuer } from '@repracer/identity/test-issuer';
@@ -1851,13 +1851,14 @@ test('step 104 (E4) [Р-229]: column headers are English on a Spanish and a Fren
     assert.deepEqual(csv[0], [...EXPORT_HEADERS.decisions], `${locale}: CSV headers in English`);
     const xlsx = await exportFile(owner, id, 'decisions', { period: '30d' }, 'xlsx');
     const book = Buffer.from(xlsx.content, 'base64');
-    assert.deepEqual(parseXlsx(book).rows[0], [...EXPORT_HEADERS.decisions], `${locale}: XLSX headers in English`);
+    // Шаг 200 (#06): в XLSX — читаемые английские подписи («Decision ID»), в CSV — технические, как были
+    assert.deepEqual(parseXlsx(book).rows[0], EXPORT_HEADERS.decisions.map(readableHeader), `${locale}: XLSX headings readable, in English`);
     assert.match(zipEntry(book, 'xl/workbook.xml') ?? '', /<sheet name="Data"[^>]*\/><sheet name="About this export"/);
     const about = zipEntry(book, 'xl/worksheets/sheet2.xml') ?? '';
     for (const line of ['Workspace: ', 'Screen: Price changes — all decisions', 'Period: ', 'Filters: none', 'Exported by: ', `Rows: ${csv.length - 1}`, 'Column headers are always in English']) {
       assert.ok(about.includes(line), `${locale}: «About this export» says ${line}`);
     }
-    assert.match(xlsx.fileName, /^[a-z0-9-]+-decisions-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.xlsx$/, `${locale}: <workspace>-<screen>-<period>.xlsx — ${xlsx.fileName}`);
+    assert.match(xlsx.fileName, /^TMPrice_[A-Za-z0-9-]+_AllDecisions_Last30Days_\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}\.xlsx$/, `${locale}: TMPrice_<workspace>_<report>_<period>.xlsx — ${xlsx.fileName}`);
     const row = csv[1]!;
     assert.match(row[0]!, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/, `${locale}: time is ISO with the zone — ${row[0]}`);
     assert.match(row[csv[0]!.indexOf('price')]!, /^-?\d+\.\d{2}$/, `${locale}: the amount is a number with a point`);
@@ -1866,6 +1867,39 @@ test('step 104 (E4) [Р-229]: column headers are English on a Spanish and a Fren
     const priceColumn = String.fromCharCode(65 + EXPORT_HEADERS.decisions.indexOf('price'));
     assert.match(zipEntry(book, 'xl/worksheets/sheet1.xml') ?? '', new RegExp(`<c r="${priceColumn}2"><v>-?\\d+\\.\\d{2}</v></c>`), `${locale}: the price cell is a number`);
   }
+});
+
+/**
+ * Шаг 200 (наблюдение Мердана #06): имя файла называет отчёт, выбранный период и фильтры — «TMPrice_<пространство>_<отчёт>_<период>[_<фильтры>]»;
+ * так же — шаблон импорта и отчёт об ошибках примерки. Через HTTP, как браузер: задание, исполнитель, файл
+ */
+test('step 200 (#06): file names — TMPrice, the workspace, the report, the period as chosen, the filters; the import template and the error report too', async () => {
+  const id = 'kaufland/pipeline/happy-path';
+  const owner = await login('OWNER', 'en');
+  const worlds = await get<WorldSummary[]>(owner, '/api/worlds');
+  const ws = fileNamePart(worlds.find((w) => w.id === id)!.title);
+  assert.ok(ws.length > 0, `the workspace has a name part: ${ws}`);
+  const name = async (screen: string, query: Record<string, string>, format: 'csv' | 'xlsx' = 'csv') => (await exportFile(owner, id, screen, query, format)).fileName;
+  const d = '\\d{4}-\\d{2}-\\d{2}';
+  const cases: Array<[string, Record<string, string>, string]> = [
+    ['audit-log', { period: 'today' }, `AuditLog_Today_${d}`],
+    ['audit-log', { period: '24h' }, `AuditLog_Last24Hours_${d}_\\d{6}Z`],
+    ['decisions', { period: '7d', outcome: 'REJECTED' }, `AllDecisions_Last7Days_${d}_to_${d}_Outcome-Rejected`],
+    ['price-changes', { from: '2026-10-01', to: '2026-10-01' }, 'PriceChanges_2026-10-01'],
+    ['offers', { attention: 'NO_UNIT_COST', q: 'a' }, `Offers_AsOf_${d}_\\d{6}Z_NeedsAttention-NoUnitCost_Search-a`],
+  ];
+  for (const [screen, query, rest] of cases) {
+    const got = await name(screen, query);
+    assert.match(got, new RegExp(`^TMPrice_${ws}_${rest}\\.csv$`), `${screen} ${JSON.stringify(query)}: ${got}`);
+  }
+  // Шаблон импорта и отчёт об ошибках примерки — тем же правилом; расширение — по содержимому
+  const template = await finishJob(id, await call(owner, 'POST', api(id, 'imports', 'template'), { kind: 'COSTS', format: 'xlsx' }), 'en');
+  const tpl = await liveOf(id).store.bulkJobArtifact(liveOf(id).tenantId, template.jobId);
+  assert.equal(tpl?.fileName, `TMPrice_${ws}_UnitCostsTemplate.xlsx`);
+  const bad = Buffer.from('sku;unit cost;currency\nNO-SUCH-SKU;7,00;EUR\n', 'utf8').toString('base64');
+  const checked = await finishJob(id, await call(owner, 'POST', api(id, 'imports', 'check'), { kind: 'COSTS', fileName: 'kosten.2026.csv', content: bad }), 'en');
+  const report = await liveOf(id).store.bulkJobArtifact(liveOf(id).tenantId, checked.jobId);
+  assert.equal(report?.fileName, `TMPrice_${ws}_UnitCostsImportErrors_kosten-2026.csv`);
 });
 
 /**

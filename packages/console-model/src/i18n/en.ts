@@ -2102,6 +2102,8 @@ export const en = {
       clipped: (days: number) => `Only the last ${days} days are kept here: earlier days are not shown.`,
       // Шаг 172 (#34): «с момента» — окно Daily Overview от прошлого визита
       since: (when: string) => `since ${when}`,
+      // Шаг 200 (#05): точный интервал под полем периода — начало и конец в поясе пространства
+      exact: (from: string, to: string) => `From ${from} to ${to}`, now: 'now',
     },
     /**
      * Шаг 99 [Р-224, Р-225]: импорты продавца — шаблон с текущими значениями, примерка, применение ровно примерки, журнал. Заголовки

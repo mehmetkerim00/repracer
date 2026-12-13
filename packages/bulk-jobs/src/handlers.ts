@@ -16,7 +16,7 @@ import type { BoundsEditInput, BulkJobRow, StrategyPreview } from '@repracer/pri
 import type { StockStore } from '@repracer/stock-sync';
 import type { BulkJobContext, BulkJobHandlers, BulkJobWork } from './index.ts';
 import type { BulkJobPhase } from '@repracer/pricing-pipeline';
-import { EXPORT_ABOUT_SHEET, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_NUMERIC_COLUMNS, EXPORT_SCREENS, exportAboutLines, exportFileName, exportHeaders } from '@repracer/console-model';
+import { brandedFileName, workspaceFilePart, EXPORT_ABOUT_SHEET, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_NUMERIC_COLUMNS, EXPORT_SCREENS, exportAboutLines, exportFileName, exportHeaders, readableHeader } from '@repracer/console-model';
 import { screenExportCount, screenExportRows, type ScreenExportDeps, type ScreenExportParams } from './screen-export.ts';
 
 // Шаг 104 [Р-229]: сервер переводит фильтры экрана в запрос и считает строки тем же путём, что исполнитель
@@ -58,6 +58,8 @@ export interface BulkJobWorldOptions {
 interface ImportFileParams {
   importKind: ImportKind;
   fileName: string;
+  /** Шаг 200 (#06): пространство в имени файла; у главного демо — пусто (его называет метка DEMO) */
+  fileWorkspace?: string;
   content: string;
   encoding?: TableEncoding;
   mapping?: Record<string, unknown>;
@@ -203,7 +205,7 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
      */
     async IMPORT_TEMPLATE(job: BulkJobRow, ctx: BulkJobContext): Promise<BulkJobWork> {
       const m = messagesOfJob(job);
-      const p = job.params as { importKind?: ImportKind; format?: string; stockSourceId?: string };
+      const p = job.params as { importKind?: ImportKind; format?: string; stockSourceId?: string; fileWorkspace?: string };
       if (!p.importKind || !IMPORT_KIND_LIST.includes(p.importKind)) fail('BAD_REQUEST');
       const kind = p.importKind!;
       const world = await options.world(ctx);
@@ -220,7 +222,7 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
         async run(progress, produce) {
           await progress(0, 'PRODUCING');
           const file = await produce({
-            fileName: tpl.fileName, header: tpl.header, rows: tpl.rows, format: p.format === 'xlsx' ? 'xlsx' : 'csv',
+            fileName: brandedFileName([workspaceFilePart(p.fileWorkspace ?? ''), tpl.fileName]), header: tpl.header, rows: tpl.rows, format: p.format === 'xlsx' ? 'xlsx' : 'csv',
             comments: [{ cells: tpl.example, onDataSheet: true }, ...tpl.notes.map((n) => ({ cells: [`# ${n}`] }))],
             sheets: { data: m.ui.imports.sheets.data, help: m.ui.imports.sheets.help, helpLines: tpl.notes },
           });
@@ -243,7 +245,9 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
         async run(progress, produce) {
           await progress(plan.rowsTotal, 'PRODUCING');
           if (plan.errors.length > 0) {
-            await produce({ fileName: `${IMPORT_FILE_NAMES[p.importKind]}-errors_${p.fileName}`, header: IMPORT_REPORT_HEADER, rows: importReportRows(plan, m) });
+            // Шаг 200 (#06): «TMPrice_<пространство>_UnitCostsImportErrors_<имя загруженного файла без расширения>»
+            const uploaded = p.fileName.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+            await produce({ fileName: brandedFileName([workspaceFilePart(p.fileWorkspace ?? ''), `${IMPORT_FILE_NAMES[p.importKind]}ImportErrors`, uploaded]), header: IMPORT_REPORT_HEADER, rows: importReportRows(plan, m) });
           }
           await ctx.store.recordImportRun(ctx.tenantId, runOf(p, plan, fileSha256, 'CHECKED'), actorOf(ctx));
           const view = importCheckView(prepared.world, plan, { name: p.fileName, sheet: prepared.sheet, mapping: prepared.mapping }, m, prepared.context);
@@ -619,7 +623,10 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
           const about = exportAboutLines({ workspace: p.workspace, screen: p.screen, period: p.period, filters: p.filters, exportedBy: p.exportedBy,
             exportedAt: p.exportedAt, rows: rows.length, timeZone });
           return { ...await produce({
-            fileName: exportFileName(p.workspace, p.screen, p.periodPart), header: exportHeaders(p.screen, { buybox: p.query.offers?.buybox === true }), rows, format: p.format, numericColumns: EXPORT_NUMERIC_COLUMNS,
+            // Шаг 200 (#06): имя — отчёт, период и фильтры; заголовки — технические в CSV, читаемые на листе данных XLSX
+            fileName: exportFileName(p.fileWorkspace ?? p.workspace, p.screen, typeof p.periodPart === 'string' ? p.periodPart.split('_') : p.periodPart, p.filters),
+            header: exportHeaders(p.screen, { buybox: p.query.offers?.buybox === true }), rows, format: p.format, numericColumns: EXPORT_NUMERIC_COLUMNS,
+            ...(p.format === 'xlsx' ? { displayHeader: exportHeaders(p.screen, { buybox: p.query.offers?.buybox === true }).map(readableHeader) } : {}),
             ...(p.format === 'xlsx' ? { sheets: { data: 'Data', help: EXPORT_ABOUT_SHEET, helpLines: about } } : {}),
           }) };
         },
@@ -632,7 +639,7 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
      */
     async PRICE_EVIDENCE(job: BulkJobRow, ctx: BulkJobContext): Promise<BulkJobWork> {
       const m = messagesOfJob(job);
-      const p = job.params as { from: string; to: string; writeScopeId?: string | null };
+      const p = job.params as { from: string; to: string; writeScopeId?: string | null; fileWorkspace?: string };
       const world = await options.world(ctx);
       return {
         total: world.state.scopes.length,
@@ -643,7 +650,7 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
           });
           // Ход считается в ТЕХ ЖЕ единицах, что объявлен объём задания, — в предложениях: «300000 из 10000» не читается никак
           return { ...await produce({
-            fileName: `price-evidence_${p.from}_${p.to}.csv`,
+            fileName: brandedFileName([workspaceFilePart(p.fileWorkspace ?? ''), 'PriceEvidence', ...(p.from === p.to ? [p.from] : [p.from, 'to', p.to])]),
             header: PRICE_EVIDENCE_HEADER, rows: priceEvidenceRows(world, days),
           }) };
         },

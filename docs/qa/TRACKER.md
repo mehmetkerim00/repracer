@@ -51,7 +51,7 @@ used (owner's decision 2026-12-13): the harness covers the same ground without a
 |---|---:|---:|---:|---:|---:|
 | P0 financial safety | 20 | 18 | 2 (fixed, in main `915f25a`) | 0 | 0 |
 | Offers scenarios E1 | 37 | 26 | 1 (E1.26 — D-01, fixed in step 196.3, CI pending) | 0 | 9 + 1 not testable on QA-A (E1.29b) |
-| Observations #01–#22 | 22 | 13 (#08 neutral look, #09, #10, #12, #13, #14, #16, #17, #18, #19, #20, #21, #22 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 8 |
+| Observations #01–#22 | 22 | 15 (#05, #06, #08 neutral look, #09, #10, #12, #13, #14, #16, #17, #18, #19, #20, #21, #22 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 6 |
 | Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
 | Regression of other screens | 12 | 0 | 0 | 0 | 12 |
 | QA-B and pilot readiness | 17 | see section 6 | | | |
@@ -181,8 +181,8 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | # | Observation | Category | Plan | Status |
 |---|---|---|---|---|
 | 01–04 | Not in the handover text | — | Waiting for the file | Not tested |
-| 05 | Date filtering: keep Today and Last 24 hours; exact interval; time zone | Function + UX | P0 boundary test (section 1), then show the exact interval | Not tested |
-| 06 | Export file names and columns: report, filters, one DEMO mark | UX | Approved — change | Not tested |
+| 05 | Date filtering: keep Today and Last 24 hours; exact interval; time zone | Function + UX | Both kept. Boundaries tested in step 195.1 (local midnight, exactly 24 hours, 23- and 25-hour days). Step 200: under «Period» the exact interval in the workspace zone — «From Dec 13, 2026, 00:00 UTC−5 to now» (Today), «From Dec 12, 2026, 10:42 UTC−5 to now» (Last 24 hours), a custom range to the last minute of its last day; on every screen with a period | Pass (automated, step 200; red on the earlier code) — QA-A after the deploy |
+| 06 | Export file names and columns: report, filters, one DEMO mark | UX | Done (step 200): one rule for every file — `TMPrice_[DEMO_]<workspace>_<report>_<period>[_<filters>]`, e.g. `TMPrice_DEMO_AuditLog_Today_2026-12-08.csv`, `…_AuditLog_Last24Hours_2026-12-08_174000Z.xlsx`, `…_AuditLog_Last30Days_2026-11-08_to_2026-12-08.csv`; screen exports, import templates, import error reports and price evidence. One DEMO mark. CSV keeps the technical headers; XLSX shows readable headings («Decision ID»). Times, currencies, Event and Correlation IDs unchanged. Two choices for Merdan in DECISIONS (#06): the workspace name in the file name, and the spelling «TMPrice» | Pass (automated, step 200; red on the earlier code) — QA-A after the deploy |
 | 07 | Audit «Initiated by»: user / TMPrice / marketplace; why Walmart appears | UX question | **Decision** — explanation first | Not tested |
 | 08 | Marketplace issue messages: plain wording, «View original message», neutral look | UX | Neutral look done (step 199): the explanation is neutral text behind «Details», colour only on the status pill. The sentence «provided directly by Amazon, without modification» waits for the «View original message» **Decision** — we do not store Amazon's text today, so the sentence would be untrue | Pass (automated, step 199; red on the earlier code) — QA-A after the deploy (neutral look) |
 | 09 | Offers status counters: larger, approved colors, follow filters | UX | Approved — change: 14 px, field height; Total neutral, On green, In progress amber, Stopped red, Off grey (the dot stays); counts follow filters since step 191 | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
@@ -360,3 +360,4 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 2026-12-13 | Step 196.3 fast CI red: the new screen store lacked a server snapshot, and seven console tests that render on the server failed; fixed (step 196.3, second commit). Step 197: approved #18 renames (except «Turned off») and #17 (filter dropdown values no longer cut off) — Pass (automated, red first). Explanations for #07, #08, #11, #18a, #18b and «Unavailable for purchase / Unpublished do not stop writes» — DECISIONS.md. |
 | 2026-12-13 | Step 198: #09, #13, #14, #16, #20, #21 — Pass (automated; every one red first on the earlier layout, light and dark, 1440 and 375). |
 | 2026-12-13 | Step 199: #19, #08 (neutral look), #12, #10, #22 — Pass (automated, red first). Standard rows 77 px against the 56–64 px target — a decision for the QA lead (DECISIONS.md #22). |
+| 2026-12-13 | Step 199, found by the full smoke: the Health «Details» link was an 18 px touch target on phones, and resetting a column width by double-click did not return to the default (step 183) — both fixed. Step 200: #05 (exact interval under «Period») and #06 (file names, one DEMO mark, readable XLSX headings) — Pass (automated, red first). |

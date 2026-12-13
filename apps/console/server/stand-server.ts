@@ -12,7 +12,7 @@ import {
   productPage, clampOffset, feedPageQuery, stockView, stockDivergencesView, stockReturnsView, shadowView, liveRefusalText,
   FEED_MAX_DAYS, HOT_DECISIONS_DAYS, parsePeriod, periodPhrase, periodRange, SEARCH_FILTER_LIMIT, type Period,
   BUYBOX_SHARE_KEEP_DAYS, channelOf, competitionView, unchangedView, readinessFactsOf, readinessView, moneyCounts, overviewView, DECISION_CAUSES, OFFER_MONEY_FILTERS, type DecisionCause, type OfferMoneyFilter, effectiveFloor, shareNamedBy, filterActive, OFFER_HOLDER_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, OFFER_SHARE_PERIOD, OFFER_SORT_KEYS, type OfferPricingFilterValue, type OfferSetupFilter,
-  AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_SCREENS, dateInZone, exportPeriodPart, pageInfo, type ExportFormat, type ExportScreen,
+  AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_SCREENS, exportPeriodName, pageInfo, type ExportFormat, type ExportScreen,
   ATTENTION_FILTERS, attentionCounts, freshnessItems, statusLineView, statusStops, type AttentionFilter,
 } from '@repracer/console-model';
 import { DECISION_OUTCOME_GROUPS, ladderSteps, XLSX_CONTENT_TYPE, type DecisionOutcomeGroup } from '@repracer/pricing-pipeline';
@@ -1440,6 +1440,11 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
      * тенанте это 500 вместо честного ответа «канал не подключён».
      */
     const noChannel = (): never => { throw Object.assign(new Error('no channel account'), { cause: 'NO_CHANNEL' }); };
+    /**
+     * Шаг 200 (#06): пространство в имени файла — у каждого вида файла одно: «TMPrice_<пространство>_…»; у главного демо — пусто, его
+     * называет метка DEMO исполнителя (как в примерах Мердана «TMprice_DEMO_AuditLog_Today_2026-12-08.csv»)
+     */
+    const fileWorkspace = world.demo && !live.ownName ? '' : live.title;
     const ctx = (channelAccountId?: string | null) => live.callContext(channelAccountId ?? live.accounts[0]?.channelAccountId ?? noChannel());
 
     /**
@@ -1459,10 +1464,11 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
      */
     const resolveExport = async (exportScreen: ExportScreen, params: URLSearchParams, now: string, tz: string | null):
       Promise<Pick<ScreenExportParams, 'query' | 'filters' | 'period' | 'periodPart'> | null> => {
-      const day = (iso: string) => dateInZone(iso, tz);
-      // Часть имени файла: даты окна в поясе пространства; окно без начала (вся лента) — «all»
+      // Часть имени файла: даты окна в поясе пространства; окно без начала (вся лента) — «AllKept»
       // Шаг 191 (A5): конец окна исключительный — последний выбранный день, а не дата полуночи после него; один день — одна дата
-      const windowed = (since: string | null, until: string | null) => ({ period: { since, until }, periodPart: exportPeriodPart(since, until, now, tz) });
+      // Шаг 200 (#06): и сам выбор — «Today», «Last24Hours», «Last7Days», свой диапазон
+      const windowed = (since: string | null, until: string | null, chosen: Period | null | undefined) =>
+        ({ period: { since, until }, periodPart: exportPeriodName({ period: chosen ?? null, since, until }, now, tz) });
       const offerLabel = async (ws: string) => { const w = await load([ws]); const sc = scopeById(w, ws); return sc ? unitOf(w, sc, m).label : null; };
       const searchText = (params.get('q') ?? '').trim();
       if (searchText.length > 100) return null;
@@ -1482,7 +1488,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
           if (query.q) query.scopes = (await searchOffers(query.q.toLowerCase(), SEARCH_FILTER_LIMIT)).ids;
           const { offset: _offset, limit: _limit, ...feed } = feedPageQuery(query);
           const since = query.since ?? (query.days ? new Date(Date.parse(now) - query.days * 86_400_000).toISOString() : null);
-          return { query: { feed }, filters: { status: query.status ?? '', offer: offer ?? '', search: query.q ?? '' }, ...windowed(since, until) };
+          return { query: { feed }, filters: { status: query.status ?? '', offer: offer ?? '', search: query.q ?? '' }, ...windowed(since, until, query.period) };
         }
         case 'decisions': {
           const period = parsePeriod(params);
@@ -1496,7 +1502,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
           const decisions = { ...(ws ? { writeScopeId: ws } : {}), ...(found ? { writeScopeIds: found.ids } : {}),
             ...(period && range ? { since: range.since as never, ...upperOf(period, range) } : {}), ...(outcome ? { outcome: outcome as DecisionOutcomeGroup } : {}) };
           return { query: { decisions }, filters: { outcome: outcome ?? '', offer: offer ?? '', search: searchText },
-            ...windowed(range?.since ?? null, period && range && 'from' in period ? range.until : null) };
+            ...windowed(range?.since ?? null, period && range && 'from' in period ? range.until : null, period) };
         }
         case 'stopped-by-people':
         case 'prevented-by-rules': {
@@ -1505,7 +1511,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
           if (period === null || (reason !== null && !/^[A-Z][A-Z0-9_]{0,63}$/.test(reason))) return null;
           const range = periodRange(period, now, tz, HOT_DECISIONS_DAYS);
           return { query: { protections: { since: range.since, until: range.until, clipped: range.clipped, phrase: periodPhrase(period, m), reason } },
-            filters: { reason: reason ?? '' }, ...windowed(range.since, range.until) };
+            filters: { reason: reason ?? '' }, ...windowed(range.since, range.until, period) };
         }
         // Шаг 105 [Р-230]: Offers и конкуренты — фильтр и порядок экрана, колонки Buy Box — когда включены (у конкурентов колонок нет)
         case 'offers':
@@ -1519,7 +1525,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
             query: { offers: { query, accounts: accountCompetitors(), shareRange: { since: range.since, until: range.until }, buybox: exportScreen === 'offers' && bb } },
             filters: { storefront: sf, repricing: oq.pricing ?? '', needs_attention: oq.attention ?? '', setup: oq.setup ?? '', money: oq.money ?? '', buy_box_holder: oq.holder ?? '', search: oq.q, sort: oq.sort ? `${oq.sort.key} ${oq.sort.dir}` : '',
               ...(exportScreen === 'offers' ? { buy_box_columns: bb ? 'on' : '' } : {}) },
-            period: null, periodPart: day(now),
+            period: null, periodPart: exportPeriodName(null, now, tz),
           };
         }
         case 'inventory': {
@@ -1530,7 +1536,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
           if (!extra) return null;
           return { query: { stock: { ...(searchText ? { search: searchText } : {}), ...(reserved === '1' ? { withReservations: true } : {}), ...extra } },
             filters: { search: searchText, with_reservations: reserved === '1' ? 'yes' : '', channel: extra.channel ?? '', needs_attention: extra.attention ? 'yes' : '', sort: (extra.sort ?? 'AVAILABLE').toLowerCase() },
-            period: null, periodPart: day(now) };
+            period: null, periodPart: exportPeriodName(null, now, tz) };
         }
         case 'imports':
         case 'audit-log': {
@@ -1540,10 +1546,10 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
           const range = periodRange(chosen, now, tz, exportScreen === 'imports' ? IMPORTS_KEEP_DAYS : AUDIT_KEEP_DAYS);
           const until = 'from' in chosen ? range.until : null;
           const window = { since: range.since, ...(until ? { until } : {}) };
-          if (exportScreen === 'audit-log') return { query: { audit: window }, filters: {}, ...windowed(range.since, until) };
+          if (exportScreen === 'audit-log') return { query: { audit: window }, filters: {}, ...windowed(range.since, until, chosen) };
           const kind = IMPORT_KIND_LIST.find((k) => k === params.get('kind'));
           if (!kind) return null;
-          return { query: { imports: { kind, ...window } }, filters: { import: kind }, ...windowed(range.since, until) };
+          return { query: { imports: { kind, ...window } }, filters: { import: kind }, ...windowed(range.since, until, chosen) };
         }
       }
     };
@@ -1580,7 +1586,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       const ws = typeof body.writeScopeId === 'string' && body.writeScopeId !== '' ? body.writeScopeId : null;
       if (!isDay(from) || !isDay(to) || from > to || (ws && !scopeById(world, ws))) return fail(400, 'BAD_EVIDENCE_QUERY', s.badRequest);
       if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > EVIDENCE_MAX_DAYS) return fail(400, 'EVIDENCE_TOO_LONG', s.evidenceTooLong(EVIDENCE_MAX_DAYS));
-      return createJob('PRICE_EVIDENCE', { from, to, ...(ws ? { writeScopeId: ws } : {}) },
+      return createJob('PRICE_EVIDENCE', { from, to, ...(ws ? { writeScopeId: ws } : {}), fileWorkspace },
         ws ? 1 : catalogTotal(world), m.ui.jobs.createdEvidence);
     }
 
@@ -1603,7 +1609,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       const resolved = await resolveExport(exportScreen, params, now, tz);
       if (!resolved) return fail(400, 'BAD_EXPORT', s.badRequest);
       const exportParams: ScreenExportParams = {
-        screen: exportScreen, format, workspace: world.demo && !live.ownName ? m.ui.app.demoWorldTitle : live.title,
+        screen: exportScreen, format, workspace: world.demo && !live.ownName ? m.ui.app.demoWorldTitle : live.title, fileWorkspace,
         exportedBy: principal.name ?? principal.email ?? (m.values as Record<string, string | undefined>)[viewer.role] ?? viewer.role, exportedAt: now, ...resolved,
       };
       const deps = { store: live.store, ...(live.stock ? { stock: live.stock } : {}), tenantId: live.tenantId, now, world: () => load(null), m, timeZone: tz };
@@ -2203,7 +2209,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       // Шаблон ничего не меняет: его скачивает любой участник, как выгрузку [Р-143]
       if (param === 'template') {
         if (!(await ownSource())) return fail(400, 'BAD_SOURCE', m.ui.imports.noStockSource);
-        return createJob('IMPORT_TEMPLATE', { importKind: kind, format: body.format === 'xlsx' ? 'xlsx' : 'csv', ...(stockSourceId ? { stockSourceId } : {}) },
+        return createJob('IMPORT_TEMPLATE', { importKind: kind, format: body.format === 'xlsx' ? 'xlsx' : 'csv', ...(stockSourceId ? { stockSourceId } : {}), fileWorkspace },
           null, m.ui.jobs.createdTemplate);
       }
       if (!can(viewer.role, right)) return fail(403, 'FORBIDDEN', m.ui.imports.noRight);
@@ -2212,7 +2218,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
         if (!(await ownSource())) return fail(400, 'BAD_SOURCE', m.ui.imports.noStockSource);
         const name = typeof body.fileName === 'string' && body.fileName.trim() !== '' ? body.fileName.trim().slice(0, 200) : 'import';
         return createJob('IMPORT_CHECK', {
-          importKind: kind, fileName: name, content: body.content, ...(stockSourceId ? { stockSourceId } : {}),
+          importKind: kind, fileName: name, content: body.content, ...(stockSourceId ? { stockSourceId } : {}), fileWorkspace,
           ...(TABLE_ENCODINGS.includes(body.encoding as never) ? { encoding: body.encoding } : {}),
           ...(body.mapping && typeof body.mapping === 'object' ? { mapping: body.mapping } : {}),
         }, null, m.ui.jobs.createdCheck);

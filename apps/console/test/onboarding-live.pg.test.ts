@@ -508,7 +508,9 @@ test('Р-151: два виртуальных часа демо — первые �
    */
   const exported = await runJob('exports (демо, Price changes)', DEMO_WORLD, api(DEMO_WORLD, 'exports'), { screen: 'price-changes', format: 'csv', query: {} });
   assert.ok(exported.artifact, 'у выгрузки есть файл');
-  assert.ok(exported.artifact.fileName.startsWith(DEMO_FILE_PREFIX), `имя файла демо-тенанта помечено: ${exported.artifact.fileName}`);
+  // Шаг 200 (#06): метка одна — «TMPrice_DEMO_…», слово «demo» в имени больше не повторяется
+  assert.ok(exported.artifact.fileName.startsWith(`TMPrice_${DEMO_FILE_PREFIX}`), `имя файла демо-тенанта помечено: ${exported.artifact.fileName}`);
+  assert.equal(exported.artifact.fileName.match(/demo/gi)?.length, 1, `метка DEMO — одна: ${exported.artifact.fileName}`);
   const fileResponse = await call('GET', api(DEMO_WORLD, 'jobs', `${exported.jobId}/artifact`));
   assert.equal(fileResponse.status, 200, fileResponse.text.slice(0, 200));
   const lines = fileResponse.text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.length > 0);
