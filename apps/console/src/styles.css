@@ -125,14 +125,15 @@ main.page.world { max-width: none; margin: 0; padding: 0; display: flex; flex-di
 @media (width >= 63.25rem) {
   .nav-collapse { display: inline-flex; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); margin: 0 0 var(--space-2) var(--space-1); color: var(--sidebar-muted); }
   .nav-collapse:hover { color: var(--nav-active-fg); background: var(--nav-hover); }
-  /* Шаг 182 (#38): развёрнутая таблица («Maximize the table») сворачивает боковину до иконок тем же видом и снимает предел ширины содержимого */
-  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized)) { grid-template-columns: calc(var(--touch-target) + var(--space-4)) minmax(0, 1fr); }
-  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized)) .sidebar .workspace, .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized)) .nav-group .group-title { display: none; }
-  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized)) .nav-group a { justify-content: center; padding: var(--space-1) 0; }
-  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized)) .nav-group a .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  /* Шаг 182 (#38): развёрнутая таблица («Maximize the table») сворачивает боковину до иконок тем же видом и снимает предел ширины содержимого.
+     Шаг 196.3 (D-01): и отметка экрана — вид держится, пока таблицы на месте нет (загрузка, пустая выборка, возврат на экран) */
+  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized, .table-max-screen)) { grid-template-columns: calc(var(--touch-target) + var(--space-4)) minmax(0, 1fr); }
+  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized, .table-max-screen)) .sidebar .workspace, .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized, .table-max-screen)) .nav-group .group-title { display: none; }
+  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized, .table-max-screen)) .nav-group a { justify-content: center; padding: var(--space-1) 0; }
+  .world-layout:is(.nav-collapsed, :has(.table-wrap.maximized, .table-max-screen)) .nav-group a .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   /* пока таблица развёрнута, вид боковины решает она: свернуть или развернуть меню — после «Restore the table» */
-  .world-layout:has(.table-wrap.maximized) .nav-collapse { display: none; }
-  .world-layout:has(.table-wrap.maximized) .world-content { max-width: none; }
+  .world-layout:has(.table-wrap.maximized, .table-max-screen) .nav-collapse { display: none; }
+  .world-layout:has(.table-wrap.maximized, .table-max-screen) .world-content { max-width: none; }
 }
 /* шаг 84: единые отступы страницы и предельная ширина контента — на широком мониторе ничего не размазывается */
 .world-content { min-width: 0; width: 100%; max-width: 1344px; margin: 0 auto; padding: var(--space-5) var(--space-6) var(--space-7); }

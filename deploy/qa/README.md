@@ -181,6 +181,16 @@ deploy/qa/compose.sh exec -T bulk-worker node -e "fetch('http://stand:4318/healt
 Затем — браузером не с машины Kerim (нужен One-time PIN, шаг 5.1): вход через Access → Owner → список пространств → Shadow mode →
 «Why this price» → одна выгрузка и одна примерка импорта → сборка в подвале → `https://qa.tmprice.com/healthz`.
 
+Пробы трекера QA (`docs/qa/TRACKER.md`) — только чтение, через API стенда изнутри сети compose (шаг 196.3):
+
+```sh
+deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/baseline.mjs        # E1-r01…r10, D-04, D-05
+deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/offers-filters.mjs  # E1.11–E1.19, «failures: 0»
+```
+
+Демо живёт на настоящих часах: число, прочитанное двумя запросами, может сдвинуться между ними. Проба печатает факты; разовое расхождение
+повторяется пробой ещё раз, прежде чем считаться находкой.
+
 ## 8. Каждый день
 
 | Что | Команда |

@@ -8,7 +8,7 @@ import { ExportControl, exportQuery } from '../export.tsx';
 import { Octicon } from '../icons.tsx';
 import { handOver } from '../handover.ts';
 import { rememberKey, useRemembered } from '../remember.ts';
-import { ColHead, TableFrame } from '../table-frame.tsx';
+import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame } from '../table-frame.tsx';
 import { BoundsIndexView } from './Bounds.tsx';
 import { filterOfUi, isPicked, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 
@@ -336,12 +336,15 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
           </tbody>
         </table>
       </TableFrame> : filtered ? (
-        /* Шаг 193 (п. 4): выборке ничего не подходит — сказано словами, счётчики статусов (с «of N in the workspace») на месте, путь назад — сброс */
-        <div className="empty-selection">
-          <StatusCounters counts={view.counts} />
-          <p className="notice" role="status">{p.noMatch}</p>
-          {onOfferQuery ? <button type="button" onClick={() => { setSearch(''); onOfferQuery({ ...NO_OFFER_QUERY, sort: offerQuery.sort }); }}>{p.resetFilters}</button> : null}
-        </div>
+        /* Шаг 193 (п. 4): выборке ничего не подходит — сказано словами, счётчики статусов (с «of N in the workspace») на месте, путь назад — сброс.
+           Шаг 196.3 (D-01): в развёрнутом виде — в рамке экрана, «Restore the table» на месте */
+        <EmptyInFrame screen="products">
+          <div className="empty-selection">
+            <StatusCounters counts={view.counts} />
+            <p className="notice" role="status">{p.noMatch}</p>
+            {onOfferQuery ? <button type="button" onClick={() => { setSearch(''); onOfferQuery({ ...NO_OFFER_QUERY, sort: offerQuery.sort }); }}>{p.resetFilters}</button> : null}
+          </div>
+        </EmptyInFrame>
       ) : null}
       {query && onQuery && view.rows.length > 0 ? <Pager page={view.page} query={query} onQuery={onQuery} /> : null}
       </>)}
@@ -571,6 +574,8 @@ export function ProductsScreen({ worldId, initialAttention, initialQuery }: { wo
 
   return (
     <>
+      {/* Шаг 196.3 (D-01): развёрнутый вид — экрана; держится, пока идёт ответ с новым фильтром, поиском или порядком */}
+      <MaximizedScreen screen="products" />
       {row ? <EnableResultView unit={row.unit.label} worldId={worldId} result={result} busy={busy} error={error} onAcknowledge={() => void enable(row, true)} onClose={close}
         missing={{ writeScopeId: row.unit.writeScopeId, items: row.missing }} /> : null}
       {resumeError ? <ErrorBox message={resumeError} /> : null}

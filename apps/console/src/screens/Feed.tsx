@@ -8,7 +8,7 @@ import { Badge, commonZone, Gaps, Help, href, Load, OfferPicker, Pager, ReasonLi
 import { Field } from '../forms.tsx';
 import { PeriodPicker } from '../date-range.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
-import { ColHead, TableFrame } from '../table-frame.tsx';
+import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame } from '../table-frame.tsx';
 
 /**
  * Шаг 95 [Р-217]: Price changes — единственный журнал цен. «Kind» выбирает, что в нём: записи в канал (как было) или все решения —
@@ -74,7 +74,8 @@ export function FeedScreenView({ view, onQuery, query = {} }: { view: PriceFeedV
       {view.search && view.search.total > view.search.shown ? <p className="notice">{f.searchLimited(view.search.shown, view.search.total)}</p> : null}
       {trialWeek ? <p className="notice trial-week">{f.trialWeek}</p> : null}
       {/* Шаг 169 (#36): пустая выборка журнала — к ответу «Why didn't my price change?» выбранного предложения за тот же период */}
-      {view.items.length === 0 ? <><p className="muted empty">{f.empty}</p>{onQuery ? <UnchangedHint worldId={view.worldId} writeScopeId={q.writeScopeId ?? undefined} period={query.period ?? { preset: '7d' }} /> : null}</> : (
+      {/* Шаг 196.3 (D-01): пустая выборка в развёрнутом виде — в рамке экрана, «Restore the table» на месте */}
+      {view.items.length === 0 ? <EmptyInFrame screen={onQuery ? 'feed' : undefined}><p className="muted empty">{f.empty}</p>{onQuery ? <UnchangedHint worldId={view.worldId} writeScopeId={q.writeScopeId ?? undefined} period={query.period ?? { preset: '7d' }} /> : null}</EmptyInFrame> : (
         // Шаг 104 [Р-229]: выгрузка — кнопкой «Export» в ряду фильтров (прежняя «All N entries as a file» заменена)
         // Шаг 145 (аудит UX, 1.2): у чисел — период и что они считают; число группы — фильтр ровно этой группы
         // Шаг 182 (#38): шапка таблицы — на экране, таблица разворачивается
@@ -164,6 +165,8 @@ function WriteJournal({ worldId, onKind, period, onPeriod, search, onSearch, ini
   };
   return (
     <>
+      {/* Шаг 196.3 (D-01): развёрнутый вид — экрана; держится, пока идёт ответ с новым периодом, поиском или фильтром */}
+      <MaximizedScreen screen="feed" />
       <div className="filters toolbar field-toolbar">
         <KindField kind="writes" onKind={onKind} />
         <PeriodPicker value={period} maxDays={FEED_MAX_DAYS} onChange={(p) => { onPeriod(p); change({}); }} />
@@ -201,6 +204,8 @@ function DecisionJournal({ worldId, onKind, period, onPeriod, search, onSearch, 
   const reset = (patch: Partial<DecisionQuery>) => setQuery({ ...query, ...patch, offset: 0 });
   return (
     <>
+      {/* Шаг 196.3 (D-01): у решений — та же память вида экрана Price changes */}
+      <MaximizedScreen screen="feed" />
       <div className="filters toolbar field-toolbar">
         <KindField kind="decisions" onKind={onKind} />
         <PeriodPicker value={period} onChange={(p) => { onPeriod(p); reset({}); }} />

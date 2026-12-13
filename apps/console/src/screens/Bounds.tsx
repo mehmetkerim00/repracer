@@ -8,7 +8,7 @@ import { BoundsEditPanel } from './BoundsEdit.tsx';
 import { NO_OFFER_QUERY, OfferFilterFields, type OfferUiQuery } from './Products.tsx';
 import { filterOfUi, isPicked, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 import { takeHandover } from '../handover.ts';
-import { ColHead, TableFrame, type TableScreen } from '../table-frame.tsx';
+import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame, type TableScreen } from '../table-frame.tsx';
 
 /** Шаг 149 (#27, скрин владельца): пустое значение поля — нейтральный прочерк, а не «no value»; почему пусто — подписью поля */
 const EMPTY = '–';
@@ -370,7 +370,8 @@ export function BoundsIndexView({ worldId, items, embedded = false, pick, headin
       {/* Задача D шага 34: пустой тенант видит, почему пусто и куда идти; пустой фильтр говорит своё число строкой над таблицей */}
       {items.length === 0 && !filtered ? <p className="notice">{m.ui.onboarding.empty.bounds} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : null}
       {/* Шаг 79 (ревью): список границ — таблицей с шапкой и зеброй; суммы — вправо, ссылка на разбивку пола — в своей колонке */}
-      {items.length === 0 ? null : (
+      {/* Шаг 196.3 (D-01): пустая выборка в развёрнутом виде — в рамке экрана, «Restore the table» на месте */}
+      {items.length === 0 ? (filtered && frame ? <EmptyInFrame screen={frame} onlyFramed><p className="notice" role="status">{m.ui.products.noMatch}</p></EmptyInFrame> : null) : (
         <TableFrame table="bounds" {...(frame ? { screen: frame } : {})}>
           {/* Шаг 188 (§3): плотнее — суммы колонками по содержимому, рядом друг с другом; строки — компактные, как на Offers */}
           <table className={pick ? 'cardify selectable bounds-index' : 'cardify bounds-index'}>
@@ -435,6 +436,9 @@ export function BoundsIndex({ worldId, preselect = null, focusEdit = false, refr
   const [selection, setSelection] = useState<OfferSelection>(() => takeHandover(worldId) ?? (preselect ? { ...NO_SELECTION, ids: [preselect] } : NO_SELECTION));
   const [review, setReview] = useState<ListQuery | null>(null);
   return (
+    <>
+    {/* Шаг 196.3 (D-01): развёрнутый вид — экрана; держится и при первой загрузке после возврата на экран */}
+    <MaximizedScreen screen="costs" />
     <Load shape="table" resource={resource} retry={retry}>
       {(view) => (
         <BoundsSelection worldId={worldId} view={view} query={query} onQuery={setQuery} offerQuery={offerQuery}
@@ -442,6 +446,7 @@ export function BoundsIndex({ worldId, preselect = null, focusEdit = false, refr
           selection={selection} onSelection={setSelection} review={review} onReview={setReview} focusEdit={focusEdit} refresh={refresh} onApplied={retry} />
       )}
     </Load>
+    </>
   );
 }
 

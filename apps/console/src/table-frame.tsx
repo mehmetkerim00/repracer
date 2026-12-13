@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useMessages } from './components.tsx';
 import { Octicon } from './icons.tsx';
 
@@ -115,18 +115,50 @@ function ColGrip({ col, label, ctx }: { col: string; label: string; ctx: ColumnW
   );
 }
 
+/**
+ * Шаг 196.3 (D-01, наблюдение #15): развёрнутый вид — свойство ЭКРАНА, а не смонтированной таблицы. Прежде выбор жил в состоянии рамки, а вид
+ * страницы — правилом CSS «на странице есть развёрнутая рамка»: пока идёт загрузка фильтра, поиска или порядка, на пустой выборке и при возврате
+ * на экран рамки нет, и вид сворачивался. Теперь выбор — одно хранилище на вкладку (память браузера, без неё — память страницы), его читают
+ * рамка, отметка экрана (`MaximizedScreen`) и пустая выборка (`EmptyInFrame`)
+ */
+const maxMemory = new Map<TableScreen, boolean>();
+const maxListeners = new Set<() => void>();
+function readMaximized(screen: TableScreen): boolean {
+  try { return localStorage.getItem(maxKey(screen)) === 'on'; } catch { return maxMemory.get(screen) ?? false; }
+}
+function writeMaximized(screen: TableScreen, on: boolean): void {
+  maxMemory.set(screen, on);
+  // Память вида — удобство: без хранилища таблица остаётся развёрнутой до ухода со страницы
+  try { if (on) localStorage.setItem(maxKey(screen), 'on'); else localStorage.removeItem(maxKey(screen)); } catch { /* без хранилища */ }
+  for (const l of maxListeners) l();
+}
+function subscribeMaximized(listener: () => void): () => void {
+  maxListeners.add(listener);
+  return () => { maxListeners.delete(listener); };
+}
+
 function useMaximized(screen: TableScreen | undefined): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    if (!screen) return false;
-    try { return localStorage.getItem(maxKey(screen)) === 'on'; } catch { return false; }
-  });
-  const set = (next: boolean) => {
-    setOn(next);
-    if (!screen) return;
-    // Память вида — удобство: без хранилища таблица разворачивается до ухода с экрана
-    try { if (next) localStorage.setItem(maxKey(screen), 'on'); else localStorage.removeItem(maxKey(screen)); } catch { /* без хранилища */ }
-  };
-  return [on, set];
+  const on = useSyncExternalStore(subscribeMaximized, () => (screen ? readMaximized(screen) : false));
+  return [on, (next: boolean) => { if (screen) writeMaximized(screen, next); }];
+}
+
+/**
+ * Шаг 196.3 (D-01): отметка экрана с развёрнутой таблицей — монтируется экраном вне загрузки, поэтому вид держится и тогда, когда таблицы
+ * на месте нет (идёт ответ, ошибка, возврат на экран). Сама ничего не рисует: вид страницы ставит правило CSS по ней
+ */
+export function MaximizedScreen({ screen }: { screen: TableScreen }) {
+  const [on] = useMaximized(screen);
+  return on ? <span className="table-max-screen" hidden /> : null;
+}
+
+/**
+ * Шаг 196.3 (D-01): пустая выборка в развёрнутом виде — в рамке экрана, чтобы «Restore the table» оставалась на месте; в обычном виде —
+ * как была, без рамки
+ */
+export function EmptyInFrame({ screen, onlyFramed = false, children }: { screen?: TableScreen | undefined; onlyFramed?: boolean; children: ReactNode }) {
+  const [on] = useMaximized(screen);
+  // `onlyFramed`: в обычном виде экран пустую выборку уже называет сам (Costs & floors — строкой «0 of N match»), рамка не нужна
+  return screen && on ? <TableFrame screen={screen}>{children}</TableFrame> : onlyFramed ? null : <>{children}</>;
 }
 
 export function TableFrame({ screen, table, lead, actions, notes, children }: {

@@ -170,6 +170,8 @@ let receiptCompetitors: unknown = null;
 let statusPatch: ((body: Record<string, unknown>) => void) | null = null;
 /** Шаг 148: правка ответа Offers — строка с пустыми значениями (в смоук-мире у всех предложений есть цена и границы) */
 let productsPatch: ((body: { rows: Array<Record<string, unknown>> }) => void) | null = null;
+/** Шаг 196.3 (D-01): ответ Offers задерживается — видно, что держит экран, пока идёт загрузка фильтра, поиска или порядка */
+let productsDelayMs = 0;
 /** Шаг 152: правка ответа индекса Costs & floors — строка без границ (в смоук-мире у всех предложений границы заданы) */
 let boundsPatch: ((body: { items: Array<Record<string, unknown>> }) => void) | null = null;
 /** Шаг 168: правка ответа Inventory — строка «требует внимания» (в смоук-мире у товаров нет ни расхождения, ни порога выставления) */
@@ -312,7 +314,11 @@ before(async () => {
       return r;
     })
     : statusPatch && /\/status\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) statusPatch!(r.body as never); return r; })
-    : productsPatch && /\/products(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) productsPatch!(r.body as never); return r; })
+    : (productsPatch || productsDelayMs > 0) && /\/products(\?|$)/.test(req.url) ? currentApi(req).then(async (r) => {
+      if (r.status === 200) productsPatch?.(r.body as never);
+      if (productsDelayMs > 0) await new Promise((x) => setTimeout(x, productsDelayMs));
+      return r;
+    })
     : boundsPatch && /\/bounds\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) boundsPatch!(r.body as never); return r; })
     : stockPatch && /\/stock\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) stockPatch!(r.body as never); return r; })
     : readinessPatch && /\/readiness(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) readinessPatch!(r.body as never); return r; })
@@ -5604,5 +5610,115 @@ test('step 193 (item 2): the workspace card calls its 24-hour figure «price che
     assert.equal(card.hint, en.ui.app.metrics.checksHint);
   }
   assert.doesNotMatch(en.ui.app.metrics.checksHint, /Decisions 24h/);
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг 196.3 (D-01, наблюдение Мердана #15, E1.26): «Maximize the table» — вид экрана, а не таблицы. Пока человек на Offers, Costs & floors или
+ * Price changes с развёрнутой таблицей, вид держится и тогда, когда таблицы на месте нет: идёт загрузка фильтра, поиска или порядка, выборка
+ * пуста, человек вернулся на экран. Кнопка «Restore the table» на пустой выборке на месте — из развёрнутого вида есть выход
+ */
+test('step 196.3 (D-01): a maximized table stays maximized through loading, empty results, sorting, reset and navigation', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const p = en.ui.products;
+  currentApi = colorsApi;
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (path: string) => { await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${path}`)}, true)`); await settled(b, path); };
+    await b.evaluate(`(Object.keys(localStorage).filter((k) => k.startsWith('repracer.table-max:')).forEach((k) => localStorage.removeItem(k)), true)`);
+    const sidebar = () => b.evaluate<number>(`Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)`);
+    const restoreButton = () => b.evaluate<boolean>(`!!document.querySelector(${JSON.stringify(`button.table-max[aria-label="${en.ui.app.restoreTable}"]`)})`);
+    // Счётчик кадров, в которых меню стояло полным (вид не развёрнут): каждый кадр, пока идёт действие
+    const watch = () => b.evaluate(`(window.__maxDrops = 0, window.__maxWatch = true, (function tick() { if (!window.__maxWatch) return;
+      if (document.querySelector('.sidebar').getBoundingClientRect().width > 80) window.__maxDrops += 1; requestAnimationFrame(tick); })(), true)`);
+    const drops = () => b.evaluate<number>(`(window.__maxWatch = false, window.__maxDrops)`);
+    const rows = () => b.evaluate<number>(`document.querySelectorAll('table.products tbody tr').length`);
+
+    await go('products');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, 'the offers');
+    const all = await rows();
+    const normal = await sidebar();
+    await b.click(en.ui.app.maximizeTable, 'button.table-max');
+    await waitFor(b, `!!document.querySelector('.table-wrap.maximized')`, 'the table is maximized');
+    assert.ok((await sidebar()) < 80, 'maximized: the menu is icons only');
+    productsDelayMs = 700;
+
+    // (1) Поиск, которому ничего не подходит: и пока идёт ответ, и после него вид развёрнут, а кнопка возврата — на месте
+    await watch();
+    await b.evaluate(`(() => { const i = document.querySelector('.world-content input[type=search]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'no-such-offer-1963'); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
+    await waitFor(b, `document.querySelector('.world-content').textContent.includes(${JSON.stringify(p.noMatch)})`, 'the empty selection says so', 15000);
+    const emptyDrops = await drops();
+    assert.equal(`${emptyDrops} frames; menu ${(await sidebar()) < 80 ? 'icons' : 'full'}; restore ${await restoreButton()}`, '0 frames; menu icons; restore true',
+      'search with no match: the maximized view stays while loading and on the empty result, and «Restore the table» stays reachable');
+
+    // (2) Сброс фильтров — все предложения, вид развёрнут всё время
+    await watch();
+    await b.click(p.resetFilters);
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length === ${all}`, 'reset brings every offer back', 15000);
+    assert.equal(`${await drops()} frames`, '0 frames', 'reset: the maximized view stays while the offers load');
+
+    // (3) Порядок по колонке Buy Box (по всему каталогу): вид развёрнут, пока идёт ответ
+    await watch();
+    await b.evaluate(`(document.querySelector('table.products th[data-col=bbHolder] button.sort-head').click(), true)`);
+    await waitFor(b, `document.querySelector('table.products th[data-col=bbHolder]')?.getAttribute('aria-sort') === 'ascending'`, 'sorted by the Buy Box holder', 15000);
+    assert.equal(`${await drops()} frames`, '0 frames', 'sorting: the maximized view stays while the sorted offers load');
+
+    // (4) Другой экран — свой вид; назад на Offers — развёрнут сразу, ещё до ответа
+    await go('channels');
+    assert.ok((await sidebar()) > 150, 'another screen opens in its own layout — the full menu');
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+    await waitFor(b, `location.hash.endsWith('/products') || location.hash.includes('/products/')`, 'back on Offers');
+    const onReturn = await sidebar();
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, 'the offers again', 15000);
+    assert.equal(`menu on return ${onReturn < 80 ? 'icons' : 'full'}; after load ${(await sidebar()) < 80 ? 'icons' : 'full'}`, 'menu on return icons; after load icons',
+      'back on Offers the view is maximized at once, before its offers arrive');
+    productsDelayMs = 0;
+
+    // (5) Costs & floors и Price changes: пустая выборка не сворачивает развёрнутый вид, кнопка возврата — на месте. Журнал цен мира цветов пуст —
+    // записи смотрятся на смоук-мире с неделей тени (как у шага 182)
+    const emptyKeepsMaximized = async (screen: string, search: (text: string) => Promise<unknown>, rowsGone: string) => {
+      await waitFor(b, `!!document.querySelector('button.table-max')`, `${screen}: the table with its maximize button`, 15000);
+      await b.click(en.ui.app.maximizeTable, 'button.table-max');
+      await waitFor(b, `!!document.querySelector('.table-wrap.maximized')`, `${screen}: maximized`);
+      await search('no-such-offer-1963');
+      await waitFor(b, rowsGone, `${screen}: the search leaves no rows`, 15000);
+      await new Promise((x) => setTimeout(x, 300));
+      assert.equal(`${screen}: menu ${(await sidebar()) < 80 ? 'icons' : 'full'}; restore ${await restoreButton()}`, `${screen}: menu icons; restore true`,
+        `${screen}: an empty result keeps the maximized view and «Restore the table»`);
+      await b.click(en.ui.app.restoreTable, 'button.table-max');
+      await waitFor(b, `!document.querySelector('.table-wrap.maximized')`, `${screen}: restored from the empty result`);
+      assert.equal(await sidebar(), normal, `${screen}: restoring from the empty result gives the normal layout back`);
+    };
+    const typeSearch = (selector: string) => (text: string) => b.evaluate(`(() => { const i = document.querySelector(${JSON.stringify(selector)}); i.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
+    await go('costs');
+    await emptyKeepsMaximized('Costs & floors', typeSearch('.costs form.filters input[type=search], .world-content form.filters input[type=search]'), `!document.querySelector('.costs table tbody tr, .world-content .table-wrap table tbody tr')`);
+    currentApi = euApi;
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'smoke world');
+    const smokeWorld = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${smokeWorld}/feed`)}, true)`);
+    await settled(b, 'feed');
+    await emptyKeepsMaximized('Price changes', typeSearch('.filters .offer-picker input[type=search]'), `!document.querySelector('.journal-table table.feed tbody tr')`);
+    // Поиск журнала помнит вкладка (шаг 181) — у решений он свой с чистого листа
+    await b.evaluate(`(sessionStorage.clear(), location.hash = ${JSON.stringify(`#/w/${smokeWorld}/feed/decisions`)}, true)`);
+    await settled(b, 'feed/decisions');
+    await emptyKeepsMaximized('Price changes · All decisions', typeSearch('.filters .offer-picker input[type=search]'), `!document.querySelector('table.clickable-rows tbody tr')`);
+    // Память вида Offers (развёрнута в частях 1–4) следующим тестам не нужна
+    await b.evaluate(`(Object.keys(localStorage).filter((k) => k.startsWith('repracer.table-max:')).forEach((k) => localStorage.removeItem(k)), true)`);
+  } finally {
+    productsDelayMs = 0;
+    currentApi = euApi;
+  }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
