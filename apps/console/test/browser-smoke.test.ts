@@ -6016,13 +6016,20 @@ test('step 199 (#19, #08, #12, #10, #22): Health in short with details, row numb
           return ['td.row-number', 'td.pick', 'td.offer'].flatMap((s) => { const r = tr.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }); })()`);
         const sticky = await b.evaluate<string[]>(`['td.row-number', 'td.pick', 'td.offer'].map((s) => getComputedStyle(document.querySelector('table.products tbody tr ' + s)).position)`);
         check(sticky.every((p) => p === 'sticky') && Math.abs(pins[1]! - pins[2]!) <= 1 && Math.abs(pins[3]! - pins[4]!) <= 1, `${scheme} #12: number, selection and offer pinned side by side — ${pins.join(',')} ${sticky.join(',')}`);
-        // Номер идёт за фильтром: поиск оставляет часть строк — номера снова с 1
+        // Номер идёт за фильтром: поиск оставляет часть строк — номера снова с 1.
+        // Шаг 200 (красный быстрый CI): у Offers нет `keepPrevious`, и пока идёт ответ с фильтром, на месте таблицы — скелет без строк;
+        // ожидание «строк меньше 10» сходилось на нуле (класс шага 189.1). Ответ с фильтром задерживается всегда — гонка постоянна, а не случайна
+        productsDelayMs = 800;
         await b.evaluate(`(() => { const i = document.querySelector('form.filters input[type=search]'); i.focus();
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'mug'); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
-        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length < 10`, 'the filtered rows');
+        // Ждём ЗАГРУЖЕННУЮ таблицу с фильтром: строки есть, их меньше прежнего, и каждая — найденное предложение со своим номером
+        await waitFor(b, `(() => { const rows = [...document.querySelectorAll('table.products tbody tr')];
+          return rows.length > 0 && rows.length < 10 && rows.every((tr) => tr.querySelector('td.row-number') && /mug/i.test(tr.querySelector('td.offer')?.textContent ?? '')); })()`, 'the filtered rows');
+        productsDelayMs = 0;
         const filtered = await numbers();
         check(filtered.nums.length > 0 && filtered.nums.join() === filtered.nums.map((_, i) => String(i + 1)).join(), `${scheme} #12: numbers follow the filter — ${filtered.nums.join(',')}`);
         await b.click(en.ui.products.resetFilters).catch(() => undefined);
+        await waitFor(b, `!!document.querySelector('form.filters input[type=search]')`, 'the filter row after the reset');
         await b.evaluate(`(() => { const i = document.querySelector('form.filters input[type=search]'); i.focus();
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
         await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 10`, 'all rows again');
