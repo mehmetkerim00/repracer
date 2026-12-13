@@ -51,7 +51,7 @@ used (owner's decision 2026-12-13): the harness covers the same ground without a
 |---|---:|---:|---:|---:|---:|
 | P0 financial safety | 20 | 18 | 2 (fixed, in main `915f25a`) | 0 | 0 |
 | Offers scenarios E1 | 37 | 26 | 1 (E1.26 — D-01, fixed in step 196.3, CI pending) | 0 | 9 + 1 not testable on QA-A (E1.29b) |
-| Observations #01–#22 | 22 | 8 (#09, #13, #14, #16, #17, #18, #20, #21 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 13 |
+| Observations #01–#22 | 22 | 13 (#08 neutral look, #09, #10, #12, #13, #14, #16, #17, #18, #19, #20, #21, #22 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 8 |
 | Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
 | Regression of other screens | 12 | 0 | 0 | 0 | 12 |
 | QA-B and pilot readiness | 17 | see section 6 | | | |
@@ -184,21 +184,21 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 05 | Date filtering: keep Today and Last 24 hours; exact interval; time zone | Function + UX | P0 boundary test (section 1), then show the exact interval | Not tested |
 | 06 | Export file names and columns: report, filters, one DEMO mark | UX | Approved — change | Not tested |
 | 07 | Audit «Initiated by»: user / TMPrice / marketplace; why Walmart appears | UX question | **Decision** — explanation first | Not tested |
-| 08 | Marketplace issue messages: plain wording, «View original message», neutral look | UX | Wording and neutral look approved; «View original message» — **Decision** (explanation first) | Not tested |
+| 08 | Marketplace issue messages: plain wording, «View original message», neutral look | UX | Neutral look done (step 199): the explanation is neutral text behind «Details», colour only on the status pill. The sentence «provided directly by Amazon, without modification» waits for the «View original message» **Decision** — we do not store Amazon's text today, so the sentence would be untrue | Pass (automated, step 199; red on the earlier code) — QA-A after the deploy (neutral look) |
 | 09 | Offers status counters: larger, approved colors, follow filters | UX | Approved — change: 14 px, field height; Total neutral, On green, In progress amber, Stopped red, Off grey (the dot stays); counts follow filters since step 191 | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
-| 10 | Row height and density | UX | Approved — change (with #22) | Not tested |
+| 10 | Row height and density | UX | Approved — change: default (Standard) rows ~77 px instead of ~96 px; price, floor, status and Health always visible | Pass (automated, step 199; red on the earlier code) — QA-A after the deploy |
 | 11 | Product color circles: purpose and source | UX question | **Decision** — explanation first | Not tested |
-| 12 | Optional row number column (#) | UX | Approved — add | Not tested |
+| 12 | Optional row number column (#) | UX | Approved — add: «Row number (#)» in Columns, off by default; follows filter, sort and page; pinned with the selection and offer columns | Pass (automated, step 199; red on the earlier code) — QA-A after the deploy |
 | 13 | Filter labels ~14 px, semibold, high contrast | UX | Approved — change: every form label in the console — 14 px, semibold, text colour, as written (no capitals) | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 14 | Empty state: neutral instead of green | UX | Approved — change: status notices (empty result, «N selected», «job created») neutral; success and live stay green | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 15 | Expanded view resets when a filter returns zero offers | **Defect** S3 | Fix with a red test first | **Fail → fixed** (step 196.3, D-01; also during loading and on return to the screen) |
 | 16 | Empty-state spacing from the counters (8–12 px) | UX | Approved — change: 12 px between the counters, the notice and «Reset filters» | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 17 | Truncated dropdown values | UX | Approved — change: a filter dropdown is as wide as its longest value (10–20 rem); before, «Unavailable for purchase» was cut at 1440 | Pass (automated, step 197; red on the earlier width) — QA-A after the deploy |
 | 18 | Filter terminology table | UX | Approved renames done (step 197): All issues, Missing cost or fees, Amazon Automate Pricing on, Amazon price limits unknown, Unavailable for purchase — the same words in the status line, Overview, the offer pill and the readiness checklist; ES/FR/DE their own words. «Turned off» — **Decision** (#18a); «Below channel minimum» under «All issues» — **Decision** (#18b) | Pass (automated, step 197; red on the earlier dictionary) — QA-A after the deploy |
-| 19 | Health column: short primary warning, details on expand | UX | Approved — change; critical safety stays visible | Not tested |
+| 19 | Health column: short primary warning, details on expand | UX | Approved — change: the primary warning pill is always visible; explanation, what to do and other items behind «Details» («+N more») | Pass (automated, step 199; red on the earlier code) — QA-A after the deploy |
 | 20 | Checkbox column alignment | UX | Approved — change: on Offers the checkbox is its own narrow first column; the selection and offer columns stay pinned | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
 | 21 | Column headers: 13–14 px, semibold, sticky, numeric alignment | UX | Approved — change: every table header — 14 px, semibold, text colour, as written; numeric headers wrap so Offers still fits at 1440; the actions header stays sticky on phones too | Pass (automated, step 198; red on the earlier layout) — QA-A after the deploy |
-| 22 | Density options: Compact / Standard / Comfortable | UX | Approved — add | Not tested |
+| 22 | Density options: Compact / Standard / Comfortable | UX | Added (step 199), remembered by the browser. Measured: Compact 41 px (target met), Standard 77 px (target 56–64 — not met; options in DECISIONS.md #22, **Decision**), Comfortable 108 px | Pass (automated, step 199; red on the earlier code) — QA-A after the deploy (Standard height — Decision) |
 
 ---
 
@@ -359,3 +359,4 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 2026-12-13 | Step 196.4: QA scenarios gets offers without a strategy, without bounds, below break-even, with no Buy Box and with our Buy Box (16 offers). E1.11, E1.12, E1.16 Pass (automated, red on the earlier seeding); QA-A check after the deploy. |
 | 2026-12-13 | Step 196.3 fast CI red: the new screen store lacked a server snapshot, and seven console tests that render on the server failed; fixed (step 196.3, second commit). Step 197: approved #18 renames (except «Turned off») and #17 (filter dropdown values no longer cut off) — Pass (automated, red first). Explanations for #07, #08, #11, #18a, #18b and «Unavailable for purchase / Unpublished do not stop writes» — DECISIONS.md. |
 | 2026-12-13 | Step 198: #09, #13, #14, #16, #20, #21 — Pass (automated; every one red first on the earlier layout, light and dark, 1440 and 375). |
+| 2026-12-13 | Step 199: #19, #08 (neutral look), #12, #10, #22 — Pass (automated, red first). Standard rows 77 px against the 56–64 px target — a decision for the QA lead (DECISIONS.md #22). |

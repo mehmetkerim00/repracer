@@ -1359,13 +1359,15 @@ export const de: Messages = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Angebote nach Status', total: 'Gesamt', on: 'An', applying: 'In Arbeit', stopped: 'Gestoppt', off: 'Aus', ofWorkspace: (n: number) => `von ${n} im Arbeitsbereich` },
       clock: (now: string) => `Simulierte Zeit: ${now}.`,
-      columns: { margin: 'Marge', health: 'Zustand', unit: 'Angebot', current: 'Aktueller Preis', floor: 'Untergrenze', ceiling: 'Höchstpreis', strategy: 'Strategie', enabled: 'An', applying: 'In Arbeit', lastChange: 'Letzte Änderung', nextCheck: 'Nächste Prüfung', channel: 'Probleme vom Kanal', status: 'Status', bbHolder: 'Buy-Box-Inhaber', bbPrice: 'Buy-Box-Preis', bbGap: 'Abstand', bbShare: 'Buy-Box-Anteil (7 Tage)', actions: 'Aktionen' },
+      columns: { margin: 'Marge', health: 'Zustand', number: 'Zeilennummer (#)', unit: 'Angebot', current: 'Aktueller Preis', floor: 'Untergrenze', ceiling: 'Höchstpreis', strategy: 'Strategie', enabled: 'An', applying: 'In Arbeit', lastChange: 'Letzte Änderung', nextCheck: 'Nächste Prüfung', channel: 'Probleme vom Kanal', status: 'Status', bbHolder: 'Buy-Box-Inhaber', bbPrice: 'Buy-Box-Preis', bbGap: 'Abstand', bbShare: 'Buy-Box-Anteil (7 Tage)', actions: 'Aktionen' },
       whatToDo: 'Was tun',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Erfassen Sie die Stückkosten und Gebühren dieses Angebots auf seiner Seite oder importieren Sie sie für viele Angebote unter Kosten & Untergrenzen.', healthNoUnitCostLink: 'Stückkosten und Gebühren erfassen',
       healthTurnedOff: 'Jemand hat die automatische Preisgestaltung für dieses Angebot ausgeschaltet. Damit TMPrice den Preis wieder setzt, wählen Sie «Aktivieren» in der Spalte Status.',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart blendet dieses Angebot aus, weil dasselbe Produkt anderswo günstiger ist${elsewhere ? ` (${elsewhere})` : ''}. Damit es wieder erscheint, bringen Sie den Preis auf walmart.com in die Nähe dieses Preises — nur wenn Ihre Untergrenze es erlaubt. TMPrice ändert den Preis dafür nie von sich aus.`,
       conditions: { used: 'gebraucht', refurbished: 'generalüberholt', collectible: 'Sammlerstück' }, viewOptions: { columns: 'Spalten' },
+      healthDetails: 'Details', healthMore: (n: number) => `+${n} weitere`, rowNumberHead: '#',
+      density: { label: 'Zeilendichte', COMPACT: 'Kompakt', STANDARD: 'Standard', COMFORTABLE: 'Großzügig' },
       productRef: (ref: string, condition: string, gtin: string | null) => `Produkt ${ref} · ${condition}${gtin ? ` · EAN ${gtin}` : ''}`,
       // Шаг 112 [Р-238]: идентификатор товара в канале — именем канала (у Amazon — ASIN), а не словом «product»; пустой — не показывается.
       // «Item ID» Walmart и eBay — нет: «item» в глоссарии K9 — запрещённый синоним товара и предложения

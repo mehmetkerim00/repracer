@@ -240,8 +240,8 @@ export function When({ value, zone = true }: { value: string | null | undefined;
 }
 
 /** `symbol` — пилюля из одного знака (✓, !, ✕): без точки тона перед ним */
-export function Badge({ tone, children, symbol }: { tone: string; children: ReactNode; symbol?: boolean }) {
-  return <span className={`badge tone-${tone}${symbol ? ' symbol' : ''}`}>{children}</span>;
+export function Badge({ tone, children, symbol, title }: { tone: string; children: ReactNode; symbol?: boolean; title?: string | undefined }) {
+  return <span className={`badge tone-${tone}${symbol ? ' symbol' : ''}`} title={title}>{children}</span>;
 }
 
 export function Cell({ cell }: { cell: StatusCell }) {

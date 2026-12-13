@@ -1424,7 +1424,7 @@ export const en = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Offers by status', total: 'Total', on: 'On', applying: 'In progress', stopped: 'Stopped', off: 'Off', ofWorkspace: (n: number) => `of ${n} in the workspace` },
       clock: (now: string) => `Simulated time: ${now}.`,
-      columns: { margin: 'Margin', health: 'Health', unit: 'Offer', current: 'Current price', floor: 'Effective floor', ceiling: 'Maximum price', strategy: 'Strategy', enabled: 'On', applying: 'In progress', lastChange: 'Last change', nextCheck: 'Next check', channel: 'Issues from the channel', status: 'Status', bbHolder: 'Buy Box holder', bbPrice: 'Buy Box price', bbGap: 'Gap', bbShare: 'Buy Box share (7 days)', actions: 'Actions' },
+      columns: { margin: 'Margin', health: 'Health', number: 'Row number (#)', unit: 'Offer', current: 'Current price', floor: 'Effective floor', ceiling: 'Maximum price', strategy: 'Strategy', enabled: 'On', applying: 'In progress', lastChange: 'Last change', nextCheck: 'Next check', channel: 'Issues from the channel', status: 'Status', bbHolder: 'Buy Box holder', bbPrice: 'Buy Box price', bbGap: 'Gap', bbShare: 'Buy Box share (7 days)', actions: 'Actions' },
       // Шаг 96 (А6): у пилюли «снят с публикации» — короткое «что делать»
       whatToDo: 'What to do',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
@@ -1432,6 +1432,9 @@ export const en = {
       healthTurnedOff: 'A person turned off automatic pricing for this offer. To let TMPrice price it again, choose «Enable» in the Status column.',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart hides this offer because the same product is cheaper elsewhere${elsewhere ? ` (${elsewhere})` : ''}. To show it again, bring the walmart.com price close to that price — only if your floor allows. TMPrice never changes the price for this on its own.`,
       conditions: { used: 'used', refurbished: 'refurbished', collectible: 'collectible' }, viewOptions: { columns: 'Columns' },
+      // Шаг 199 (#19, #12, #22)
+      healthDetails: 'Details', healthMore: (n: number) => `+${n} more`, rowNumberHead: '#',
+      density: { label: 'Row density', COMPACT: 'Compact', STANDARD: 'Standard', COMFORTABLE: 'Comfortable' },
       productRef: (ref: string, condition: string, gtin: string | null) => `product ${ref} · ${condition}${gtin ? ` · EAN ${gtin}` : ''}`,
       // Шаг 112 [Р-238]: идентификатор товара в канале — именем канала (у Amazon — ASIN), а не словом «product»; пустой — не показывается.
       // «Item ID» Walmart и eBay — нет: «item» в глоссарии K9 — запрещённый синоним товара и предложения

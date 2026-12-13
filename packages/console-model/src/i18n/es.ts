@@ -1412,7 +1412,7 @@ export const es: Messages = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Ofertas por estado', total: 'Total', on: 'Activadas', applying: 'En curso', stopped: 'Detenidas', off: 'Desactivadas', ofWorkspace: (n: number) => `de ${n} en el espacio de trabajo` },
       clock: (now: string) => `Hora simulada: ${now}.`,
-      columns: { margin: 'Margen', health: 'Estado', unit: 'Oferta', current: 'Precio actual', floor: 'Piso vigente', ceiling: 'Precio máximo', strategy: 'Estrategia', enabled: 'Activado', applying: 'En curso', lastChange: 'Último cambio', nextCheck: 'Próxima revisión', channel: 'Problemas del canal', status: 'Estado', bbHolder: 'Titular de la Buy Box', bbPrice: 'Precio de la Buy Box', bbGap: 'Diferencia', bbShare: 'Cuota de Buy Box (7 días)', actions: 'Acciones' },
+      columns: { margin: 'Margen', health: 'Estado', number: 'Número de fila (#)', unit: 'Oferta', current: 'Precio actual', floor: 'Piso vigente', ceiling: 'Precio máximo', strategy: 'Estrategia', enabled: 'Activado', applying: 'En curso', lastChange: 'Último cambio', nextCheck: 'Próxima revisión', channel: 'Problemas del canal', status: 'Estado', bbHolder: 'Titular de la Buy Box', bbPrice: 'Precio de la Buy Box', bbGap: 'Diferencia', bbShare: 'Cuota de Buy Box (7 días)', actions: 'Acciones' },
       // Шаг 96 (А6): у пилюли «снят с публикации» — короткое «что делать»
       whatToDo: 'Qué hacer',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
@@ -1420,6 +1420,8 @@ export const es: Messages = {
       healthTurnedOff: 'Una persona desactivó la fijación automática de precios de esta oferta. Para que TMPrice vuelva a fijar su precio, elija «Activar» en la columna Estado.',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart oculta esta oferta porque el mismo producto está más barato en otro lugar${elsewhere ? ` (${elsewhere})` : ''}. Para que vuelva a mostrarse, acerque el precio en walmart.com a ese precio, solo si su piso lo permite. TMPrice nunca cambia el precio por esto por su cuenta.`,
       conditions: { used: 'usado', refurbished: 'reacondicionado', collectible: 'de colección' }, viewOptions: { columns: 'Columnas' },
+      healthDetails: 'Detalles', healthMore: (n: number) => `+${n} más`, rowNumberHead: '#',
+      density: { label: 'Densidad de filas', COMPACT: 'Compacta', STANDARD: 'Estándar', COMFORTABLE: 'Amplia' },
       productRef: (ref: string, condition: string, gtin: string | null) => `producto ${ref} · ${condition}${gtin ? ` · EAN ${gtin}` : ''}`,
       // Шаг 112 [Р-238]: идентификатор товара в канале — именем канала (у Amazon — ASIN), а не словом «product»; пустой — не показывается.
       // «Item ID» Walmart и eBay — нет: «item» в глоссарии K9 — запрещённый синоним товара и предложения

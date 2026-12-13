@@ -423,7 +423,8 @@ test('step 76: the console page runs in a real browser — sign-in, workspace li
   assert.ok((await stickyTables()).length > 0, 'the products screen of the smoke world has a table with a pinned column');
   // Шаг 93: правило видит колонку «Channel says» — она есть у смоук-мира; контроль — прежняя растянутая колонка (до шага 89) краснеет
   assert.ok(await b.evaluate<boolean>(`!!document.querySelector('table.products.with-health td.health .badge')`), 'the smoke world has the Health column (step 162: the channel notes of «Channel says» live in it)');
-  await b.evaluate(`(document.head.insertAdjacentHTML('beforeend', '<style id="wide-channel">table.products td.health .cell { max-width: none; } table.products td.health .badge, table.products td.health .cell-detail, table.products.with-health td.strategy { white-space: nowrap; }</style>'), true)`);
+  // Шаг 199 (#19): пояснение Health — за «Details»; контроль раскрывает его и не даёт переносить, как прежде растягивал «.cell-detail»
+  await b.evaluate(`(document.querySelectorAll('table.products td.health details.health-details').forEach((d) => (d.open = true)), document.head.insertAdjacentHTML('beforeend', '<style id="wide-channel">table.products td.health .badge, table.products td.health .health-explain, table.products.with-health td.strategy { white-space: nowrap; }</style>'), true)`);
   const stretched = await stickyTables();
   assert.ok(stretched[0]!.table > stretched[0]!.wrap + 1, `control: the stretched «Channel says» column of step 89 must overflow — ${JSON.stringify(stretched)}`);
   await b.evaluate(`(document.getElementById('wide-channel').remove(), true)`);
@@ -2229,7 +2230,8 @@ test('step 102 (C): the floor page enables clearance with the loss per piece; th
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
     await settled(b, 'offers with a floor above the ceiling');
     // Шаг 162 (#27): пометка «пол выше потолка» — первой в колонке Health (важнейшая)
-    const frozen = await b.evaluate<string[]>(`[...document.querySelectorAll('.world-content td.health > .cell .badge.tone-stop')].map((x) => x.textContent.trim())`);
+    // Шаг 199 (#19): главная пометка — пилюлей прямо в ячейке Health
+    const frozen = await b.evaluate<string[]>(`[...document.querySelectorAll('.world-content td.health > .badge.tone-stop')].map((x) => x.textContent.trim())`);
     assert.ok(frozen.includes(en.ui.products.floorAboveCeiling), `the frozen offer is marked on Offers — ${JSON.stringify(frozen)}`);
     await b.evaluate(`(location.hash = ${JSON.stringify(boundsHref)}, true)`);
     await settled(b, 'floor page with a floor above the ceiling');
@@ -3746,7 +3748,7 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
     await go('products');
     await b.evaluate(`([...document.querySelectorAll('details.column-picker input[type=checkbox]')].filter((x) => !x.checked).forEach((x) => (x.dataset.smoke = 'on', x.click())), true)`);
     await waitFor(b, `(() => { const w = document.querySelector('table.products').closest('.table-wrap'); return w.querySelector('table').scrollWidth > w.clientWidth + 1; })()`, 'Offers wider than its frame');
-    const inFrame = await b.evaluate<{ height: number; room: number; th: number; frame: number; offer: number; pick: number; pickRight: number; left: number }>(`(() => {
+    const inFrame = await b.evaluate<{ height: number; room: number; th: number; frame: number; offer: number; pick: number; pickRight: number; left: number; num: number; numRight: number }>(`(() => {
       const wrap = document.querySelector('table.products').closest('.table-wrap');
       wrap.scrollIntoView({ block: 'start' });
       wrap.scrollTop = 300; wrap.scrollLeft = 200;
@@ -3755,13 +3757,15 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
         th: Math.round(wrap.querySelector('thead th').getBoundingClientRect().top), frame: Math.round(box.top + wrap.clientTop),
         // Шаг 198 (#20): у края — колонка выбора, предложение закреплено сразу за ней
         offer: Math.round(wrap.querySelector('tbody td.offer').getBoundingClientRect().left), pick: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().left ?? NaN),
-        pickRight: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().right ?? NaN), left: Math.round(box.left + wrap.clientLeft) };
+        pickRight: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().right ?? NaN), left: Math.round(box.left + wrap.clientLeft),
+        // Шаг 199 (#12): «все колонки» включают и номер строки — он у края, выбор сразу за ним
+        num: Math.round(wrap.querySelector('tbody td.row-number')?.getBoundingClientRect().left ?? NaN), numRight: Math.round(wrap.querySelector('tbody td.row-number')?.getBoundingClientRect().right ?? NaN) };
     })()`);
     await shot('offers-1012-all-columns-frame-scrolled');
     assert.ok(inFrame.height <= inFrame.room, `the frame of a table wider than it is no taller than the window: ${inFrame.height}px, room ${inFrame.room}px`);
     assert.ok(Math.abs(inFrame.th - inFrame.frame) <= 1, `the header stays at the top of the frame while its rows scroll: ${JSON.stringify(inFrame)}`);
-    assert.ok(Math.abs(inFrame.pick - inFrame.left) <= 1 && Math.abs(inFrame.offer - inFrame.pickRight) <= 1,
-      `the selection column and the offer column stay pinned while the frame scrolls sideways: ${JSON.stringify(inFrame)}`);
+    assert.ok(Math.abs(inFrame.num - inFrame.left) <= 1 && Math.abs(inFrame.pick - inFrame.numRight) <= 1 && Math.abs(inFrame.offer - inFrame.pickRight) <= 1,
+      `the row number, selection and offer columns stay pinned side by side while the frame scrolls sideways: ${JSON.stringify(inFrame)}`);
     await b.evaluate(`([...document.querySelectorAll('details.column-picker input[data-smoke=on]')].forEach((x) => (delete x.dataset.smoke, x.click())), true)`);
 
     // (3) «Maximize the table»: ширина окна; фильтры и строка состояния — на месте; выбор помнит браузер, у другого экрана — свой вид
@@ -3837,7 +3841,8 @@ test('step 183 (#38): columns resize by mouse and keyboard, the browser remember
     const handles = await b.evaluate<{ labelled: number; handles: string[] }>(`(() => {
       const heads = [...document.querySelectorAll('table.products thead th')];
       // Шаг 198 (#20): колонка выбора — узкая, своей ширины; её подпись только для чтения с экрана, ручки у неё нет
-      return { labelled: heads.filter((th) => th.textContent.trim() !== '' && !th.classList.contains('actions-head') && !th.classList.contains('pick')).length,
+      // Шаг 199 (#12): номер строки «#» — тоже узкая колонка своей ширины, без ручки
+      return { labelled: heads.filter((th) => th.textContent.trim() !== '' && !th.classList.contains('actions-head') && !th.classList.contains('pick') && !th.classList.contains('row-number')).length,
         handles: heads.map((th) => th.querySelector('[role=separator]')?.getAttribute('aria-label')).filter(Boolean) };
     })()`);
     assert.equal(handles.handles.length, handles.labelled, `every labelled Offers column has a resize handle: ${JSON.stringify(handles)}`);
@@ -4630,14 +4635,15 @@ test('step 162 (#27): Offers — Margin at the current price by default; Health 
       await waitFor(b, `!!document.querySelector('table.products tbody tr')`, `${width}: the offers table`);
       const seen = await b.evaluate<{ heads: string[]; margins: string[]; health: string; more: string; moreTitle: string; offerBadges: string[] }>(`(() => {
         const t = document.querySelector('table.products'); const first = t.querySelector('tbody tr');
-        const more = first.querySelector('td.health details.health-more');
+        // Шаг 199 (#19): остальные пометки — в «Details» той же ячейки, сводка называет «+N more»
+        const more = first.querySelector('td.health details.health-details');
         return { heads: [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim()), margins: [...t.querySelectorAll('tbody td.margin')].map((td) => td.textContent.trim()),
-          health: first.querySelector('td.health > .cell .badge')?.textContent.trim() ?? '', more: more ? more.querySelector('summary').textContent.trim() : '',
-          moreTitle: more ? [...more.querySelectorAll('li .badge')].map((x) => x.textContent.trim()).join('; ') : '',
+          health: first.querySelector('td.health > .badge')?.textContent.trim() ?? '', more: more ? more.querySelector('summary').textContent.trim() : '',
+          moreTitle: more ? [...more.querySelectorAll('.health-item .badge')].map((x) => x.textContent.trim()).join('; ') : '',
           offerBadges: [...first.querySelectorAll('td.offer .badge')].map((x) => x.textContent.trim()) }; })()`);
       assert.ok(seen.heads.includes(p.columns.margin) && seen.heads.includes(p.columns.health), `${width}: Margin by default, Health with something to say — ${seen.heads.join(' | ')}`);
       assert.ok(seen.margins.length > 0 && seen.margins.every((x) => /%$/.test(x) || x === p.noUnitCost || x === '–'), `${width}: margins — ${seen.margins.slice(0, 5).join(' | ')}`);
-      assert.deepEqual([seen.health, seen.more, seen.moreTitle], [p.floorAboveCeiling, '+1', p.clearancePill], `${width}: the most important mark first, the rest behind +N with the same content`);
+      assert.deepEqual([seen.health, seen.more, seen.moreTitle], [p.floorAboveCeiling, `${p.healthDetails} · ${p.healthMore(1)}`, p.clearancePill], `${width}: the most important mark first, the rest in «Details» (+N more) with the same content`);
       assert.deepEqual(seen.offerBadges, [], `${width}: the marks left the offer cell`);
       if (width === 1440) assert.ok(await b.evaluate<boolean>(`(() => { const t = document.querySelector('table.products'); return t.scrollWidth <= t.parentElement.clientWidth + 1; })()`), '1440: the table fits its frame');
       else assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), '375: no sideways scroll');
@@ -5908,6 +5914,162 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
     }
     assert.deepEqual(problems, [], 'step 198: observations not met');
   } finally {
+    currentApi = euApi;
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг 199 (наблюдения Мердана #19, #08 — нейтральный вид, #12, #10 и #22 — P2, утверждено; передача QA 12 декабря). Из формулировок:
+ * Health — короткое главное предупреждение на виду, полное пояснение, ограничения и что делать — по раскрытию; пояснение канала —
+ * нейтральным текстом, без предупреждающего цвета; критичное (пилюля статуса) — всегда на виду. Номер строки «#» — по желанию узкой
+ * колонкой, по умолчанию выключен, идёт за фильтром, порядком и страницей, SKU не заменяет; закреплён вместе с выбором и предложением.
+ * Плотность — Compact / Standard / Comfortable (ориентиры ~40–48, ~56–64, ~72–80 px — не жёсткие), выбор помнит браузер; в Compact
+ * цена, действующий пол, статус и Health на виду. Снимки — при REPRACER_SMOKE_SHOTS, до утверждений
+ */
+test('step 199 (#19, #08, #12, #10, #22): Health in short with details, row numbers, table density — light and dark, 1440', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const shots = process.env.REPRACER_SMOKE_SHOTS ?? null;
+  const shot = async (name: string) => {
+    if (!shots) return;
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    mkdirSync(shots, { recursive: true });
+    writeFileSync(`${shots}/${name}.jpg`, await b.screenshot());
+  };
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  const clearView = () => b.evaluate(`(localStorage.removeItem('repracer.products.view'), sessionStorage.clear(), true)`);
+  try {
+    // (1) #19, #08: смоук-мир — у предложения Walmart длинное пояснение «снят с публикации»
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      await b.open(pageUrl);
+      // Память вида — до входа: первый экран мира продавца — Offers, он читает выбор колонок при появлении
+      await clearView();
+      await b.waitText(en.ui.app.login.roleCan.OWNER);
+      await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+      await b.waitText(en.ui.app.worlds);
+      await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+      await settled(b, 'first screen');
+      await clearView();
+      const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+      await settled(b, 'Offers');
+      await waitFor(b, `!!document.querySelector('table.products td.health .badge')`, 'a Health warning');
+      await shot(`${scheme}-1440-health-closed`);
+      const health = await b.evaluate<{ visible: string; pill: string; summary: string; open: string; explainColor: string; text2: string; panelBg: string; warningBgs: string[] }>(`(() => {
+        const resolve = (prop, value) => { const d = document.createElement('div'); d.style[prop] = value; document.body.append(d); const c = getComputedStyle(d)[prop]; d.remove(); return c; };
+        const td = document.querySelector('table.products td.health');
+        const copy = td.cloneNode(true);
+        copy.querySelectorAll('details:not([open])').forEach((d) => [...d.childNodes].forEach((n) => { if (n.nodeName !== 'SUMMARY') n.remove(); }));
+        const details = td.querySelector('details.health-details');
+        const pill = td.querySelector(':scope > .badge, :scope > .cell > .badge');
+        if (details) details.open = true;
+        const explain = details?.querySelector('.health-explain');
+        return { visible: copy.textContent.replace(/\\s+/g, ' ').trim(), pill: pill?.textContent.trim() ?? '', summary: details?.querySelector('summary')?.textContent.trim() ?? '',
+          open: details?.textContent.replace(/\\s+/g, ' ').trim() ?? '', explainColor: explain ? getComputedStyle(explain).color : '', text2: resolve('color', 'var(--text-2)'),
+          panelBg: details ? getComputedStyle(details).backgroundColor : '', warningBgs: [resolve('backgroundColor', 'var(--warning-soft)'), resolve('backgroundColor', 'var(--danger-soft)')] };
+      })()`);
+      await shot(`${scheme}-1440-health-open`);
+      check(health.pill !== '' && health.visible.replace(/\s/g, '') === `${health.pill}${health.summary}`.replace(/\s/g, ''), `${scheme} #19: only the primary warning and «${health.summary}» are visible — «${health.visible}»`);
+      check(health.summary.startsWith(en.ui.products.healthDetails), `${scheme} #19: the details are behind «Details» — «${health.summary}»`);
+      check(health.open.includes('Cheaper elsewhere') && health.open.includes(en.ui.products.whatToDo), `${scheme} #19: the details hold the explanation and what to do — «${health.open.slice(0, 120)}»`);
+      check(health.explainColor === health.text2 && !health.warningBgs.includes(health.panelBg), `${scheme} #08: the channel's explanation is neutral text — ${health.explainColor} on ${health.panelBg}`);
+    }
+
+    // (2) #12 и #10/#22: мир цветов, 16 предложений
+    currentApi = colorsApi;
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      await b.open(pageUrl);
+      // Память вида — до входа: первый экран мира продавца — Offers, он читает выбор колонок при появлении
+      await clearView();
+      await b.waitText(en.ui.app.login.roleCan.OWNER);
+      await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+      await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+      await settled(b, 'first screen');
+      await clearView();
+      const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+      await settled(b, 'Offers');
+      await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 10`, 'Offers rows');
+      const numbers = () => b.evaluate<{ head: boolean; nums: string[]; skus: string[] }>(`({ head: !!document.querySelector('table.products thead th.row-number'),
+        nums: [...document.querySelectorAll('table.products tbody td.row-number')].map((td) => td.textContent.trim()),
+        skus: [...document.querySelectorAll('table.products tbody td.offer .unit-title')].map((x) => x.textContent.trim()) })`);
+      const off = await numbers();
+      check(!off.head && off.nums.length === 0, `${scheme} #12: no row numbers by default`);
+      // Включается в «Columns»
+      const turnedOn = await b.evaluate<boolean>(`(() => { const box = [...document.querySelectorAll('details.column-picker label')].find((l) => l.textContent.trim() === ${JSON.stringify(en.ui.products.columns.number)});
+        if (!box) return false; box.click(); return true; })()`);
+      check(turnedOn, `${scheme} #12: «Columns» offers the row number`);
+      if (turnedOn) {
+        await waitFor(b, `document.querySelectorAll('table.products tbody td.row-number').length > 10`, 'row numbers');
+        const on = await numbers();
+        check(on.head && on.nums.join() === on.nums.map((_, i) => String(i + 1)).join(), `${scheme} #12: rows numbered 1…N in order — ${on.nums.join(',')}`);
+        check(on.skus.length === on.nums.length && on.skus.every((x) => x !== ''), `${scheme} #12: the offer name stays next to the number`);
+        const pins = await b.evaluate<number[]>(`(() => { const tr = document.querySelector('table.products tbody tr');
+          return ['td.row-number', 'td.pick', 'td.offer'].flatMap((s) => { const r = tr.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }); })()`);
+        const sticky = await b.evaluate<string[]>(`['td.row-number', 'td.pick', 'td.offer'].map((s) => getComputedStyle(document.querySelector('table.products tbody tr ' + s)).position)`);
+        check(sticky.every((p) => p === 'sticky') && Math.abs(pins[1]! - pins[2]!) <= 1 && Math.abs(pins[3]! - pins[4]!) <= 1, `${scheme} #12: number, selection and offer pinned side by side — ${pins.join(',')} ${sticky.join(',')}`);
+        // Номер идёт за фильтром: поиск оставляет часть строк — номера снова с 1
+        await b.evaluate(`(() => { const i = document.querySelector('form.filters input[type=search]'); i.focus();
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'mug'); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length < 10`, 'the filtered rows');
+        const filtered = await numbers();
+        check(filtered.nums.length > 0 && filtered.nums.join() === filtered.nums.map((_, i) => String(i + 1)).join(), `${scheme} #12: numbers follow the filter — ${filtered.nums.join(',')}`);
+        await b.click(en.ui.products.resetFilters).catch(() => undefined);
+        await b.evaluate(`(() => { const i = document.querySelector('form.filters input[type=search]'); i.focus();
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); i.form?.requestSubmit?.(); return true; })()`);
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 10`, 'all rows again');
+        await shot(`${scheme}-1440-row-numbers`);
+        // Плотность меряется при колонках по умолчанию — номер строки снова выключен
+        await b.evaluate(`([...document.querySelectorAll('details.column-picker label')].find((l) => l.textContent.trim() === ${JSON.stringify(en.ui.products.columns.number)}).click(), true)`);
+        await waitFor(b, `!document.querySelector('table.products td.row-number')`, 'row numbers off');
+      }
+      // Плотность: Compact / Standard / Comfortable — кнопками в шапке таблицы; по умолчанию Standard
+      const heights: Record<string, number> = {};
+      const fits: Record<string, boolean> = {};
+      for (const density of ['Compact', 'Standard', 'Comfortable']) {
+        const pressed = await b.evaluate<boolean>(`(() => { const btn = [...document.querySelectorAll('.density button')].find((x) => x.textContent.trim() === ${JSON.stringify(density)});
+          if (!btn) return false; btn.click(); return true; })()`);
+        check(pressed, `${scheme} #22: the density «${density}» is offered`);
+        if (!pressed) continue;
+        await new Promise((r) => setTimeout(r, 300));
+        heights[density] = await b.evaluate<number>(`(() => { const hs = [...document.querySelectorAll('table.products tbody tr')].map((tr) => tr.getBoundingClientRect().height).sort((a, b) => a - b); return Math.round(hs[Math.floor(hs.length / 2)]); })()`);
+        fits[density] = await b.evaluate<boolean>(`(() => { const t = document.querySelector('table.products'); return t.scrollWidth <= t.parentElement.clientWidth + 1; })()`);
+        await shot(`${scheme}-1440-density-${density.toLowerCase()}`);
+        if (density === 'Compact') {
+          const safety = await b.evaluate<string[]>(`(() => { const tr = document.querySelector('table.products tbody tr');
+            return ['td.money', 'td.floor strong', 'td.status-cell .badge', 'td.health .badge'].filter((s) => { const x = tr.querySelector(s); return !x || x.getBoundingClientRect().height === 0; }); })()`);
+          check(safety.length === 0, `${scheme} #10: in Compact the price, the floor, the status and Health stay visible — missing ${safety.join(' | ')}`);
+        }
+      }
+      if (Object.keys(heights).length === 3) {
+        check(heights.Compact! < heights.Standard! && heights.Standard! < heights.Comfortable!, `${scheme} #22: Compact < Standard < Comfortable — ${JSON.stringify(heights)}`);
+        check(heights.Compact! <= 56, `${scheme} #22: Compact about 40–48 px (≤ 56) — ${heights.Compact}`);
+        // #10: строки по умолчанию (Standard) ниже прежних — до шага ~96 px в этом мире (снимок «до»); ориентир Мердана 56–64 px при колонках по
+        // умолчанию в 1440 не совмещается с «таблица помещается» — расхождение и вариант — в пакете решений (docs/qa/DECISIONS.md, #22)
+        check(heights.Standard! <= 84, `${scheme} #10: Standard rows shorter than before the step (~96 px) — ${heights.Standard}`);
+        check(heights.Comfortable! >= 72, `${scheme} #22: Comfortable about 72–80 px (≥ 72) — ${heights.Comfortable}`);
+        check(fits.Standard === true && fits.Comfortable === true, `${scheme} #10: with the default columns Standard and Comfortable fit the 1440 frame — ${JSON.stringify(fits)}`);
+        // Выбор помнит браузер: уход с экрана и возврат (перезагрузка в стенде — снова вход, Р-78) — Comfortable
+        const here = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${here}/channels`)}, true)`);
+        await settled(b, 'channels');
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${here}/products`)}, true)`);
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 10`, 'Offers again');
+        const kept = await b.evaluate<string>(`document.querySelector('.density button[aria-pressed=true]')?.textContent.trim() ?? ''`);
+        check(kept === 'Comfortable', `${scheme} #22: the browser remembers the density — «${kept}»`);
+      }
+    }
+    assert.deepEqual(problems, [], 'step 199: observations not met');
+  } finally {
+    await clearView().catch(() => undefined);
     currentApi = euApi;
     await b.setColorScheme(null);
     await b.setViewport(1440, 900);

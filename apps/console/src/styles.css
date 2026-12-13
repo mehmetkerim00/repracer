@@ -423,7 +423,9 @@ table.products tbody tr:hover td.offer, table.sticky-end tbody tr:hover td:last-
   .table-head.controls-only { display: flex; padding-top: var(--space-1); padding-bottom: var(--space-1); }
   /* ширина — только у колонки, где её задали (`style` несёт --col-w), и сильнее правил колонок экранов (`table.products th` и т. п.);
      уже содержимого колонка не становится — раскладка таблицы прежняя */
-  table th[data-col][style] { width: var(--col-w); min-width: var(--col-w); }
+  /* шаг 199: по самой переменной, а не по атрибуту — после сброса (двойной щелчок) React оставляет пустой `style=""`, и правило по атрибуту
+     продолжало перебивать ширину экрана: «по умолчанию» отличалось от умолчания нового показа */
+  table th[data-col][style*='--col-w'] { width: var(--col-w); min-width: var(--col-w); }
   /* ручка — полоса у правого края подписи; черта видна при наведении на подпись и при фокусе с клавиатуры */
   .col-grip { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: var(--space-2); cursor: col-resize; touch-action: none; border-right: var(--border-width) solid transparent; }
   th[data-col]:hover > .col-grip { border-right-color: var(--border); }
@@ -520,12 +522,20 @@ table.products th.offer-head { z-index: 3; background: var(--surface-muted); }
 table.products tbody tr:hover td.offer, table.products tbody tr:hover td.pick { background: var(--surface-muted); }
 /* Шаг 198 (#20, утверждено): галочка выбора — своей узкой колонкой первой, на одной вертикали во всех строках; закреплены обе колонки —
    выбор у края, предложение сразу за ним */
-table.products th.pick, table.products td.pick { position: sticky; left: 0; z-index: 1; width: var(--touch-target); min-width: var(--touch-target); max-width: var(--touch-target);
+table.products { --pin-number: 0rem; --pin-pick: 0rem; }
+table.products.with-number { --pin-number: var(--space-7); }
+table.products.with-pick { --pin-pick: var(--touch-target); }
+table.products th.pick, table.products td.pick { position: sticky; left: var(--pin-number); z-index: 1; width: var(--touch-target); min-width: var(--touch-target); max-width: var(--touch-target);
   padding-left: 0; padding-right: 0; text-align: center; background: var(--surface); }
 table.products th.pick { z-index: 3; background: var(--surface-muted); }
 table.products td.pick input.row-check { width: var(--space-4); height: var(--space-4); margin: 0; vertical-align: middle; }
-table.products.with-pick td.offer, table.products.with-pick th.offer-head { left: var(--touch-target); }
-table.products tbody tr.attention > td.pick { background: var(--attention-row-bg); }
+table.products.with-pick td.offer, table.products.with-pick th.offer-head, table.products.with-number td.offer, table.products.with-number th.offer-head { left: calc(var(--pin-number) + var(--pin-pick)); }
+/* Шаг 199 (#12, утверждено): номер строки «#» — узкой колонкой у края, закреплён вместе с выбором и предложением; номер — по порядку страницы */
+table.products th.row-number, table.products td.row-number { position: sticky; left: 0; z-index: 1; width: var(--space-7); min-width: var(--space-7); max-width: var(--space-7);
+  text-align: right; color: var(--text-2); background: var(--surface); }
+table.products th.row-number { z-index: 3; background: var(--surface-muted); color: var(--text); }
+table.products tbody tr.attention > td.pick, table.products tbody tr.attention > td.row-number { background: var(--attention-row-bg); }
+table.products tbody tr:hover td.row-number { background: var(--surface-muted); }
 .product-ref { font-size: var(--font-size-xs); color: var(--text-3); margin-top: var(--base-size-2); font-weight: var(--weight-normal); }
 /* шаг 112: во второй строке Offers — цвет товара, затем идентификатор товара в канале именем канала (ASIN, Walmart ID); разделитель — в тексте */
 /* откуда пол — пояснение переносится, а не раздвигает таблицу */
@@ -1148,6 +1158,8 @@ p.notice.live-blocked { margin: 0; }
   details.row-more > summary { min-height: var(--touch-target); min-width: var(--touch-target); display: inline-flex; align-items: center; justify-content: center; }
   /* шаг 150: «Details» строки стратегии — та же цель касания */
   details.strategy-details > summary { min-height: var(--touch-target); display: flex; align-items: center; }
+  /* шаг 199 (#19): «Details» у Health — та же цель касания */
+  details.health-details > summary { min-height: var(--touch-target); display: inline-flex; align-items: center; }
   /* шаг 94: галочка стандарта — цель касания не ниже 44px */
   /* галочка остаётся на линии ПЕРВОЙ строки подписи: по середине блока встаёт вся строка, а не галочка против двух строк */
   .check-field { min-height: var(--touch-target); align-content: center; }
@@ -1551,3 +1563,38 @@ details.calc > .cards, details.calc > section, details.calc > .breakdown { margi
 /* Шаг 198 (#16, утверждено): пустая выборка — на 12 px ниже счётчиков, кнопка сброса — на том же шаге */
 .empty-selection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 .empty-selection > * { margin: 0; }
+
+/* Шаг 199 (#19, #08, утверждено): Health — главное предупреждение пилюлей на виду; пояснение, что делать и остальные пункты — по «Details».
+   Пояснение канала — нейтральным текстом, без предупреждающей подложки */
+table.products td.health > .badge { white-space: normal; }
+details.health-details { margin-top: var(--space-1); background: none; }
+details.health-details > summary { cursor: pointer; color: var(--accent); font-size: var(--font-size-sm); width: fit-content; }
+details.health-details[open] { min-width: 14rem; }
+details.health-details .health-explain { margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--font-size-sm); white-space: normal; }
+details.health-details .health-todo { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--font-size-sm); white-space: normal; }
+details.health-details .health-item { margin-top: var(--space-2); padding-top: var(--space-2); border-top: var(--border-width) solid var(--divider); }
+
+/* Шаг 199 (#10, #22, утверждено): плотность строк Offers. Ориентиры Мердана — Compact ~40–48, Standard ~56–64, Comfortable ~72–80 px
+   (не жёсткие). Compact — одна строка: вторые строки ячеек (идентификатор, источник пола, причина стратегии) — подсказкой, действия в ряд;
+   цена, действующий пол, статус и Health — на виду всегда. Standard — действия в ряд, вторые строки на месте. Comfortable — как прежде */
+.view-options .density { margin: 0; }
+.segmented button[aria-pressed='true'] { background: var(--knob-bg); border-color: var(--border); font-weight: var(--weight-heading); }
+table.products.density-compact td, table.products.density-compact th { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+table.products.density-compact td.offer .product-ref, table.products.density-compact td.floor .floor-parts, table.products.density-compact td.strategy .muted { display: none; }
+table.products.density-compact td.offer, table.products.density-compact td.strategy { white-space: nowrap; }
+table.products.density-compact td.actions > * { display: inline-block; vertical-align: middle; }
+table.products.density-compact td.actions > * + * { margin-top: 0; margin-left: var(--space-1); }
+/* Standard: действия двумя строками — «Why this price» (или «No decisions yet») и «⋯» в ряд, кнопка под ними */
+table.products.density-standard td.actions > :is(.row-link, .badge, details.row-more) { display: inline-block; vertical-align: middle; }
+table.products.density-standard td.actions > details.row-more { margin: 0 0 0 var(--space-1); }
+table.products.density-standard td.actions > button { display: block; margin-top: var(--space-1); }
+table.products.density-standard td { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+table.products.density-comfortable td { padding-top: var(--space-3); padding-bottom: var(--space-3); }
+/* Compact и Standard: «Details» — в строку с пилюлей Health (раскрытое — ниже, во всю ячейку); вторые строки — без переноса */
+table.products.density-compact details.health-details:not([open]) { display: inline-block; vertical-align: middle; margin: 0 0 0 var(--space-1); }
+table.products:is(.density-compact, .density-standard) td.offer .product-ref { white-space: nowrap; }
+table.products.density-compact td.health { white-space: nowrap; }
+table.products:is(.density-compact, .density-standard) td.status-cell .cell { min-width: 0; }
+/* Standard: пилюля Health — одной строкой (поле не уже 10rem), «Details» — под ней; «No unit cost» у маржи переносится */
+table.products.density-standard td.health { min-width: 10rem; }
+table.products.density-standard td.margin.empty-value { white-space: normal; min-width: 4rem; }

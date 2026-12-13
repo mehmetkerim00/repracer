@@ -16,7 +16,11 @@ import { filterOfUi, isPicked, SelectionBar, SelectionScope, useSelectionSummary
  * Шаг 79: колонки, которые продавец может скрыть; предложение, цена, пол, статус и действия — всегда. Шаг 105 [Р-230]: колонки Buy Box —
  * держатель, цена, разрыв, доля за 7 дней — по умолчанию выключены; включённые — сортируют весь каталог и попадают в выгрузку
  */
-const OPTIONAL_COLUMNS = ['margin', 'ceiling', 'strategy', 'health', 'lastChange', 'nextCheck', 'bbHolder', 'bbPrice', 'bbGap', 'bbShare'] as const;
+// Шаг 199 (#12): номер строки «#» — по желанию, первым в списке колонок
+const OPTIONAL_COLUMNS = ['number', 'margin', 'ceiling', 'strategy', 'health', 'lastChange', 'nextCheck', 'bbHolder', 'bbPrice', 'bbGap', 'bbShare'] as const;
+/** Шаг 199 (#10, #22): плотность строк Offers — выбор зрителя в браузере; по умолчанию Standard */
+const DENSITIES = ['COMPACT', 'STANDARD', 'COMFORTABLE'] as const;
+type Density = (typeof DENSITIES)[number];
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 const BUYBOX_COLUMNS = ['bbHolder', 'bbPrice', 'bbGap', 'bbShare'] as const;
 const SORT_OF: Record<(typeof BUYBOX_COLUMNS)[number], OfferSortKeyValue> = { bbHolder: 'holder', bbPrice: 'price', bbGap: 'gap', bbShare: 'share' };
@@ -117,17 +121,19 @@ function defaultColumns(view: ProductListView): Record<OptionalColumn, boolean> 
   // называют окно включения, страница пола и выгрузка)
   // Шаг 162 (#27): маржа при текущей цене — по умолчанию; Health (с заметками канала — прежней колонкой «Issues from the channel») — когда на
   // странице есть что сказать: колонка из прочерков — находка шага 96.2
-  return { margin: true, ceiling: false, strategy: true, health: view.rows.some((r) => r.health !== null), lastChange: false, nextCheck: false, ...BUYBOX_DEFAULTS };
+  return { number: false, margin: true, ceiling: false, strategy: true, health: view.rows.some((r) => r.health !== null), lastChange: false, nextCheck: false, ...BUYBOX_DEFAULTS };
 }
 /** Выбор колонок и плотность — удобство одного зрителя: браузерное хранилище, без него — умолчания (шаг 79) */
-/** Шаг 175 (QA-A Testing 2.0, этап 4): компактные строки — постоянный стандарт; выбора плотности больше нет */
-function readView(view: ProductListView): { columns: Record<OptionalColumn, boolean> } {
-  const fallback = { columns: defaultColumns(view) };
+/** Шаг 175 (QA-A Testing 2.0, этап 4): компактные строки — постоянный стандарт; выбора плотности больше нет.
+ *  Шаг 199 (#10, #22, утверждено): выбор плотности вернулся — Compact / Standard / Comfortable, по умолчанию Standard */
+function readView(view: ProductListView): { columns: Record<OptionalColumn, boolean>; density: Density } {
+  const fallback = { columns: defaultColumns(view), density: 'STANDARD' as Density };
   try {
     const raw = globalThis.localStorage?.getItem(VIEW_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as { columns?: Partial<Record<OptionalColumn, boolean>> };
-    return { columns: { ...fallback.columns, ...(parsed.columns ?? {}) } };
+    const parsed = JSON.parse(raw) as { columns?: Partial<Record<OptionalColumn, boolean>>; density?: string };
+    const density = DENSITIES.find((d) => d === parsed.density) ?? fallback.density;
+    return { columns: { ...fallback.columns, ...(parsed.columns ?? {}) }, density };
   } catch { return fallback; }
 }
 
@@ -151,6 +157,18 @@ function StatusCounters({ counts }: { counts: ProductListView['counts'] }) {
       </ul>
       {counts.filtered && counts.workspaceTotal !== null ? <span className="counters-of muted small">{c.ofWorkspace(counts.workspaceTotal)}</span> : null}
     </span>
+  );
+}
+
+/** Шаг 199 (#19, #08): пояснение пункта Health по раскрытию — нейтральным текстом, затем что делать и ссылка */
+function HealthExplain({ item, worldId }: { item: NonNullable<ProductRow['health']> | NonNullable<ProductRow['health']>['more'][number]; worldId: string }) {
+  const text = item.short ?? item.detail;
+  return (
+    <>
+      {text ? <p className="health-explain">{text}</p> : null}
+      {item.whatToDo ? <p className="health-todo"><strong>{item.whatToDo.label}:</strong> {item.whatToDo.text}</p> : null}
+      {item.whatToDo ? <WhatToDoLink worldId={worldId} link={item.whatToDo.link} /> : null}
+    </>
   );
 }
 
@@ -229,6 +247,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
           <span className="view-options">
             {/* Шаг 95 [Р-217]: массовые операции — кнопкой с Offers; своего пункта меню у них нет */}
             <a className="button-link" href={href(view.worldId, 'products', 'bulk')}>{p.bulkEdit}</a>
+            {/* Шаг 199 (#10, #22): плотность строк — три кнопки, нажатая отмечена; выбор помнит браузер */}
+            <span className="density segmented" role="group" aria-label={p.density.label}>
+              {DENSITIES.map((d) => <button key={d} type="button" aria-pressed={shown.density === d} onClick={() => update({ ...shown, density: d })}>{p.density[d]}</button>)}
+            </span>
             <details className="column-picker">
               <summary>{p.viewOptions.columns}</summary>
               <div className="menu">
@@ -239,12 +261,14 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             </details>
           </span>
         )}>
-        <table className={`products sticky-end compact${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}`}>
+        <table className={`products sticky-end compact density-${shown.density.toLowerCase()}${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}${col.number ? ' with-number' : ''}`}>
           <thead>
             <tr>
               {/* Шаг 79 (ревью): статус — сразу после предложения: широкая таблица листается под закреплённой колонкой действий, и статус не прячется */}
               {/* Шаг 183 (#38): у каждой подписанной колонки — ручка ширины; память ширин — браузера */}
               {/* Шаг 198 (#20): галочка выбора — своей узкой колонкой первой; подпись — для чтения с экрана */}
+              {/* Шаг 199 (#12): номер строки — по порядку показанной страницы; SKU и имя предложения не заменяет */}
+              {col.number ? <th className="row-number num" aria-label={c.number} title={c.number}>{p.rowNumberHead}</th> : null}
               {pick ? <th className="pick"><span className="visually-hidden">{m.ui.selection.column}</span></th> : null}
               <ColHead col="unit" label={c.unit} className="offer-head" /><ColHead col="status" label={c.status} /><ColHead col="current" label={c.current} className="num" />
               {/* Шаг 105: колонки Buy Box — рядом с текущей ценой (разрыв — наша цена минус Buy Box): включённые видны без прокрутки таблицы */}
@@ -257,9 +281,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             </tr>
           </thead>
           <tbody>
-            {view.rows.map((r) => (
+            {view.rows.map((r, i) => (
               // Шаг 168: строка с причиной «требует внимания» (та же, что считает строка состояния) — подсвечена
               <tr key={r.unit.writeScopeId} className={r.attention.length > 0 ? 'attention' : undefined}>
+                {col.number ? <td className="row-number num">{view.page.from + i}</td> : null}
                 {/* Шаг 179 (#39): галочка выбора; шаг 198 (#20) — своей колонкой, а не в ячейке предложения */}
                 {pick ? <td className="pick"><RowCheck label={m.ui.selection.pick(r.unit.label)} checked={pick.picked(r.unit.writeScopeId)}
                   disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)} /></td> : null}
@@ -299,16 +324,18 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                   * Шаг 162 (#27): Health — важнейшее первым, с пояснением и «что делать» (шаг 96); остальное — «+N» с тем же содержимым. Колонка
                   * «Issues from the channel» влилась сюда: заметки канала — ошибки и блокировки предложения
                   */}
+                {/* Шаг 198/199 (#19, #08, утверждено): на виду — только главное предупреждение пилюлей (критичное видно сразу); пояснение,
+                    ограничения и что делать — по раскрытию «Details»; остальные пункты — там же, сводка называет «+N more». Пояснение канала —
+                    нейтральным текстом */}
                 {col.health ? <td className="health">{r.health ? <>
-                  <Cell cell={{ tone: r.health.tone, label: r.health.text, detail: r.health.detail ?? '', ...(r.health.short ? { short: r.health.short } : {}) }} />
-                  {r.health.whatToDo ? <details className="what-to-do"><summary>{r.health.whatToDo.label}</summary><p>{r.health.whatToDo.text}</p><WhatToDoLink worldId={view.worldId} link={r.health.whatToDo.link} /></details> : null}
-                  {r.health.more.length > 0 ? (
-                    <details className="what-to-do health-more"><summary>+{r.health.more.length}</summary>
-                      <ul className="plain">{r.health.more.map((x) => (
-                        <li key={x.text}><Cell cell={{ tone: x.tone, label: x.text, detail: x.detail ?? '', ...(x.short ? { short: x.short } : {}) }} />{x.whatToDo ? <><p className="small">{x.whatToDo.label}: {x.whatToDo.text}</p><WhatToDoLink worldId={view.worldId} link={x.whatToDo.link} /></> : null}</li>
-                      ))}</ul>
-                    </details>
-                  ) : null}
+                  <Badge tone={r.health.tone} title={r.health.detail ?? undefined}>{r.health.text}</Badge>{' '}
+                  <details className="health-details">
+                    <summary>{r.health.more.length > 0 ? `${p.healthDetails} · ${p.healthMore(r.health.more.length)}` : p.healthDetails}</summary>
+                    <HealthExplain item={r.health} worldId={view.worldId} />
+                    {r.health.more.map((x) => (
+                      <div key={x.text} className="health-item"><Badge tone={x.tone}>{x.text}</Badge><HealthExplain item={x} worldId={view.worldId} /></div>
+                    ))}
+                  </details>
                 </> : <span className="muted">–</span>}</td> : null}
                 {col.lastChange ? <td><Cell cell={r.lastChange} /></td> : null}
                 {col.nextCheck ? <td><Cell cell={r.nextCheck} /></td> : null}

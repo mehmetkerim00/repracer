@@ -2388,7 +2388,8 @@ test('step 188 (Merdan 28.11, §2): Offers — an «Actions» header, «No decis
   const more = /<details class="row-more"><summary aria-label="([^"]+)" title="[^"]+">⋯<\/summary><div class="row-more-links">(.*?)<\/div><\/details>/.exec(markup);
   assert.ok(more && more[1] === p.moreActions, 'the secondary links are under «⋯» with a spoken label');
   assert.deepEqual([...more![2]!.matchAll(/<a class="secondary-link[^"]*" href="[^"]+">([^<]+)<\/a>/g)].map((x) => x[1]!.replace(/&#x27;/g, "'")), [en.ui.app.screens.bounds, en.ui.competition.link, en.ui.unchanged.link]);
-  assert.ok(markup.includes(`<p>${p.healthNoUnitCost.replace(/&/g, '&amp;')}</p><p><a class="row-link" href="#/w/${encodeURIComponent(id)}/bounds/${noCost.unit.writeScopeId}">${p.healthNoUnitCostLink}</a></p>`),
+  // Шаг 199 (#19): «что делать» — внутри «Details» строкой с подписью; ссылка — та же, сразу за ней
+  assert.ok(markup.includes(`</strong> ${p.healthNoUnitCost.replace(/&/g, '&amp;')}</p><p><a class="row-link" href="#/w/${encodeURIComponent(id)}/bounds/${noCost.unit.writeScopeId}">${p.healthNoUnitCostLink}</a></p>`),
     'What to do links to the offer page where the unit cost is typed');
   assert.ok(!markup.includes(`<div class="muted small floor-parts">${p.floorNoMin}</div>`), 'an unset floor is one «Not set», its reason a tooltip');
   assert.ok(markup.includes(`title="${p.floorNoMin}"`), 'the reason of the unset floor is the tooltip');

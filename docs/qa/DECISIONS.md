@@ -139,6 +139,28 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
 6. **Recommendation.** Keep it out of «All issues»; keep it visible in Health with a neutral (informational) look. A separate filter only
    if pilot sellers ask for it.
 
+## #22. Row heights of the three densities — Decision
+
+1. **Why it exists.** Offers now has three densities — Compact, Standard (default) and Comfortable — as you asked in #10 and #22. Your
+   targets: Compact ~40–48 px, Standard ~56–64 px, Comfortable ~72–80 px, «suggested targets, not rigid limits».
+2. **The client's problem.** Tall rows mean fewer offers per screen and more scrolling; too dense rows hide what the seller needs to act.
+3. **How it works.** Measured in a 16-offer workspace with the default columns and Health, at 1440 px:
+   - Compact — **41 px**: one line per offer; the color and ID line, the floor source and the strategy note are in tooltips; the actions sit
+     in one row. Price, effective floor, status and Health stay visible. The table is ~50 px wider than the frame and scrolls sideways
+     inside it.
+   - Standard — **77 px** (was ~96 px before the change): «Why this price» (or «No decisions yet») and «⋯» on one line, the
+     Enable / Turn off button under them; the Health warning on one line with «Details» under it. The table fits the 1440 frame.
+   - Comfortable — **108 px**: the earlier layout with more padding.
+4. **Why this way.** What keeps Standard above 64 px is the Actions column: a link and a button stacked. Putting all actions in one row
+   makes the table wider than a 1440 screen, so the right-hand columns (Strategy, Health) would hide under the pinned Actions column.
+5. **Is there something simpler?**
+   - *Move Enable / Turn off into «⋯» in Standard.* Standard would reach ~60 px and still fit. The cost: switching repricing on or off
+     for one offer takes one more click, and the button is no longer visible in the row.
+   - *Keep Standard as it is (~77 px).* Every action stays one click away; 20 % shorter than before.
+   - *Make Comfortable ~80 px* by keeping the earlier layout with the standard padding instead of more.
+6. **Recommendation.** Keep Standard as it is for the pilot, and lower Comfortable to the earlier padding (~96 px → closer to your
+   80 px) only if pilot sellers ask. If you prefer your 56–64 px for Standard, we move Enable / Turn off into «⋯» — your decision.
+
 ## «Unavailable for purchase» and «Unpublished» do not stop price writes — Explanation
 
 1. **Why it exists.** Amazon can stop selling a listing («Unavailable for purchase on Amazon», formerly «Not buyable»), and Walmart can unpublish an offer because the same product is
