@@ -138,7 +138,10 @@ function subscribeMaximized(listener: () => void): () => void {
 }
 
 function useMaximized(screen: TableScreen | undefined): [boolean, (on: boolean) => void] {
-  const on = useSyncExternalStore(subscribeMaximized, () => (screen ? readMaximized(screen) : false));
+  // Снимок для отрисовки вне браузера (тесты консоли рисуют экраны на сервере, `renderToString`) — тот же читатель: без хранилища браузера
+  // он отвечает памятью страницы. Без него React роняет серверную отрисовку («Missing getServerSnapshot»)
+  const read = () => (screen ? readMaximized(screen) : false);
+  const on = useSyncExternalStore(subscribeMaximized, read, read);
   return [on, (next: boolean) => { if (screen) writeMaximized(screen, next); }];
 }
 
