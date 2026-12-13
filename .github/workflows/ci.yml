@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [honest, job2x]
-        run: [1, 2, 3, 4, 5, 6]
+        variant: [honest, honest-b, job2x]
+        run: [1, 2, 3, 4]
     timeout-minutes: 60
     services:
       postgres:

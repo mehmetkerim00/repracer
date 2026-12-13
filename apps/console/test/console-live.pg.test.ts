@@ -285,7 +285,7 @@ before(async () => {
   startWorker();
   // Шаг 205: калибровка раннера — после посева, перед первым замером, на той же базе
   calibrations.push(await calibrate(pool));
-  for (const kind of ['TABLE', 'TRIP'] as const) probeCalibrations.push({ when: 'before', kind, ...(await calibrate(pool, kind)) });
+  for (const kind of ['TABLE', 'BIG'] as const) probeCalibrations.push({ when: 'before', kind, ...(await calibrate(pool, kind)) });
 });
 
 after(async () => {
@@ -668,7 +668,7 @@ test('Р-153: остатки на 10 000 предложений — файл, в
 test('Р-136: ни одна операция консоли не выходит за пределы живого экрана', async () => {
   // Шаг 205: вторая калибровка — после всех заданий; раннер, замедлившийся к концу прогона, не делает честную работу красной
   calibrations.push(await calibrate(pool));
-  for (const kind of ['TABLE', 'TRIP'] as const) probeCalibrations.push({ when: 'after', kind, ...(await calibrate(pool, kind)) });
+  for (const kind of ['TABLE', 'BIG'] as const) probeCalibrations.push({ when: 'after', kind, ...(await calibrate(pool, kind)) });
   // Пределы — про ЗАПРОСЫ продавца. Посев данных прогона (status 0) в них не входит: это подготовка, а не экран
   const requests = measured.filter((x) => x.status > 0);
   assert.ok(requests.length >= 20, `замерены все операции продавца: ${requests.length}`);

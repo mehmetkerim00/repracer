@@ -47,7 +47,7 @@ function scriptWork(seed: number): number {
 }
 
 /** Вид эталона: PLAN — планирование тяжёлого запроса; TABLE — индексные чтения своих временных таблиц; TRIP — пустые обращения */
-export type ReferenceKind = 'PLAN' | 'TABLE' | 'TRIP';
+export type ReferenceKind = 'PLAN' | 'TABLE' | 'TRIP' | 'BIG';
 
 /** Временные таблицы эталона TABLE: 20 000 и 60 000 строк, индексы — как у таблиц каталога; данные детерминированы */
 const TABLE_SETUP = [
@@ -65,18 +65,28 @@ const tableSql = (k: number) => `SELECT count(*)::int AS n, sum(coalesce(b.cnt, 
   LEFT JOIN LATERAL (SELECT sum(w) AS s FROM ref_cal_b b2 WHERE b2.a_id = a.id AND b2.w > ${k % 50}) c ON true
   LEFT JOIN LATERAL (SELECT max(a2.id) AS m FROM ref_cal_a a2 WHERE a2.k = (a.k + 1) % 2000) d ON true
   WHERE a.k = ${k % 2000}`;
-const ROUND_TRIPS: Record<ReferenceKind, number> = { PLAN: 250, TABLE: 5000, TRIP: 6000 };
+/** Эталон BIG: миллион строк — рабочий набор больше кэша процессора; случайные чтения по первичному ключу пачками по 20 */
+const BIG_SETUP = [
+  'CREATE TEMP TABLE IF NOT EXISTS ref_cal_big (id int PRIMARY KEY, v int NOT NULL, pad text NOT NULL)',
+  "INSERT INTO ref_cal_big SELECT g, (g * 7) % 1000, repeat('x', 40) FROM generate_series(1, 1000000) g ON CONFLICT DO NOTHING",
+  'ANALYZE ref_cal_big',
+];
+const bigSql = (i: number) => `SELECT count(*)::int AS n, sum(v)::bigint AS s FROM ref_cal_big WHERE id = ANY('{${
+  Array.from({ length: 20 }, (_, j) => ((i * 7919 + j * 104729) % 1000000) + 1).join(',')}}'::int[])`;
+const ROUND_TRIPS: Record<ReferenceKind, number> = { PLAN: 250, TABLE: 5000, TRIP: 6000, BIG: 6000 };
 
 /** Один проход эталонной нагрузки — настенные секунды. Обращения — по одному соединению, как у исполнителя заданий */
 async function referenceRun(pool: PgPool, kind: ReferenceKind): Promise<number> {
   const client = await pool.connect();
   try {
     if (kind === 'TABLE') for (const sql of TABLE_SETUP) await client.query(sql);
+    if (kind === 'BIG') for (const sql of BIG_SETUP) await client.query(sql);
     const started = process.hrtime.bigint();
     let acc = 0;
     for (let i = 0; i < ROUND_TRIPS[kind]; i++) {
       if (kind === 'PLAN') acc += (await client.query<{ n: number }>(REFERENCE_SQL)).rows[0]!.n + scriptWork(i);
       else if (kind === 'TABLE') acc += (await client.query<{ n: number }>(tableSql(i * 7))).rows[0]!.n + (i % 10 === 0 ? scriptWork(i) : 1);
+      else if (kind === 'BIG') acc += (await client.query<{ n: number }>(bigSql(i))).rows[0]!.n;
       else acc += (await client.query<{ n: number }>('SELECT $1::int AS n', [i + 1])).rows[0]!.n;
     }
     // Результат нужен, иначе работу можно было бы выбросить; проверка — что эталон исполнился целиком
