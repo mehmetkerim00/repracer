@@ -54,7 +54,7 @@ used (owner's decision 2026-12-13): the harness covers the same ground without a
 | Observations #01–#22 | 22 | 15 (#05, #06, #08 neutral look, #09, #10, #12, #13, #14, #16, #17, #18, #19, #20, #21, #22 automated) | 1 (#15 — D-01, fixed in step 196.3) | 0 | 6 |
 | Earlier reports (Testing 1.0, Bug Report 1.0, Testing 2.0, #27, December 2–4) | see section 4 | | | | |
 | Regression of other screens | 12 | 0 | 0 | 0 | 12 |
-| QA-B and pilot readiness | 17 | see section 6 | | | |
+| QA-B and pilot readiness | 20 | 6 | 0 | 13 | 1 |
 
 The summary is recounted with every update.
 
@@ -320,27 +320,33 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 
 ## 6. QA-B and pilot readiness (handover, section 7)
 
-*Being filled (P3, target: December 17). No row here uses money, a real seller account or live pricing.*
+*Reviewed 2026-12-13 (P3) on `main` `bc54ff36`, without spending: no machine bought, no seller account connected, no IAM change, nothing
+published. CI evidence: fast lane [49123502424](https://github.com/mehmetkerim00/repracer/actions/runs/49123502424) and full run [49123509664](https://github.com/mehmetkerim00/repracer/actions/runs/49123509664) on `bc54ff36`, both green; a skipped test fails the build, so a green lane
+means every named test ran. Locally 46 of the 56 deployment script tests pass; the other 10 need Docker Compose or gpg, which the
+developer machine lacks — CI has both.*
 
-| ID | Item | Status | Note |
+| ID | Item | Status | Evidence, and what remains |
 |---|---|---|---|
-| B.01 | QA-B deployment configuration | Not tested | Machine not purchased; tunnel, Access application, identity project and heartbeat checks prepared and inactive |
-| B.02 | Amazon SP-API integration | Not tested | Simulated only; real account — pilot |
-| B.03 | Seller authorization and real 2FA | Blocked | Needs QA-B machine |
-| B.04 | Session behavior | Not tested | |
-| B.05 | Notification processing (live queue receiver test) | Blocked | Needs the QA lead for 15 minutes (AWS); no IAM change |
-| B.06 | Monitoring and alerting | Not tested | Heartbeat checks prepared |
-| B.07 | Backup restoration and rollback | Not tested | Drill tests exist (steps 126, 131) |
-| B.08 | Live-write database guard | Not tested | P0 row 11 |
-| B.09 | Amazon day-boundary verification | Blocked | Needs a week of shadow on a real account (R-204) |
-| B.10 | Buy Box data accuracy | Blocked | Real account (A-29) |
-| B.11 | Amazon price-limit retrieval | Blocked | Real account (A-30) |
-| B.12 | Tax and price-basis assumptions | Blocked | First live write (R-116) |
-| B.13 | Pilot onboarding documentation | Not tested | Draft ready for review |
-| B.14 | Billing options | Not tested | Draft ready for review |
-| B.15 | Terms of Service and Privacy Policy | Not tested | Drafts; legal review required before publishing |
-| B.16 | First pilot: 10–20 Amazon US SKUs, 7 days of shadow, inventory writes off | Not tested | Plan in the December 18 report |
-| B.17 | Variant B: QA-B rehearsal on the pilot server | Not tested | Plan and risks in the December 18 report; decision by the QA lead |
+| B.01a | QA-B deployment configuration, without a machine | Pass (automated) | `pilot-deploy.test.ts` (every process of the pilot accepts its environment and the secrets files; the compose has the console, scheduler, task worker, operator panel, PostgreSQL with its daily copy, ClickHouse and the tunnel, no broker; the console is the production profile without the public demo), `pilot-db.test.ts` (the first build marks the stand `qa-b` or `pilot` and sets the live-writes guard; the QA-B reset runs only when both the configuration and the database say `qa-b`; «no traces» check), `clickhouse-reset.test.ts` (the analytics reset refuses outside `qa-b` before a single request) and `clickhouse-reset-qa-b.pg.test.ts` (full run, real ClickHouse: a row left by the rehearsal is seen, then nothing is left). QA-B differs from the pilot only by settings — one code |
+| B.01b | QA-B deployment on a machine | Blocked | Machine not purchased (QA lead's approval; or variant B, B.17). Ready and inactive since 2026-12-06: Cloudflare tunnel `repracer-qa-b`, the Access policy «QA-B testers» and application; the identity project «TMPrice QA-B», separate from the pilot (tokens of one are refused by the other) |
+| B.02 | Amazon SP-API integration | Blocked | Real seller account. Done without one: the sandbox (LWA token exchange; 32 calls with the models' sample parameters; the five port operations parse real sandbox responses — steps 70, 108); every SP-API response fixture checked against Amazon's models (`amazon-api-fixture-schema.test.ts`); the listings report, competitive summary polling, orders and FBA against HTTP models of SP-API (`amazon-report-discovery.pg.test.ts`, `amazon-summary-poll-live.pg.test.ts`, `amazon-fba-live.pg.test.ts`). The first real day is a written checklist of nine blocks (connection, listing form and price limits, listing status, Buy Box holder, notifications, 403 causes, rate limits, orders and FBA, write form without a write) |
+| B.03 | Seller authorization and real 2FA | Blocked | QA-B machine and a seller account approved by the QA lead. On a model of the identity provider and of Amazon's consent: `pilot-live.pg.test.ts` (operator panel → invitation → sign-in with PKCE → onboarding → Connect Amazon → shadow → «Why this price», one run through HTTP like a browser), `connect-live.pg.test.ts` (consent, tokens stored encrypted, revocation → owner email), `identity.test.ts` (2FA counts only from the ID token of the same sign-in) |
+| B.04a | Session behavior, model identity provider | Pass (automated) | `identity.test.ts` (forged, foreign, expired and algorithm-confused tokens refused; roles read on every request; a provider outage says «provider unavailable», not «sign in again»), `jwks.test.ts` (key cache and provider outage), `direct-api-step195.pg.test.ts` (no sign-in — 401 on every write; password only — 403 `MFA_REQUIRED` on resumes, going live and clearance). A reload signs in again: tokens live only in page memory (decision of December 2 reports, A3) |
+| B.04b | Session behavior with the real provider (ZITADEL) | Blocked | QA-B machine: session lifetime, sign-out, 2FA prompts of the real provider |
+| B.05 | Notification processing (live queue test) | Blocked | The QA lead for 15 minutes: two messages into the main queue (our key cannot send messages; IAM is not widened). Ready: the test scripts (dry run green), the receiver read the live queue for 75 s without errors (step 190), the dead-letter alarm cycle verified by the QA lead on 2026-12-01. Since 2026-12-12 a notification only triggers a re-read; prices come from data read through the SP-API (D-03). Subscriptions need a seller token (QA-B) |
+| B.06a | Monitoring and alerting, configuration | Pass (automated) | `pilot-monitoring.test.ts` (every pilot process sends heartbeats, none can be turned off, each address is its own file; the setup script refuses a project with no notification integration and checks a recipient on every check), backup heartbeat after every copy, deploy and smoke refuse without external monitoring. Dead-letter queue alarm — verified by the QA lead (2026-12-01) |
+| B.06b | Monitoring and alerting, live email | Blocked | QA-B machine: the heartbeat checks are created on deploy day; the email on a stopped process is first seen there |
+| B.07 | Backup restoration and rollback | Pass (automated) | `pilot-db.test.ts`: a pilot copy restores with the owner key from standard input — region, live-writes guard, migration journal and the numbers come back (step 126); the rollback drill N → N+1 with a migration → back to N from the copy taken before the migration (step 131). `disaster-recovery.pg.test.ts` (database lost → restore script → console answers). On a machine, the first deploy ends with a red backups line until the first off-site pull and restore check — by design |
+| B.08 | Live-write database guard | Pass (automated) | P0 row 11; `pilot-db.test.ts` — the first build sets `forbidden`, a deploy never sets or lifts it, a guard reset without an explicit `allowed` stops the deploy |
+| B.09 | Amazon day-boundary verification | Blocked | 7+ consecutive days of shadow on a real account (R-204). The proof is computed by the database and accepted in the operator panel with 2FA: `day-boundary-live.pg.test.ts` (the panel lists storefronts with an unconfirmed boundary and the shadow proof; database refusals by cause; the accepted window goes to the journal and audit) |
+| B.10 | Buy Box data accuracy | Blocked | Real account (A-29): the holder is the seller with more than half of the views; with no majority it is unknown and the price does not move. Verified on models and the sandbox only. First-day checklist, Buy Box block |
+| B.11 | Amazon price-limit retrieval | Blocked | Real account (A-30): values of Amazon's Min/Max limits are not read yet. In shadow such offers are calculated with «price held»; in live mode they cannot be enabled, and the switch to live is refused while any enabled offer has them (step 136) |
+| B.12 | Tax and price-basis assumptions | Blocked | The first live write (R-116): the read-back compares the applied price with the sent one; a difference equal to the tax rate stops all prices of the storefront. Shadow sends nothing, so only a live write proves it |
+| B.13 | Pilot onboarding documentation | Pass (reviewed) | Draft checked against `bc54ff36`: every screen and button it names exists in the English dictionary; updated for 2026-12-12…13 (Automate Pricing — Resume with 2FA; resuming any stop needs 2FA; a price change that waited through a stop is decided again; a notification is only a signal). Not published |
+| B.14 | Billing options | Blocked | Decision of the owner and the QA lead; nothing registered. Draft with fees from the providers' pages (read 2026-12-06) |
+| B.15 | Terms of Service and Privacy Policy | Blocked | Legal review; not published. Checked against `bc54ff36` and updated (row density in browser storage; the Overview visit record; notifications only as a signal; Automate Pricing block and resume; a price change after a stop decided again). Placeholders in square brackets remain |
+| B.16 | First pilot: 10–20 Amazon US SKUs, 7 days of shadow, inventory writes off | Not tested | Plan: the onboarding draft (B.13). Inventory writes stay off: they cannot be switched on until the owner confirms that no other tool manages stock (R-202), and for the pilot we do not confirm |
+| B.17 | Variant B: QA-B rehearsal on the pilot server | Blocked | Decision by the QA lead: [DECISIONS.md](DECISIONS.md), «QA-B: its own machine (variant A) or a rehearsal on the pilot server (variant B)» |
 
 ---
 
@@ -362,3 +368,4 @@ Product Owner decides; an explanation in the six-point format goes into the Dece
 | 2026-12-13 | Step 199: #19, #08 (neutral look), #12, #10, #22 — Pass (automated, red first). Standard rows 77 px against the 56–64 px target — a decision for the QA lead (DECISIONS.md #22). |
 | 2026-12-13 | Step 199, found by the full smoke: the Health «Details» link was an 18 px touch target on phones, and resetting a column width by double-click did not return to the default (step 183) — both fixed. Step 200: #05 (exact interval under «Period») and #06 (file names, one DEMO mark, readable XLSX headings) — Pass (automated, red first). |
 | 2026-12-13 | Step 201: Offers P1 checks — E1.20–E1.25, E1.27, E1.28, E1.32 Pass (automated). New smoke on Offers itself for selection (tick, untick, select all across pages, outside the filter, review), kept columns and the narrowest column; existing tests cited for the rest. No defects — red-first replaced by four manual mutations, all caught. |
+| 2026-12-13 | P3 review of QA-B and pilot readiness on `bc54ff36` (section 6): 20 rows after splitting what can be checked now from what needs a machine — 6 Pass (configuration, session on the model provider, monitoring configuration, backup restore and rollback drills, the live-write guard, the onboarding draft), 13 Blocked (machine, real seller account, the QA lead's 15 minutes on AWS, legal review, decisions), 1 Not tested (the first pilot itself). Onboarding, Terms and Privacy drafts updated for the changes of December 12–13. Variant B written for the QA lead's decision. Nothing bought, connected, published or widened. |

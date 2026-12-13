@@ -182,6 +182,67 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
      inside the file (the «About this export» sheet of an XLSX names the workspace; a CSV does not).
 6. **Recommendation.** Keep the workspace name and «TMPrice». If you prefer your examples literally, we change it in one step.
 
+## QA-B: its own machine (variant A) or a rehearsal on the pilot server (variant B) — Decision
+
+1. **Why it exists.** QA-B is the first run of the real setup: real sign-in with two-factor authentication, a real Amazon US seller
+   authorization, the real deployment with backups, heartbeats and logs. It is also the rehearsal of the pilot deployment. The plan of
+   November 16 is a separate machine (4 vCPU, 8 GB RAM, 80 GB SSD), and nothing is bought without your approval. Variant B uses the pilot
+   server for the rehearsal instead of a second machine.
+2. **The client's problem.** The first pilot seller must not be the first person to see the real sign-in, the real Amazon connection and
+   the real deployment work together. Whatever the rehearsal finds, the seller does not meet.
+3. **How variant B works.**
+   - The pilot server is bought and set up as QA-B: the stand mark `qa-b`, Cloudflare Access in front, the QA-B identity project, the QA-B
+     heartbeat checks, your SSH gate for logs and reset. The live-writes guard is on, as on every stand: nothing is sent to Amazon.
+   - At the end of the rehearsal:
+     - the QA-B reset (one command) builds an empty database;
+     - the analytics database is emptied;
+     - a read-only check proves that no seller, person or audit row is left (built on December 12 for this purpose).
+   - Then the switch to the pilot:
+     - a new database marked `pilot`, with the guard on;
+     - new secrets;
+     - the rehearsal backups deleted on the server and on the operator machine;
+     - `app.<domain>` routed to the machine, while the QA-B address, its Access application, its heartbeat checks and your gate key are
+       removed;
+     - the seller account used in the rehearsal disconnected in Seller Central.
+4. **What variant B needs and what we risk.**
+   - *Needs:*
+     - your approval to buy the pilot server now, not at the pilot start;
+     - your approval of the seller account used for the rehearsal;
+     - one engineering step before the rehearsal: a guarded switch command with a drill test. Today the switch would mean deleting a
+       database by hand on the server, and nothing guards that.
+   - *Risk 1 — rehearsal data left in the pilot.*
+     - The database is new.
+     - The analytics database is checked empty.
+     - The rehearsal backups are deleted.
+     - The rehearsal logs contain no buyer data. They are kept apart as a QA-B archive, because Amazon requires logs for at least
+       12 months.
+   - *Risk 2 — the stand mark.*
+     - If the pilot database kept the mark `qa-b`, the QA-B reset could wipe the live pilot.
+     - The switch builds the pilot database with the mark `pilot` and verifies it.
+     - The reset already refuses unless both the configuration and the database say `qa-b`.
+   - *Risk 3 — exposure.* During the rehearsal only the QA-B address, behind Access, points to the machine. The pilot address gets its DNS
+     record only at the switch.
+   - *Risk 4 — no rehearsal stand during the pilot.* After the switch, a release made during the pilot is rehearsed only on QA-A
+     (simulated). Its real sign-in and real Amazon steps are first exercised on the pilot itself.
+   - *Risk 5 — schedule.* The rehearsal, the switch (about an hour, our estimate) and the pilot follow one another on one machine. A defect
+     found in the rehearsal moves the pilot date.
+   - *Risk 6 — Amazon authorizations.* Until the app is listed, Amazon allows 25 seller authorizations. If the rehearsal account is also
+     the pilot seller, that seller authorizes twice. Whether the second authorization counts again is checked on the first real
+     connection.
+5. **Is there something simpler?**
+   - *Variant A — QA-B on its own machine,* as planned on November 16. It costs one more machine for as long as QA-B lives. It keeps a real
+     rehearsal stand for every release during the pilot, including the release that switches the pilot seller to live pricing. Nothing
+     is switched or deleted on the pilot server.
+   - *No QA-B at all.* The pilot itself becomes the first real run. We do not recommend it: the first seller would meet whatever the
+     rehearsal would have found.
+6. **Recommendation.**
+   - Variant B is safe enough for the first rehearsal if the guarded switch is built and drilled first: a few days of shadow with no
+     extra machine.
+   - Before the pilot seller's first switch to live pricing (day 8 at the earliest), we recommend a real rehearsal of that release. Then
+     either QA-B gets its own machine for a short time (variant A from that point), or you accept that the live switch is first exercised
+     on the pilot.
+   - Your decision: A or B. If B, the switch step is built and drilled before the rehearsal starts.
+
 ## «Unavailable for purchase» and «Unpublished» do not stop price writes — Explanation
 
 1. **Why it exists.** Amazon can stop selling a listing («Unavailable for purchase on Amazon», formerly «Not buyable»), and Walmart can unpublish an offer because the same product is
