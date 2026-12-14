@@ -6391,7 +6391,7 @@ test('step 210: while the selection answer is on its way, a row whose tick depen
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
-test('step 213 (D-06, #19): Offers — the effective floor shows a short line and the full text behind its disclosure; Health is fully visible and never under the pinned Actions at 1280–1920', async () => {
+test('step 213 (D-06, #19): Offers — the effective floor shows a short line and the full text behind its disclosure; Health is fully visible and never under the pinned Actions at 1280–1920; price and floor stay in view on open', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = colorsApi;
@@ -6443,6 +6443,28 @@ test('step 213 (D-06, #19): Offers — the effective floor shows a short line an
         return out;
       })()`);
       for (const c of cut) problems.push(`${width}: Health is cut or under Actions — ${c}`);
+      // Решение владельца по цене закрепления (2026-12-15): место уступают Buy Box и Strategy, а не деньги — текущая цена и сумма
+      // действующего пола каждой строки видны сразу при открытии экрана (рамка не прокручена), левее закреплённой Health и в рамке
+      const hidden = await b.evaluate<string[]>(`(() => {
+        const wrap = document.querySelector('table.products').closest('.table-wrap');
+        const fr = wrap.getBoundingClientRect();
+        wrap.scrollLeft = 0;
+        const out = [];
+        for (const tr of document.querySelectorAll('table.products tbody tr')) {
+          const pin = (tr.querySelector('td.health') ?? tr.lastElementChild).getBoundingClientRect();
+          for (const sel of ['td.money', 'td.floor']) {
+            const td = tr.querySelector(sel);
+            const amount = td?.querySelector('strong') ?? td;
+            if (!amount) { out.push(sel + ' missing'); continue; }
+            const r = amount.getBoundingClientRect();
+            if (r.left < fr.left - 0.5 || r.right > pin.left + 0.5) {
+              out.push(tr.querySelector('td.offer .unit-title, td.offer strong')?.textContent.trim() + ': ' + sel + ' ' + Math.round(r.left) + '–' + Math.round(r.right) + ', pinned from ' + Math.round(pin.left));
+            }
+          }
+        }
+        return out;
+      })()`);
+      if (width <= 1440) for (const h of hidden) problems.push(`${width}: a money cell is under the pinned columns on open — ${h}`);
     }
   } finally {
     productsPatch = null;

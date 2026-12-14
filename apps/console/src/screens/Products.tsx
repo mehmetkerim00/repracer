@@ -283,13 +283,15 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
               {col.number ? <th className="row-number num" aria-label={c.number} title={c.number}>{p.rowNumberHead}</th> : null}
               {pick ? <th className="pick"><span className="visually-hidden">{m.ui.selection.column}</span></th> : null}
               <ColHead col="unit" label={c.unit} className="offer-head" /><ColHead col="status" label={c.status} /><ColHead col="current" label={c.current} className="num" />
-              {/* Шаг 105: колонки Buy Box — рядом с текущей ценой (разрыв — наша цена минус Buy Box): включённые видны без прокрутки таблицы */}
-              {col.bbHolder ? sortHead('bbHolder', false) : null}{col.bbPrice ? sortHead('bbPrice', true) : null}{col.bbGap ? sortHead('bbGap', true) : null}{col.bbShare ? sortHead('bbShare', true) : null}
-              {col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
+              {/* Шаг 213 (D-06, решение владельца): деньги — сразу за текущей ценой; Buy Box и Strategy — перед Health, закреплённой рядом с
+                  действиями: когда таблица шире рамки (1280–1440), под закреплённые колонки уходят они, а не цена и пол */}
               <ColHead col="floor" label={c.floor} className="num" />{col.ceiling ? <ColHead col="ceiling" label={c.ceiling} className="num" /> : null}
-              {col.strategy ? <ColHead col="strategy" label={c.strategy} /> : null}{col.health ? <ColHead col="health" label={c.health} /> : null}{col.lastChange ? <ColHead col="lastChange" label={c.lastChange} /> : null}
+              {col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
+              {col.bbHolder ? sortHead('bbHolder', false) : null}{col.bbPrice ? sortHead('bbPrice', true) : null}{col.bbGap ? sortHead('bbGap', true) : null}{col.bbShare ? sortHead('bbShare', true) : null}
+              {col.strategy ? <ColHead col="strategy" label={c.strategy} /> : null}{col.lastChange ? <ColHead col="lastChange" label={c.lastChange} /> : null}
+              {col.nextCheck ? <ColHead col="nextCheck" label={c.nextCheck} /> : null}{col.health ? <ColHead col="health" label={c.health} /> : null}
               {/* Шаг 188 (§2): у колонки действий — заголовок, как у остальных; ручки ширины у неё нет */}
-              {col.nextCheck ? <ColHead col="nextCheck" label={c.nextCheck} /> : null}<th className="actions-head">{c.actions}</th>
+              <th className="actions-head">{c.actions}</th>
             </tr>
           </thead>
           <tbody>
@@ -318,9 +320,6 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                 <td className="status-cell"><Cell cell={r.enabled} />{r.applying.tone !== 'ok' ? <Cell cell={r.applying} /> : null}</td>
                 {/* Шаг 148 (#27, UX-04): пустое — словами и обычным шрифтом; моноширинный — только у сумм */}
                 <td className={`num money${r.currentPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.currentPrice}</td>
-                {bbOn ? bbCells(r.buybox) : null}
-                {/* Шаг 162 (#27): маржа при текущей цене — функцией Gate; пусто — словами и обычным шрифтом */}
-                {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`}>{r.margin.text}</td> : null}
                 {/* Шаг 188 (§2): незаданный пол — одно «Not set», причина — подсказкой (вторая строка повторяла «not set») */}
                 {/* Шаг 213 (D-06, #19): на виду — сумма и короткая строка источника; длинное пояснение — в раскрытии ячейки (как Details у Health),
                     оно не раздувает строку и не выталкивает Health под закреплённую колонку действий; в компактных строках — подсказкой */}
@@ -331,12 +330,17 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                       : <details className="floor-details"><summary className="muted small">{r.floor.short}</summary><div className="muted small floor-parts">{r.floor.parts}</div></details>}</>}
                 </td>
                 {col.ceiling ? <td className={`num${r.maxPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.maxPrice}</td> : null}
+                {/* Шаг 162 (#27): маржа при текущей цене — функцией Gate; пусто — словами и обычным шрифтом */}
+                {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`}>{r.margin.text}</td> : null}
+                {bbOn ? bbCells(r.buybox) : null}
                 {/* Шаг 78: источник пилюлей и короткое имя; подробности стратегии — подсказкой и на «Why this price» */}
                 {col.strategy ? <td className="strategy" title={r.strategy.detail}>
                   {r.strategy.competitorDerived ? <Badge tone="progress">{p.competitorBadge}</Badge> : null} <span className="strategy-name">{r.strategy.label}</span>
                   {/* Шаг 103 [Р-228]: правило умолчания аккаунта не назначило стратегию — причина словами под именем */}
                   {r.notAssigned ? <div className="muted small">{r.notAssigned}</div> : null}
                 </td> : null}
+                {col.lastChange ? <td><Cell cell={r.lastChange} /></td> : null}
+                {col.nextCheck ? <td><Cell cell={r.nextCheck} /></td> : null}
                 {/*
                   * Шаг 162 (#27): Health — важнейшее первым, с пояснением и «что делать» (шаг 96); остальное — «+N» с тем же содержимым. Колонка
                   * «Issues from the channel» влилась сюда: заметки канала — ошибки и блокировки предложения
@@ -354,8 +358,6 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                     ))}
                   </details>
                 </> : <span className="muted">–</span>}</td> : null}
-                {col.lastChange ? <td><Cell cell={r.lastChange} /></td> : null}
-                {col.nextCheck ? <td><Cell cell={r.nextCheck} /></td> : null}
                 {/*
                   * Шаг 78: одна колонка действий — основная «Why this price», под ней вторичные. Шаг 188 (§2): «No decisions yet» — пилюлей с
                   * заглавной; вторичные ссылки (границы, конкуренты, «почему не менялась») — под раскрытием «⋯», кнопки включения — на виду
