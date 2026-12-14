@@ -25,6 +25,8 @@ export interface FloorCell {
   missing: boolean;
   /** Из чего складывается: min_price и цена минимальной маржи */
   parts: string;
+  /** Шаг 213 (D-06, #19): короткая строка источника — на виду в строке Offers; полный текст (`parts`) — в раскрытии, когда он длиннее */
+  short: string;
 }
 
 /** Шаг 162 (#27): пункт Health — тон, слова, пояснение и «что делать» (у заметок канала, шаг 96) */
@@ -421,6 +423,13 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
       ...(scope.cost === null ? ['UNIT_COST' as const] : []), ...(scope.bounds.min.status !== 'RESOLVED' ? ['MIN_PRICE' as const] : []),
       ...(scope.bounds.max.status !== 'RESOLVED' ? ['MAX_PRICE' as const] : []),
     ];
+    const short = floor.aboveCeiling ? p.floorShort.frozen
+      : floor.source === 'CLEARANCE' ? p.floorShort.clearance
+      : floor.minMinor === null ? p.floorNoMin
+        : floor.marginUnavailableCause ? p.floorShort.marginUnavailable
+          : floor.source === 'BREAK_EVEN' ? p.floorShort.breakEven
+            : floor.source === 'MARGIN' ? p.floorShort.margin
+              : p.floorShort.min;
     const parts = floor.aboveCeiling ? p.frozenDetail
       : floor.source === 'CLEARANCE' ? p.floorFromClearance
       : floor.minMinor === null ? p.floorNoMin
@@ -471,7 +480,7 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
       // Шаг 148 (#27, UX-04): пустое — словами («No price yet», «Not set»), а не «no value» и «not set: not set»
       currentPrice: scope.currentPriceMinor === null ? p.noPriceYet : money(scope.currentPriceMinor),
       currentPriceMissing: scope.currentPriceMinor === null,
-      floor: { amount: floor.minor === null ? p.notSet : money(floor.minor), minor: floor.minor, parts, missing: floor.minor === null },
+      floor: { amount: floor.minor === null ? p.notSet : money(floor.minor), minor: floor.minor, parts, short, missing: floor.minor === null },
       minPrice: boundText(scope.bounds.min, scope.currency, m),
       // Шаг 152: суммы нет — экран не ставит моноширинный шрифт (индекс Costs & floors)
       minPriceMissing: scope.bounds.min.status !== 'RESOLVED',

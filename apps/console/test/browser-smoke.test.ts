@@ -6390,3 +6390,64 @@ test('step 210: while the selection answer is on its way, a row whose tick depen
   assert.deepEqual(problems, [], problems.join('\n'));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+test('step 213 (D-06, #19): Offers — the effective floor shows a short line and the full text behind its disclosure; Health is fully visible and never under the pinned Actions at 1280–1920', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = colorsApi;
+  // Длинное пояснение пола — как у предложения QA scenarios с себестоимостью без оценки комиссии (D-06); пилюля Health — у той же строки
+  const LONG = 'Your minimum price $14.00; minimum-margin floor unavailable: the channel fee estimate is missing';
+  productsPatch = (body) => {
+    const r = body.rows[0]!;
+    r.floor = { ...(r.floor as Record<string, unknown>), missing: false, parts: LONG, short: 'margin floor unavailable' };
+    if (!r.health) r.health = { tone: 'warn', text: 'Missing cost or fees', more: [] };
+  };
+  const problems: string[] = [];
+  try {
+    await b.setColorScheme('light');
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), sessionStorage.clear(), location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+    await settled(b, 'products');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr td.health .badge').length > 0`, 'Health pills on Offers');
+    // Пояснение пола: на виду — короткая строка; полный текст — только в закрытом раскрытии этой ячейки
+    const floor = await b.evaluate<{ visible: string; folded: boolean; summary: string }>(`(() => {
+      const td = document.querySelector('table.products tbody tr td.floor');
+      const d = td.querySelector('details');
+      return { visible: td.innerText, folded: !!d && !d.open && d.textContent.includes(${JSON.stringify(LONG)}), summary: d?.querySelector('summary')?.textContent.trim() ?? '' };
+    })()`);
+    if (floor.visible.includes('the channel fee estimate is missing')) problems.push(`the full floor text is on the row — ${JSON.stringify(floor.visible)}`);
+    if (!floor.folded) problems.push(`the full floor text is not behind a closed disclosure of the floor cell — ${JSON.stringify(floor)}`);
+    if (floor.summary !== 'margin floor unavailable') problems.push(`the floor disclosure is named by the short line — «${floor.summary}»`);
+    // Health: каждая пилюля целиком в видимой части рамки и левее закреплённой колонки Actions — на каждой ширине от 1280
+    for (const width of [1280, 1366, 1440, 1920]) {
+      await b.setViewport(width, 900);
+      await new Promise((r) => setTimeout(r, 300));
+      const cut = await b.evaluate<string[]>(`(() => {
+        const wrap = document.querySelector('table.products').closest('.table-wrap');
+        const fr = wrap.getBoundingClientRect();
+        wrap.scrollLeft = 0;
+        const out = [];
+        for (const tr of document.querySelectorAll('table.products tbody tr')) {
+          const pill = tr.querySelector('td.health .badge');
+          if (!pill) continue;
+          const p = pill.getBoundingClientRect(), a = tr.lastElementChild.getBoundingClientRect();
+          if (p.left < fr.left - 0.5 || p.right > fr.right + 0.5 || p.right > a.left + 0.5) {
+            out.push(tr.querySelector('td.offer .unit-title, td.offer strong')?.textContent.trim() + ': pill ' + Math.round(p.left) + '–' + Math.round(p.right) + ', frame ' + Math.round(fr.left) + '–' + Math.round(fr.right) + ', actions from ' + Math.round(a.left));
+          }
+        }
+        return out;
+      })()`);
+      for (const c of cut) problems.push(`${width}: Health is cut or under Actions — ${c}`);
+    }
+  } finally {
+    productsPatch = null;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});

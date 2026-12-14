@@ -565,6 +565,22 @@ td.status-cell .cell + .cell { margin-top: var(--space-1); }
 /* шаг 162 (#27): Health (прежняя колонка заметок канала) — пометки переносятся, а не растягивают таблицу на 1440 */
 table.products td.health .cell { min-width: 100px; max-width: 140px; }
 table.products td.health .badge { white-space: normal; max-width: 100%; border-radius: var(--radius); }
+/*
+ * Шаг 213 (D-06, #19 «критичное видно сразу»): широкая таблица Offers листается в своей рамке, колонка действий закреплена справа — и закрывала
+ * Health, когда таблица шире рамки (1280–1366 при обычных колонках, 1440 при длинных пояснениях). Health закреплена рядом с действиями
+ * (`--pin-actions` — ширина колонки действий, мерит экран); листается середина таблицы. На телефоне закрепления справа нет — как у действий
+ */
+@media (min-width: 768px) {
+  table.products.sticky-end th[data-col=health], table.products.sticky-end td.health { position: sticky; right: var(--pin-actions, 0px); z-index: 1; background: var(--surface); box-shadow: -1px 0 0 var(--divider); }
+  table.products.sticky-end th[data-col=health] { z-index: 3; background: var(--surface-muted); }
+  table.products.sticky-end tbody tr:hover td.health { background: var(--surface-muted); }
+  table.products.sticky-end tbody tr.attention > td.health { background: var(--attention-row-bg); }
+}
+/* Шаг 213: раскрытие пояснения пола — короткая строка-заголовок, полный текст под ней; в компактных строках — только подсказка ячейки */
+td.floor details.floor-details { background: none; margin: 0; }
+td.floor details.floor-details > summary { cursor: pointer; width: fit-content; margin-left: auto; white-space: normal; text-align: right; }
+td.floor details.floor-details[open] .floor-parts { margin-top: var(--space-1); }
+table.products.density-compact td.floor .floor-details { display: none; }
 table.products.with-health td.strategy { white-space: normal; min-width: 120px; }
 table.products.compact td { padding-top: var(--base-size-6); padding-bottom: var(--base-size-6); }
 /* шаг 188 (§3): Costs & floors — суммы колонками по содержимому, рядом; ширина остаётся у предложения; строки компактные */

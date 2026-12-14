@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { canPickMore, NO_SELECTION, toggleOffer, type OfferSelection, ATTENTION_FILTERS, LIST_PAGE_DEFAULT, OFFER_HOLDER_FILTERS, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type AttentionFilter, type BuyboxCells, type MissingSetup, type ListQuery, type OfferSort, type OfferSortKeyValue, type ProductListView, type ProductRow } from '@repracer/console-model';
 import { PRICING_SWITCH_NOTE_MAX, type DisableRequest, type DisableResult, type EnableResult, type ResumeResult } from '../api-types.ts';
 import { requestJson, useResource, worldPath } from '../api.ts';
@@ -180,6 +180,18 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   pick?: { picked: (id: string) => boolean; onToggle: (id: string, on: boolean) => void; canPick: boolean; waits?: (id: string) => boolean }; selectionUi?: ReactNode; reviewList?: ReactNode;
 }) {
   const m = useMessages();
+  // Шаг 213 (D-06, #19): Health закреплена справа рядом с колонкой действий — отступ закрепления равен ширине колонки действий
+  const tableRef = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const last = table?.querySelector<HTMLElement>('thead th:last-child');
+    if (!table || !last) return;
+    const set = () => table.style.setProperty('--pin-actions', `${last.getBoundingClientRect().width}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(last);
+    return () => ro.disconnect();
+  });
   const p = m.ui.products;
   const c = p.columns;
   const f = p.filters;
@@ -261,7 +273,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             </details>
           </span>
         )}>
-        <table className={`products sticky-end compact density-${shown.density.toLowerCase()}${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}${col.number ? ' with-number' : ''}`}>
+        <table ref={tableRef} className={`products sticky-end compact density-${shown.density.toLowerCase()}${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}${col.number ? ' with-number' : ''}`}>
           <thead>
             <tr>
               {/* Шаг 79 (ревью): статус — сразу после предложения: широкая таблица листается под закреплённой колонкой действий, и статус не прячется */}
@@ -310,9 +322,13 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                 {/* Шаг 162 (#27): маржа при текущей цене — функцией Gate; пусто — словами и обычным шрифтом */}
                 {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`}>{r.margin.text}</td> : null}
                 {/* Шаг 188 (§2): незаданный пол — одно «Not set», причина — подсказкой (вторая строка повторяла «not set») */}
-                <td className={`num floor${r.floor.missing ? '' : ' cur'}`}>
+                {/* Шаг 213 (D-06, #19): на виду — сумма и короткая строка источника; длинное пояснение — в раскрытии ячейки (как Details у Health),
+                    оно не раздувает строку и не выталкивает Health под закреплённую колонку действий; в компактных строках — подсказкой */}
+                <td className={`num floor${r.floor.missing ? '' : ' cur'}`} title={r.floor.missing ? undefined : r.floor.parts}>
                   {r.floor.missing ? <span className="muted empty-value" title={r.floor.parts}>{r.floor.amount}</span>
-                    : <><strong>{r.floor.amount}</strong><div className="muted small floor-parts">{r.floor.parts}</div></>}
+                    : <><strong>{r.floor.amount}</strong>{r.floor.short === r.floor.parts
+                      ? <div className="muted small floor-parts">{r.floor.parts}</div>
+                      : <details className="floor-details"><summary className="muted small">{r.floor.short}</summary><div className="muted small floor-parts">{r.floor.parts}</div></details>}</>}
                 </td>
                 {col.ceiling ? <td className={`num${r.maxPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.maxPrice}</td> : null}
                 {/* Шаг 78: источник пилюлей и короткое имя; подробности стратегии — подсказкой и на «Why this price» */}

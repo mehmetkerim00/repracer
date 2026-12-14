@@ -1442,6 +1442,8 @@ export const fr: Messages = {
       notAssigned: (reason: string) => `Non attribuée : ${reason}`,
       // Шаг 102: безубыточность выше потолка — пометка строки, а не молча замороженный товар
       floorAboveCeiling: 'Plancher au-dessus du plafond', frozenDetail: 'prix gelés — relevez le prix maximum ou activez le déstockage',
+      // Шаг 213 (D-06, #19): короткая строка источника пола на Offers; полный текст — в раскрытии ячейки
+      floorShort: { min: 'issu de votre prix minimum', margin: 'issu de la marge minimum', breakEven: 'issu du seuil de rentabilité', clearance: 'issu du déstockage', marginUnavailable: 'plancher de marge indisponible', frozen: 'prix gelés' },
       belowChannelMin: 'Sous le minimum du canal', aboveChannelMax: 'Au-dessus du maximum du canal',
       // Шаг 105 [Р-230]: сводка Buy Box — колонки за выбором Columns, фильтры строки и сортировка по колонкам
       buybox: {

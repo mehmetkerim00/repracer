@@ -1388,6 +1388,8 @@ export const de: Messages = {
       notAssigned: (reason: string) => `Nicht zugewiesen: ${reason}`,
       // Шаг 102: безубыточность выше потолка — пометка строки, а не молча замороженный товар
       floorAboveCeiling: 'Untergrenze über Höchstpreis', frozenDetail: 'Preise eingefroren — Höchstpreis anheben oder Abverkauf einschalten',
+      // Шаг 213 (D-06, #19): короткая строка источника пола на Offers; полный текст — в раскрытии ячейки
+      floorShort: { min: 'aus Ihrem Mindestpreis', margin: 'aus der Mindestmarge', breakEven: 'aus der Gewinnschwelle', clearance: 'aus dem Abverkauf', marginUnavailable: 'Margen-Untergrenze fehlt', frozen: 'Preise eingefroren' },
       belowChannelMin: 'Unter dem Mindestpreis im Kanal', aboveChannelMax: 'Über dem Höchstpreis im Kanal',
       // Шаг 105 [Р-230]: сводка Buy Box — колонки за выбором Columns, фильтры строки и сортировка по колонкам
       buybox: {
