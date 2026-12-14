@@ -1,0 +1,171 @@
+
+== demo/us: 38 offers
+OK   demo/us status-line attention: link says 4, selection attention=ANY has 4
+OK   demo/us status-line NO_UNIT_COST: link says 2, selection attention=NO_UNIT_COST has 2
+OK   demo/us status-line NOT_BUYABLE: link says 2, selection attention=NOT_BUYABLE has 2
+OK   demo/us overview «2 missing cost or fees»: link says 2, selection attention=NO_UNIT_COST has 2
+OK   demo/us overview «2 unavailable for purchase»: link says 2, selection attention=NOT_BUYABLE has 2
+OK   demo/us overview «1 offer is in clearance — selling below break-even on purpose»: link says 1, selection money=CLEARANCE has 1
+OK   demo/us readiness OFFERS_OFF: link says 2, selection storefront=31e1b5e2-6efe-4113-84b8-805cb899586b%7CATVPDKIKX0DER&pricing=OFF has 2
+OK   demo/us readiness NO_UNIT_COST: link says 2, selection storefront=31e1b5e2-6efe-4113-84b8-805cb899586b%7CATVPDKIKX0DER&attention=NO_UNIT_COST has 2
+OK   demo/us readiness NO_BOUNDS: link says 2, selection storefront=31e1b5e2-6efe-4113-84b8-805cb899586b%7CATVPDKIKX0DER&setup=NO_BOUNDS has 2
+    filter counts: setup=NO_STRATEGY 0, setup=NO_BOUNDS 2, money=CLEARANCE 1, money=BELOW_BREAK_EVEN 0, pricing=ON 36, pricing=OFF 2, holder=SELF 3, holder=OTHER 17, holder=NONE 0, holder=UNKNOWN 4, holder=NO_DATA 14, attention=ANY 4, attention=NO_UNIT_COST 2, attention=AUTOMATED_PRICING 0, attention=CHANNEL_BOUNDS 0, attention=NOT_BUYABLE 2, attention=TURNED_OFF 0
+OK   demo/us setup=NO_BOUNDS: rows 2; in filter without the property 0; with the property outside 0
+OK   demo/us money=CLEARANCE: rows 1; in filter without the property 0; with the property outside 0
+OK   demo/us holder filters partition the catalog: 38 = 38
+OK   demo/us holder=SELF: 3 rows, 0 with another holder kind; texts You
+OK   demo/us holder=OTHER: 17 rows, 0 with another holder kind; without a seller name 0; texts Cedar Lane Store / Old Mill Trading / Granite Peak Deals / Pine & Co / Lumen Home / North Ridge Supply / Bluebird Outlet / Harbor Goods
+OK   demo/us holder=UNKNOWN: 4 rows, 0 with another holder kind; texts Unknown
+OK   demo/us «ebay.com» × pricing=ON: combined 12, intersection 12
+OK   demo/us «ebay.com» × attention=ANY: combined 0, intersection 0
+OK   demo/us «ebay.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/us «amazon.com» × pricing=ON: combined 12, intersection 12
+OK   demo/us «amazon.com» × attention=ANY: combined 2, intersection 2
+OK   demo/us «amazon.com» × pricing=OFF: combined 2, intersection 2
+OK   demo/us «walmart.com» × pricing=ON: combined 12, intersection 12
+OK   demo/us «walmart.com» × attention=ANY: combined 2, intersection 2
+OK   demo/us «walmart.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/us search by SKU «SYN-DEMO-US-AMZ-14» finds the last offer of the catalog (rows 1)
+OK   demo/us search by name «Pour-over coffee dripper» finds the last offer of the catalog (rows 1)
+OK   demo/us search by channel id «B0DEMOUS14» finds the last offer of the catalog (rows 1)
+OK   demo/us sort price asc: rows 38, ordered true, empty last true
+OK   demo/us sort price desc: rows 38, ordered true, empty last true
+OK   demo/us sort gap asc: rows 38, ordered true, empty last true
+OK   demo/us sort gap desc: rows 38, ordered true, empty last true
+OK   demo/us sort share asc: rows 38, ordered true, empty last true
+OK   demo/us sort share desc: rows 38, ordered true, empty last true
+OK   demo/us sort holder asc: rows 38, ordered n/a, empty last true
+OK   demo/us sort holder desc: rows 38, ordered n/a, empty last true
+OK   demo/us pagination by 10: distinct rows over pages 38 = total 38; last page 8; beyond the end → 200 rows 8, offset ?
+
+== demo/blue-ridge: 12 offers
+OK   demo/blue-ridge status-line attention: link says 0, selection attention=ANY has 0
+OK   demo/blue-ridge overview «1 offer is in clearance — selling below break-even on purpose»: link says 1, selection money=CLEARANCE has 1
+    filter counts: setup=NO_STRATEGY 0, setup=NO_BOUNDS 0, money=CLEARANCE 1, money=BELOW_BREAK_EVEN 0, pricing=ON 12, pricing=OFF 0, holder=SELF 0, holder=OTHER 4, holder=NONE 0, holder=UNKNOWN 2, holder=NO_DATA 6, attention=ANY 0, attention=NO_UNIT_COST 0, attention=AUTOMATED_PRICING 0, attention=CHANNEL_BOUNDS 0, attention=NOT_BUYABLE 0, attention=TURNED_OFF 0
+OK   demo/blue-ridge setup=NO_BOUNDS: rows 0; in filter without the property 0; with the property outside 0
+OK   demo/blue-ridge money=CLEARANCE: rows 1; in filter without the property 0; with the property outside 0
+OK   demo/blue-ridge holder filters partition the catalog: 12 = 12
+OK   demo/blue-ridge holder=SELF: 0 rows, 0 with another holder kind; texts —
+OK   demo/blue-ridge holder=OTHER: 4 rows, 0 with another holder kind; without a seller name 0; texts Pine & Co / Old Mill Trading / Lumen Home / Granite Peak Deals
+OK   demo/blue-ridge holder=UNKNOWN: 2 rows, 0 with another holder kind; texts Unknown
+OK   demo/blue-ridge «ebay.com» × pricing=ON: combined 6, intersection 6
+OK   demo/blue-ridge «ebay.com» × attention=ANY: combined 0, intersection 0
+OK   demo/blue-ridge «ebay.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/blue-ridge «amazon.com» × pricing=ON: combined 6, intersection 6
+OK   demo/blue-ridge «amazon.com» × attention=ANY: combined 0, intersection 0
+OK   demo/blue-ridge «amazon.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/blue-ridge search by SKU «SYN-DEMO-US-AMZ-06» finds the last offer of the catalog (rows 1)
+OK   demo/blue-ridge search by name «Travel mug, oak» finds the last offer of the catalog (rows 1)
+OK   demo/blue-ridge search by channel id «B0DEMOUS06» finds the last offer of the catalog (rows 1)
+OK   demo/blue-ridge sort price asc: rows 12, ordered true, empty last true
+OK   demo/blue-ridge sort price desc: rows 12, ordered true, empty last true
+OK   demo/blue-ridge sort gap asc: rows 12, ordered true, empty last true
+OK   demo/blue-ridge sort gap desc: rows 12, ordered true, empty last true
+OK   demo/blue-ridge sort share asc: rows 12, ordered true, empty last true
+OK   demo/blue-ridge sort share desc: rows 12, ordered true, empty last true
+OK   demo/blue-ridge sort holder asc: rows 12, ordered n/a, empty last true
+OK   demo/blue-ridge sort holder desc: rows 12, ordered n/a, empty last true
+OK   demo/blue-ridge pagination by 10: distinct rows over pages 12 = total 12; last page 2; beyond the end → 200 rows 2, offset ?
+
+== demo/lakeside: 10 offers
+OK   demo/lakeside status-line attention: link says 0, selection attention=ANY has 0
+OK   demo/lakeside overview «1 offer is in clearance — selling below break-even on purpose»: link says 1, selection money=CLEARANCE has 1
+    filter counts: setup=NO_STRATEGY 0, setup=NO_BOUNDS 0, money=CLEARANCE 1, money=BELOW_BREAK_EVEN 0, pricing=ON 10, pricing=OFF 0, holder=SELF 0, holder=OTHER 3, holder=NONE 0, holder=UNKNOWN 2, holder=NO_DATA 5, attention=ANY 0, attention=NO_UNIT_COST 0, attention=AUTOMATED_PRICING 0, attention=CHANNEL_BOUNDS 0, attention=NOT_BUYABLE 0, attention=TURNED_OFF 0
+OK   demo/lakeside setup=NO_BOUNDS: rows 0; in filter without the property 0; with the property outside 0
+OK   demo/lakeside money=CLEARANCE: rows 1; in filter without the property 0; with the property outside 0
+OK   demo/lakeside holder filters partition the catalog: 10 = 10
+OK   demo/lakeside holder=SELF: 0 rows, 0 with another holder kind; texts —
+OK   demo/lakeside holder=OTHER: 3 rows, 0 with another holder kind; without a seller name 0; texts Pine & Co / Lumen Home / Old Mill Trading
+OK   demo/lakeside holder=UNKNOWN: 2 rows, 0 with another holder kind; texts Unknown
+OK   demo/lakeside «ebay.com» × pricing=ON: combined 5, intersection 5
+OK   demo/lakeside «ebay.com» × attention=ANY: combined 0, intersection 0
+OK   demo/lakeside «ebay.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/lakeside «amazon.com» × pricing=ON: combined 5, intersection 5
+OK   demo/lakeside «amazon.com» × attention=ANY: combined 0, intersection 0
+OK   demo/lakeside «amazon.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/lakeside search by SKU «SYN-DEMO-US-AMZ-05» finds the last offer of the catalog (rows 1)
+OK   demo/lakeside search by name «Kitchen scale II» finds the last offer of the catalog (rows 2)
+OK   demo/lakeside search by channel id «B0DEMOUS05» finds the last offer of the catalog (rows 1)
+OK   demo/lakeside sort price asc: rows 10, ordered true, empty last true
+OK   demo/lakeside sort price desc: rows 10, ordered true, empty last true
+OK   demo/lakeside sort gap asc: rows 10, ordered true, empty last true
+OK   demo/lakeside sort gap desc: rows 10, ordered true, empty last true
+OK   demo/lakeside sort share asc: rows 10, ordered true, empty last true
+OK   demo/lakeside sort share desc: rows 10, ordered true, empty last true
+OK   demo/lakeside sort holder asc: rows 10, ordered n/a, empty last true
+OK   demo/lakeside sort holder desc: rows 10, ordered n/a, empty last true
+OK   demo/lakeside pagination by 10: distinct rows over pages 10 = total 10; last page 10; beyond the end → 200 rows 10, offset ?
+
+== demo/amazon-us: 12 offers
+OK   demo/amazon-us status-line attention: link says 0, selection attention=ANY has 0
+OK   demo/amazon-us overview «1 offer is in clearance — selling below break-even on purpose»: link says 1, selection money=CLEARANCE has 1
+    filter counts: setup=NO_STRATEGY 0, setup=NO_BOUNDS 0, money=CLEARANCE 1, money=BELOW_BREAK_EVEN 0, pricing=ON 12, pricing=OFF 0, holder=SELF 0, holder=OTHER 8, holder=NONE 0, holder=UNKNOWN 4, holder=NO_DATA 0, attention=ANY 0, attention=NO_UNIT_COST 0, attention=AUTOMATED_PRICING 0, attention=CHANNEL_BOUNDS 0, attention=NOT_BUYABLE 0, attention=TURNED_OFF 0
+OK   demo/amazon-us setup=NO_BOUNDS: rows 0; in filter without the property 0; with the property outside 0
+OK   demo/amazon-us money=CLEARANCE: rows 1; in filter without the property 0; with the property outside 0
+OK   demo/amazon-us holder filters partition the catalog: 12 = 12
+OK   demo/amazon-us holder=SELF: 0 rows, 0 with another holder kind; texts —
+OK   demo/amazon-us holder=OTHER: 8 rows, 0 with another holder kind; without a seller name 0; texts Granite Peak Deals / Cedar Lane Store / Pine & Co / Lumen Home / North Ridge Supply / Old Mill Trading
+OK   demo/amazon-us holder=UNKNOWN: 4 rows, 0 with another holder kind; texts Unknown
+OK   demo/amazon-us «amazon.com» × pricing=ON: combined 12, intersection 12
+OK   demo/amazon-us «amazon.com» × attention=ANY: combined 0, intersection 0
+OK   demo/amazon-us «amazon.com» × pricing=OFF: combined 0, intersection 0
+OK   demo/amazon-us search by SKU «SYN-DEMO-US-AMZ-10» finds the last offer of the catalog (rows 1)
+OK   demo/amazon-us search by name «Bike light II» finds the last offer of the catalog (rows 1)
+OK   demo/amazon-us search by channel id «B0DEMOUS10» finds the last offer of the catalog (rows 1)
+OK   demo/amazon-us sort price asc: rows 12, ordered true, empty last true
+OK   demo/amazon-us sort price desc: rows 12, ordered true, empty last true
+OK   demo/amazon-us sort gap asc: rows 12, ordered true, empty last true
+OK   demo/amazon-us sort gap desc: rows 12, ordered true, empty last true
+OK   demo/amazon-us sort share asc: rows 12, ordered true, empty last true
+OK   demo/amazon-us sort share desc: rows 12, ordered true, empty last true
+OK   demo/amazon-us sort holder asc: rows 12, ordered n/a, empty last true
+OK   demo/amazon-us sort holder desc: rows 12, ordered n/a, empty last true
+OK   demo/amazon-us pagination by 10: distinct rows over pages 12 = total 12; last page 2; beyond the end → 200 rows 2, offset ?
+
+== demo/qa-scenarios: 16 offers
+OK   demo/qa-scenarios status-line attention: link says 5, selection attention=ANY has 5
+OK   demo/qa-scenarios status-line NO_UNIT_COST: link says 1, selection attention=NO_UNIT_COST has 1
+OK   demo/qa-scenarios status-line AUTOMATED_PRICING: link says 1, selection attention=AUTOMATED_PRICING has 1
+OK   demo/qa-scenarios status-line CHANNEL_BOUNDS: link says 1, selection attention=CHANNEL_BOUNDS has 1
+OK   demo/qa-scenarios status-line NOT_BUYABLE: link says 1, selection attention=NOT_BUYABLE has 1
+OK   demo/qa-scenarios status-line TURNED_OFF: link says 1, selection attention=TURNED_OFF has 1
+OK   demo/qa-scenarios overview «1 missing cost or fees»: link says 1, selection attention=NO_UNIT_COST has 1
+OK   demo/qa-scenarios overview «1 Amazon Automate Pricing on»: link says 1, selection attention=AUTOMATED_PRICING has 1
+OK   demo/qa-scenarios overview «1 Amazon price limits unknown»: link says 1, selection attention=CHANNEL_BOUNDS has 1
+OK   demo/qa-scenarios overview «1 unavailable for purchase»: link says 1, selection attention=NOT_BUYABLE has 1
+OK   demo/qa-scenarios overview «1 turned off»: link says 1, selection attention=TURNED_OFF has 1
+OK   demo/qa-scenarios overview «1 offer is in clearance — selling below break-even on purpose»: link says 1, selection money=CLEARANCE has 1
+OK   demo/qa-scenarios overview «1 offer is priced below break-even»: link says 1, selection money=BELOW_BREAK_EVEN has 1
+OK   demo/qa-scenarios readiness BOUNDS_UNREAD: link says 1, selection storefront=427bf0a5-04dd-4af0-97cc-baa2a964fe0b%7CATVPDKIKX0DER&pricing=ON&attention=CHANNEL_BOUNDS has 1
+OK   demo/qa-scenarios readiness OFFERS_OFF: link says 4, selection storefront=427bf0a5-04dd-4af0-97cc-baa2a964fe0b%7CATVPDKIKX0DER&pricing=OFF has 4
+OK   demo/qa-scenarios readiness NO_UNIT_COST: link says 1, selection storefront=427bf0a5-04dd-4af0-97cc-baa2a964fe0b%7CATVPDKIKX0DER&attention=NO_UNIT_COST has 1
+OK   demo/qa-scenarios readiness NO_STRATEGY: link says 1, selection storefront=427bf0a5-04dd-4af0-97cc-baa2a964fe0b%7CATVPDKIKX0DER&setup=NO_STRATEGY has 1
+OK   demo/qa-scenarios readiness NO_BOUNDS: link says 1, selection storefront=427bf0a5-04dd-4af0-97cc-baa2a964fe0b%7CATVPDKIKX0DER&setup=NO_BOUNDS has 1
+OK   demo/qa-scenarios readiness AUTOMATED_PRICING: link says 1, selection storefront=427bf0a5-04dd-4af0-97cc-baa2a964fe0b%7CATVPDKIKX0DER&attention=AUTOMATED_PRICING has 1
+    filter counts: setup=NO_STRATEGY 1, setup=NO_BOUNDS 1, money=CLEARANCE 1, money=BELOW_BREAK_EVEN 1, pricing=ON 12, pricing=OFF 4, holder=SELF 1, holder=OTHER 8, holder=NONE 1, holder=UNKNOWN 3, holder=NO_DATA 3, attention=ANY 5, attention=NO_UNIT_COST 1, attention=AUTOMATED_PRICING 1, attention=CHANNEL_BOUNDS 1, attention=NOT_BUYABLE 1, attention=TURNED_OFF 1
+OK   demo/qa-scenarios setup=NO_BOUNDS: rows 1; in filter without the property 0; with the property outside 0
+OK   demo/qa-scenarios money=CLEARANCE: rows 1; in filter without the property 0; with the property outside 0
+OK   demo/qa-scenarios holder filters partition the catalog: 16 = 16
+OK   demo/qa-scenarios holder=SELF: 1 rows, 0 with another holder kind; texts You
+OK   demo/qa-scenarios holder=OTHER: 8 rows, 0 with another holder kind; without a seller name 0; texts Lumen Home / North Ridge Supply / Cedar Lane Store / Pine & Co / Granite Peak Deals / Old Mill Trading
+OK   demo/qa-scenarios holder=UNKNOWN: 3 rows, 0 with another holder kind; texts Unknown
+OK   demo/qa-scenarios «amazon.com · Amazon · A1SYNSELLER25056FF9» × pricing=ON: combined 10, intersection 10
+OK   demo/qa-scenarios «amazon.com · Amazon · A1SYNSELLER25056FF9» × attention=ANY: combined 5, intersection 5
+OK   demo/qa-scenarios «amazon.com · Amazon · A1SYNSELLER25056FF9» × pricing=OFF: combined 4, intersection 4
+OK   demo/qa-scenarios «amazon.com · Amazon · A1SYNQASTOPE16FFFED» × pricing=ON: combined 2, intersection 2
+OK   demo/qa-scenarios «amazon.com · Amazon · A1SYNQASTOPE16FFFED» × attention=ANY: combined 0, intersection 0
+OK   demo/qa-scenarios «amazon.com · Amazon · A1SYNQASTOPE16FFFED» × pricing=OFF: combined 0, intersection 0
+OK   demo/qa-scenarios search by SKU «SYN-QA-STOP-02» finds the last offer of the catalog (rows 1)
+OK   demo/qa-scenarios search by name «Desk lamp, oak II» finds the last offer of the catalog (rows 1)
+OK   demo/qa-scenarios search by channel id «B0QASTOP02» finds the last offer of the catalog (rows 1)
+OK   demo/qa-scenarios sort price asc: rows 16, ordered true, empty last true
+OK   demo/qa-scenarios sort price desc: rows 16, ordered true, empty last true
+OK   demo/qa-scenarios sort gap asc: rows 16, ordered true, empty last true
+OK   demo/qa-scenarios sort gap desc: rows 16, ordered true, empty last true
+OK   demo/qa-scenarios sort share asc: rows 16, ordered true, empty last true
+OK   demo/qa-scenarios sort share desc: rows 16, ordered true, empty last true
+OK   demo/qa-scenarios sort holder asc: rows 16, ordered n/a, empty last true
+OK   demo/qa-scenarios sort holder desc: rows 16, ordered n/a, empty last true
+OK   demo/qa-scenarios pagination by 10: distinct rows over pages 16 = total 16; last page 6; beyond the end → 200 rows 6, offset ?
+
+failures: 0

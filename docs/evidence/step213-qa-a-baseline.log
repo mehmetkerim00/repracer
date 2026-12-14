@@ -1,0 +1,32 @@
+worlds: demo/us «Demo store (simulator)» | demo/blue-ridge «Blue Ridge Trading» | demo/lakeside «Lakeside Home Goods» | demo/amazon-us «Demo store — Amazon US» | demo/qa-scenarios «QA scenarios — Amazon US»
+demo/us: total 38; storefronts ebay.com, amazon.com, walmart.com
+demo/blue-ridge: total 12; storefronts ebay.com, amazon.com
+demo/lakeside: total 10; storefronts ebay.com, amazon.com
+demo/amazon-us: total 12; storefronts amazon.com
+demo/qa-scenarios: total 16; storefronts amazon.com · Amazon · A1SYNSELLER25056FF9, amazon.com · Amazon · A1SYNQASTOPE16FFFED
+OK   E1-r01 All storefronts: expected 38, actual 38
+OK   E1-r02 Repricing On: expected 36, actual 36
+OK   E1-r03 Repricing Off: expected 2, actual 2
+OK   E1-r04 Amazon storefront: expected 14, actual 14
+OK   E1-r05 Amazon + On: expected 12, actual 12
+OK   E1-r06 Amazon + Off: expected 2, actual 2
+OK   E1-r07 Amazon + All issues: expected 2, actual 2
+OK   E1-r08 Amazon + Missing cost or fees: expected 2, actual 2
+OK   E1-r09 All + Not buyable: expected 2, actual 2
+OK   E1-r10 All + All issues: expected 4, actual 4
+D-04: Automate Pricing filter rows 1
+D-04: decisions 0; tone stop; canResume true
+D-04: status text OK
+D-04: health text OK
+D-04: why text OK
+QA scenarios: total 16; Stopped counter 3; stopped rows 3; Resume offered on 1 row(s)
+QA scenarios attention AUTOMATED_PRICING: 1
+QA scenarios attention CHANNEL_BOUNDS: 1
+QA scenarios attention NOT_BUYABLE: 1
+QA scenarios attention TURNED_OFF: 1
+QA scenarios attention NO_UNIT_COST: 1
+QA scenarios attention ANY: 5
+D-05: QA scenarios storefront labels 2 distinct of 2: amazon.com · Amazon · A1SYNSELLER25056FF9 | amazon.com · Amazon · A1SYNQASTOPE16FFFED
+D-05: QA scenarios Stop pricing account cards 2 distinct of 2: Amazon account · A1SYNSELLER25056FF9 | Amazon account · A1SYNQASTOPE16FFFED; stopped card: Amazon account · A1SYNQASTOPE16FFFED
+D-05: QA scenarios Stop pricing storefront cards: amazon.com · A1SYNSELLER25056FF9 | amazon.com · A1SYNQASTOPE16FFFED
+D-05 control: demo/us Stop pricing account cards: eBay account | Amazon account | Walmart account
