@@ -151,15 +151,21 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
    - Standard — **77 px** (was ~96 px before the change): «Why this price» (or «No decisions yet») and «⋯» on one line, the
      Enable / Turn off button under them; the Health warning on one line with «Details» under it. The table fits the 1440 frame.
    - Comfortable — **108 px**: the earlier layout with more padding.
-4. **Why this way.** What keeps Standard above 64 px is the Actions column: a link and a button stacked. Putting all actions in one row
-   makes the table wider than a 1440 screen, so the right-hand columns (Strategy, Health) would hide under the pinned Actions column.
-5. **Is there something simpler?**
-   - *Move Enable / Turn off into «⋯» in Standard.* Standard would reach ~60 px and still fit. The cost: switching repricing on or off
-     for one offer takes one more click, and the button is no longer visible in the row.
-   - *Keep Standard as it is (~77 px).* Every action stays one click away; 20 % shorter than before.
-   - *Make Comfortable ~80 px* by keeping the earlier layout with the standard padding instead of more.
-6. **Recommendation.** Keep Standard as it is for the pilot, and lower Comfortable to the earlier padding (~96 px → closer to your
-   80 px) only if pilot sellers ask. If you prefer your 56–64 px for Standard, we move Enable / Turn off into «⋯» — your decision.
+4. **Why this way.** Two cells keep a Standard row at 77 px: the content of each, not the padding (8 px above and below).
+   - *Actions*, 60 px: «Why this price» and «⋯» on one line, the Enable / Turn off button under them.
+   - *Effective floor*, 57 px: the amount, and under it where the floor comes from («from your minimum price»), which wraps to two
+     lines in this column.
+   Enable / Turn off stays visible in the row: it is the seller's safety lever for one offer, so it does not move into «⋯» (Product
+   Owner's decision).
+5. **Is there something simpler?** We measured three layouts in the same workspace at 1440 px:
+   - *A compact on/off switch next to «⋯», instead of the button under it* (named for screen readers, e.g. «Repricing for Plant pot,
+     green: on»). Rows become **74 px**, and the table becomes 24 px wider than the 1440 frame. The floor cell still holds the row.
+   - *The switch, and the floor source in a tooltip as in Compact* (the floor amount stays visible). Rows become **61 px**, and the
+     table fits the 1440 frame. The cost: to see why the floor is what it is, the seller hovers the amount or opens the floor page.
+   - *Keep Standard as it is (77 px).* Every action and the floor source are visible; rows are 20 % shorter than before.
+   - Separately, Comfortable could be made ~80 px by keeping the earlier layout with the standard padding instead of more.
+6. **Recommendation.** Keep Standard at 77 px for the pilot (Product Owner's decision). If you prefer your 56–64 px, the only layout
+   that reaches it with the table still fitting 1440 is the switch plus the floor source in a tooltip (61 px) — your decision.
 
 ## #06. Export file names: the workspace in the name, and the spelling «TMPrice» — Decision
 
