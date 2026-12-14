@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 /**
  * Шаг 208 (решения владельца): живой сайт tmprice.com — `apps/site/`, исходник выкладки Cloudflare Pages (шаг 207). Шаг 208 исправил
@@ -160,6 +161,22 @@ export function siteProblems({ pages, css, files }: Site): string[] {
   if (!/<footer>[\s\S]*<a\b[^>]*href="\/privacy"[^>]*>Privacy Policy<\/a>[\s\S]*<\/footer>/.test(index)) problems.push('index.html: в подвале нет ссылки на /privacy');
   // Старые ссылки вида tmprice.com/#privacy ведут к ссылке на страницу Privacy, а не в никуда
   if (!/\bid="privacy"[^>]*href="\/privacy"|href="\/privacy"[^>]*\bid="privacy"/.test(index)) problems.push('index.html: якорь #privacy не ведёт к ссылке на /privacy');
+  // Решение владельца: /#privacy — сразу на /privacy встроенным скриптом по location.hash, без файлов; без JS остаётся ссылка в подвале
+  for (const [file, html] of Object.entries(pages)) {
+    if (/<script\b[^>]*\bsrc=/i.test(html)) problems.push(`${file}: скрипт файлом — разрешены только встроенные`);
+  }
+  const redirectsPrivacy = (hash: string) => {
+    const went: string[] = [];
+    const location = { hash, pathname: '/', href: `https://tmprice.com/${hash}`, replace: (u: string) => went.push(u), assign: (u: string) => went.push(u) };
+    for (const m of index.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      try { runInNewContext(m[1]!, { location, window: { location } }, { timeout: 100 }); } catch { went.push('(ошибка скрипта)'); }
+    }
+    return went;
+  };
+  if (JSON.stringify(redirectsPrivacy('#privacy')) !== JSON.stringify(['/privacy'])) problems.push(`index.html: нет перехода #privacy → /privacy (скрипт сделал ${JSON.stringify(redirectsPrivacy('#privacy'))})`);
+  for (const hash of ['', '#other', '#privacy-old']) {
+    if (redirectsPrivacy(hash).length > 0) problems.push(`index.html: скрипт уводит со страницы при адресе «${hash || '(без якоря)'}»`);
+  }
 
   // Разбор критика, п. 1: «Request a pilot» — письмом с темой и вопросами; рядом — адрес почты текстом
   const pilots = [...index.matchAll(/<a\b[^>]*href="(mailto:[^"]+)"[^>]*>Request a pilot<\/a>/g)].map((m) => decodeURIComponent(m[1]!.replace(/&amp;/g, '&')));
@@ -243,6 +260,10 @@ test('шаг 208: каждое правило краснеет на своей �
     ['Privacy изменена', page('privacy.html', 'Effective date: October 29, 2026.', 'Effective date: December 18, 2026.'), /раздел Privacy Policy не тот/],
     ['Privacy осталась на главной', page('index.html', '<footer>', `${site.pages['privacy.html']!.match(PRIVACY_SECTION)![0]}\n<footer>`), /остался на главной/],
     ['нет страницы Privacy', without('privacy.html'), /ссылка на файл, которого нет в apps\/site: \/privacy/],
+    ['нет перехода #privacy', page('index.html', /<script>[\s\S]*?<\/script>\n/, ''), /нет перехода #privacy → \/privacy/],
+    ['переход не туда', page('index.html', "location.replace('/privacy')", "location.replace('/privacy.html')"), /нет перехода #privacy → \/privacy/],
+    ['переход при любом якоре', page('index.html', "if(location.hash==='#privacy')", ''), /уводит со страницы при адресе «#other»/],
+    ['скрипт файлом', page('index.html', '</head>', '<script src="assets/privacy.js"></script>\n</head>'), /скрипт файлом/],
     ['подвал без Privacy', page('index.html', '<a id="privacy" href="/privacy">Privacy Policy</a>', 'Privacy Policy'), /в подвале нет ссылки на \/privacy/],
     ['письмо пилота без вопросов', page('index.html', /Repricer%20I%20use%20now/g, 'Anything%20else'), /нет вопроса «Repricer I use now»/],
     ['письмо пилота без темы', page('index.html', /\?subject=[^&]+&amp;/g, '?'), /письмо пилота без темы/],
