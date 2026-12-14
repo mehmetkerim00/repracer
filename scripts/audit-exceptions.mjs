@@ -10,8 +10,11 @@ export const AUDIT_EXCEPTIONS = [
     // `stream.pipe(tar.extract({ cwd, strip, onentry }))` — с tar 8 установка готового модуля Kafka сломалась бы.
     // tar загружает только node-pre-gyp — скрипт установки @confluentinc/kafka-javascript при `npm ci` распаковывает модуль
     // Confluent, скачанный с её адреса выпусков; рабочие процессы tar не загружают. Ни одна выпущенная версия node-pre-gyp
-    // (2.0.3, tar ^7.4.0) и kafka-javascript (1.11.1, tar ^7.5.16) на tar 8 не перешла (проверено 2026-12-05, шаг 192.4, и 2026-12-13, шаг 194.3).
-    until: '2026-12-31',
+    // (2.0.3, tar ^7.4.0) и kafka-javascript (1.11.1, tar ^7.5.16) на tar 8 не перешла (проверено 2026-12-05, шаг 192.4, 2026-12-13, шаг 194.3,
+    // и 2026-12-15, шаг 211). Шаг 211, решение владельца 2026-12-15: срок — 2027-03-31, пути прежние; условие «рабочие процессы tar не
+    // загружают» держит тест (scripts/test/audit-runtime.test.ts, «step 211»). До первого перевода в бой установщик не запускается вовсе —
+    // строка «npm audit (tar), шаг 190.3» в docs/deferred.md.
+    until: '2027-03-31',
     deferred: 'npm audit (tar), шаг 190.3',
     requiredAncestor: '@confluentinc/kafka-javascript',
     allowedParents: ['@confluentinc/kafka-javascript', '@mapbox/node-pre-gyp'],

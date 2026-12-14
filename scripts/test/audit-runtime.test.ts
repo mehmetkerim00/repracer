@@ -3,7 +3,10 @@
 // всё остальное уровня high и выше — красная сборка, как прежний `npm audit --omit=dev --audit-level=high`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkAudit, pathsTo } from '../audit-runtime.mjs';
 import { AUDIT_EXCEPTIONS } from '../audit-exceptions.mjs';
 
@@ -118,4 +121,39 @@ test('step 190.3: every real exception has a review date, named advisories and i
       `${e.package}: предупреждения — идентификаторами GHSA`);
     assert.ok(deferred.includes(e.deferred), `${e.package}: строка «${e.deferred}» в docs/deferred.md`);
   }
+});
+
+/**
+ * Шаг 211 (решение владельца 2026-12-15): исключение tar продлено до 2027-03-31 при условии, что рабочие процессы tar не загружают.
+ * Условие — тестом, а не словами: (1) единственная рабочая зависимость, под которой есть tar, — клиент Kafka; его загрузка не тянет ни tar,
+ * ни установщик node-pre-gyp; (2) ни один исходник репозитория tar не импортирует. Сломалось условие — красная сборка раньше срока.
+ */
+const TAR_IMPORT = /from\s+['"]tar['"]|require\(\s*['"]tar['"]\s*\)|import\(\s*['"]tar['"]\s*\)|import\s+['"]tar['"]/;
+const SOURCE_DIRS = ['apps', 'packages', 'services', 'scripts', 'tests', 'tools', 'deploy'];
+const sourceFiles = (dir: string): string[] => {
+  const out: string[] = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name === 'dist' || e.name.startsWith('.')) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...sourceFiles(p));
+    else if (/\.(m?[jt]sx?|cjs)$/.test(e.name)) out.push(p);
+  }
+  return out;
+};
+
+test('step 211: the tar exception holds only while no running process loads tar — the Kafka client loads without it, no source imports it', () => {
+  // Положительные контроли сканера: каждая форма импорта находится, упоминание имени пакета — нет
+  for (const bad of [`import tar from 'tar';`, `import { x } from "tar"`, `const t = require('tar')`, `await import('tar')`, `import 'tar';`]) {
+    assert.ok(TAR_IMPORT.test(bad), `the scanner finds «${bad}»`);
+  }
+  for (const fine of [`package: 'tar',`, `from 'tar-stream'`, `require('./tar')`]) assert.ok(!TAR_IMPORT.test(fine), `the scanner ignores «${fine}»`);
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const importing = SOURCE_DIRS.filter((d) => existsSync(join(root, d))).flatMap((d) => sourceFiles(join(root, d)))
+    .filter((f) => f !== fileURLToPath(import.meta.url)) // контроли сканера выше — образцы, а не импорт
+    .filter((f) => TAR_IMPORT.test(readFileSync(f, 'utf8'))).map((f) => f.slice(root.length));
+  assert.deepEqual(importing, [], 'no source of the repository imports tar');
+  const require = createRequire(join(root, 'packages', 'broker', 'package.json'));
+  require('@confluentinc/kafka-javascript');
+  const loaded = Object.keys(require.cache).filter((p) => /[\\/]node_modules[\\/](tar|@mapbox[\\/]node-pre-gyp)[\\/]/.test(p));
+  assert.deepEqual(loaded, [], 'loading the Kafka client loads neither tar nor its installer');
 });
