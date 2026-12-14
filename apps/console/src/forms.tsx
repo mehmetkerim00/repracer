@@ -56,8 +56,11 @@ export function Field({ label, caption = null, error = null, children, wide = fa
  * Шаг 177 (#39): галочка строки таблицы выбора. Подписи над контролом у неё нет: подпись — сама строка, а доступное имя называет предложение
  * (`label`). Только в таблицах выбора; поля форм — по-прежнему `Field` и `CheckField` (правило `scripts/form-fields.mjs`)
  */
-export function RowCheck({ label, checked, onChange, disabled = false, title }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; title?: string }) {
-  return <input type="checkbox" className="row-check" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)} {...(title ? { title } : {})} />;
+export function RowCheck({ label, checked, onChange, disabled = false, title, busy = false }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; title?: string;
+  /** Шаг 210: состояние галочки ещё не известно (ждёт ответа сервера) — «занята» и не кликается; подсказка называет, чего ждём */
+  busy?: boolean }) {
+  return <input type="checkbox" className="row-check" aria-label={label} checked={busy ? false : checked} disabled={disabled || busy} onChange={(e) => onChange(e.currentTarget.checked)}
+    {...(busy ? { 'aria-busy': true } : {})} {...(title ? { title } : {})} />;
 }
 
 export function CheckField({ label, caption = null, checked, onChange, disabled = false, title }: {

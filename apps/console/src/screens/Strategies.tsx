@@ -9,7 +9,7 @@ import { Badge, commonZone, ErrorBox, errorText, Gaps, Help, href, Load, Pager, 
 import { CheckField, Field, FieldGrid, FieldGroup, FormActions, RowCheck } from '../forms.tsx';
 import { BoundsIndexView } from './Bounds.tsx';
 import { NO_OFFER_QUERY, OfferFilterFields, type OfferUiQuery } from './Products.tsx';
-import { filterOfUi, isPicked, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
+import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 import { takeHandover } from '../handover.ts';
 
 /**
@@ -421,11 +421,12 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
               {view.scopes.map((sc) => {
                 const id = sc.unit.writeScopeId;
                 const on = isPicked(selection, summary, id);
+                const waits = rowWaits(selection, summary, id);
                 return (
                   <tr key={id} className={on ? 'picked' : undefined}>
                     <td className="pick">
-                      <RowCheck label={m.ui.selection.pick(sc.unit.label)} checked={on} disabled={busy || !sc.assignable || (!on && !canPickMore(selection))}
-                        title={!sc.assignable ? t.notAssignable : !on && !canPickMore(selection) ? m.ui.selection.limit(MAX_PICKED) : undefined}
+                      <RowCheck label={m.ui.selection.pick(sc.unit.label)} checked={on} busy={waits} disabled={busy || !sc.assignable || (!on && !canPickMore(selection))}
+                        title={waits ? m.ui.selection.waiting : !sc.assignable ? t.notAssignable : !on && !canPickMore(selection) ? m.ui.selection.limit(MAX_PICKED) : undefined}
                         onChange={(next) => onSelection(toggleOffer(selection, id, next, on))} />
                     </td>
                     {/* Шаг 175 (QA-A Testing 2.0, этап 4): в выборе — цвет и идентификатор: варианты одного товара различимы */}

@@ -6,7 +6,7 @@ import { Badge, Cell, DateTimeField, errorText, Gaps, Help, href, Load, NotFound
 import { CheckField, Field, FieldGrid, FieldGroup, FormActions, RowCheck } from '../forms.tsx';
 import { BoundsEditPanel } from './BoundsEdit.tsx';
 import { NO_OFFER_QUERY, OfferFilterFields, type OfferUiQuery } from './Products.tsx';
-import { filterOfUi, isPicked, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
+import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 import { takeHandover } from '../handover.ts';
 import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame, type TableScreen } from '../table-frame.tsx';
 
@@ -352,6 +352,8 @@ export interface BoundsPick {
   /** Отметить ещё можно (MAX_PICKED); снять — всегда */
   canPick: boolean;
   disabled?: boolean;
+  /** Шаг 210: галочку строки решает ответ сервера о выборе, а его ещё нет */
+  waits?: (id: string) => boolean;
 }
 
 export function BoundsIndexView({ worldId, items, embedded = false, pick, heading = true, filtered = false, frame }: {
@@ -385,7 +387,8 @@ export function BoundsIndexView({ worldId, items, embedded = false, pick, headin
                   <tr key={i.writeScopeId} className={on ? 'picked' : undefined}>
                     {pick ? (
                       <td className="pick">
-                        <RowCheck label={t.pick(i.label)} checked={on} disabled={pick.disabled || (!on && !pick.canPick)} title={!on && !pick.canPick ? t.limit(MAX_PICKED) : undefined}
+                        <RowCheck label={t.pick(i.label)} checked={on} busy={pick.waits?.(i.writeScopeId) ?? false} disabled={pick.disabled || (!on && !pick.canPick)}
+                          title={pick.waits?.(i.writeScopeId) ? t.waiting : !on && !pick.canPick ? t.limit(MAX_PICKED) : undefined}
                           onChange={(next) => pick.onToggle(i.writeScopeId, next)} />
                       </td>
                     ) : null}
@@ -463,6 +466,7 @@ function BoundsSelection({ worldId, view, query, onQuery, offerQuery, onOfferQue
     picked: (id: string) => (review ? !selection.except.includes(id) : isPicked(selection, summary, id)),
     onToggle: (id: string, on: boolean) => onSelection(toggleOffer(selection, id, on, review ? true : isPicked(selection, summary, id))),
     canPick: canPickMore(selection),
+    ...(review ? {} : { waits: (id: string) => rowWaits(selection, summary, id) }),
   } : undefined;
   const matching = view.matched ?? view.page.total;
   return (

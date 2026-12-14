@@ -966,6 +966,8 @@ ul.selection-badges > li { display: inline-flex; align-items: center; gap: var(-
 details.more-imports > summary { cursor: pointer; font-weight: var(--weight-heading); min-height: var(--touch-target); display: flex; align-items: center; }
 table.selectable th.pick, table.selectable td.pick { width: var(--touch-target); text-align: center; }
 table.selectable td.pick input.row-check { width: var(--space-4); height: var(--space-4); margin: 0; }
+/* Шаг 210: галочка ждёт ответа сервера о выборе — «занята», курсор ожидания; не кликается (disabled) */
+input.row-check[aria-busy="true"] { cursor: progress; }
 table.selectable tbody tr.picked > td { background: var(--accent-soft); }
 
 ul.pick-list {

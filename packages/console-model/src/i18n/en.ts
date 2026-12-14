@@ -2231,6 +2231,8 @@ export const en = {
       selectAllMatching: (n: number) => (n === 1 ? 'Select the 1 matching offer' : `Select all ${n} matching`), selectAll: (n: number) => (n === 1 ? 'Select the 1 offer' : `Select all ${n} offers`),
       badge: (filter: string) => `All matching: ${filter}`, wholeCatalog: 'the whole catalog', remove: 'Remove',
       column: 'Select', pick: (label: string) => `Select ${label}`,
+      // Шаг 210: галочка строки, которую решает ответ сервера о выборе, пока ответа нет
+      waiting: 'Checking whether this offer is selected…',
       limit: (max: number) => `You can tick up to ${max} offers by hand. For more, filter the list and use «Select all matching».`,
       bad: (max: number) => `The selection could not be read: tick up to ${max} offers by hand, or filter the list and use «Select all matching». Nothing was changed.`,
       planAll: (n: number) => `Every offer in this edit (${n})`,

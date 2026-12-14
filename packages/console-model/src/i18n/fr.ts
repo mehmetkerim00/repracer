@@ -2206,6 +2206,8 @@ export const fr: Messages = {
       selectAllMatching: (n: number) => (n === 1 ? 'Sélectionner l’offre correspondante' : `Sélectionner les ${n} correspondantes`), selectAll: (n: number) => (n === 1 ? 'Sélectionner l’offre' : `Sélectionner les ${n} offres`),
       badge: (filter: string) => `Toutes les correspondantes : ${filter}`, wholeCatalog: 'tout le catalogue', remove: 'Retirer',
       column: 'Sélectionner', pick: (label: string) => `Sélectionner ${label}`,
+      // Шаг 210: галочка строки, которую решает ответ сервера о выборе, пока ответа нет
+      waiting: 'Vérification de la sélection de cette offre…',
       limit: (max: number) => `Vous pouvez cocher à la main jusqu’à ${max} offres. Au-delà, filtrez la liste et utilisez « Sélectionner les correspondantes ».`,
       bad: (max: number) => `La sélection n’a pas pu être lue : cochez à la main jusqu’à ${max} offres, ou filtrez la liste et utilisez « Sélectionner les correspondantes ». Rien n’a été modifié.`,
       planAll: (n: number) => `Toutes les offres de cette modification (${n})`,

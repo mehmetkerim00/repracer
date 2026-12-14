@@ -6300,3 +6300,93 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
   assert.deepEqual(problems, [], problems.join('\n'));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+test('step 210: while the selection answer is on its way, a row whose tick depends on it is busy and cannot be clicked — Offers across pages, Costs & floors after «Select all matching»; then the exact state', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const t = en.ui.selection;
+  // Ответ сервера о выборе держится 1,5 с, пока флаг поднят: окно «строки уже есть, ответа ещё нет» — на каждом прогоне
+  let slowSummary = false;
+  currentApi = (req) => (slowSummary && req.method === 'POST' && /\/bounds\/selection(\?|$)/.test(req.url)
+    ? new Promise((r) => setTimeout(r, 1_500)).then(() => colorsApi(req)) : colorsApi(req));
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  try {
+    await b.setViewport(1440, 900);
+    await b.setColorScheme('light');
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (route: string) => { await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`); await settled(b, route); };
+    const key = (screen: string) => JSON.stringify(`repracer.view:${decodeURIComponent(world)}:${screen}`);
+    await go('costs');
+    await b.evaluate(`(sessionStorage.setItem(${key('offers.page')}, JSON.stringify({ offset: 0, limit: 5 })), sessionStorage.removeItem(${key('offers.filter')}), true)`);
+    await go('products');
+    const boxes = (scope: string) => `[...document.querySelectorAll(${JSON.stringify(`${scope} tbody tr td.pick input.row-check`)})]`;
+    const state = (scope: string) => b.evaluate<Array<{ label: string; checked: boolean; busy: boolean; disabled: boolean }>>(`${boxes(scope)}.map((x) => ({
+      label: x.getAttribute('aria-label'), checked: x.checked, busy: x.getAttribute('aria-busy') === 'true', disabled: x.disabled }))`);
+    const count = (bar: string) => b.evaluate<string>(`document.querySelector(${JSON.stringify(`${bar} .selection-count`)})?.textContent.trim() ?? ''`);
+    const waitCount = (bar: string, text: string, what: string) => waitFor(b, `(document.querySelector(${JSON.stringify(`${bar} .selection-count`)})?.textContent.trim() ?? '') === ${JSON.stringify(text)}`, what, 10_000);
+    const press = (scope: string, label: string) => b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!x || x.disabled) return false; x.click(); return true; })()`);
+    const settledRows = (scope: string, n: number) => `(() => { const x = ${boxes(scope)}; return x.length === ${n} && x.every((c) => c.checked && c.getAttribute('aria-busy') !== 'true' && !c.disabled); })()`;
+    // Правило одно: строка, чью галочку решает ответ сервера, пока ответа нет — «занята» (aria-busy) и не кликается; выбранная строка
+    // никогда не показана снятой и доступной для клика
+    const honest = (rows: Array<{ label: string; checked: boolean; busy: boolean; disabled: boolean }>, where: string) => {
+      check(rows.length > 0, `${where}: rows on screen`);
+      for (const r of rows) check(r.checked || (r.busy && r.disabled), `${where}: «${r.label}» shows unticked and clickable while it is selected — ${JSON.stringify(r)}`);
+      check(rows.some((r) => r.busy), `${where}: the waiting rows say so (aria-busy) — ${JSON.stringify(rows)}`);
+    };
+
+    // Offers: «Select all 16 offers», страница 2 — её галочки решает ответ о выборе
+    await waitFor(b, `${boxes('table.products')}.length === 5`, 'five offers on the first page');
+    check(await press('.offers-selection', t.selectAll(16)), `«${t.selectAll(16)}»`);
+    await waitCount('.offers-selection', t.counter(16, 0), 'all 16 selected');
+    await waitFor(b, settledRows('table.products', 5), 'page 1 ticked');
+    const page1 = (await state('table.products')).map((r) => r.label);
+    slowSummary = true;
+    check(await b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.ui.feed.next)}); if (!x || x.disabled) return false; x.click(); return true; })()`), 'to page 2');
+    await waitFor(b, `(() => { const x = ${boxes('table.products')}.map((c) => c.getAttribute('aria-label')); return x.length === 5 && x.every((l) => !${JSON.stringify(page1)}.includes(l)); })()`, 'page 2');
+    honest(await state('table.products'), 'Offers, page 2 before the answer');
+    assert.deepEqual(problems, [], problems.join('\n'));
+    // Клик во время запроса ничего не меняет: выбор тот же, после ответа строка выбрана
+    await b.evaluate(`(${boxes('table.products')}[0].click(), true)`);
+    await waitFor(b, settledRows('table.products', 5), 'Offers, page 2: every row ticked after the answer', 10_000);
+    check(await count('.offers-selection') === t.counter(16, 0), `a click while waiting changed nothing — «${await count('.offers-selection')}»`);
+    slowSummary = false;
+    // После ответа — точное состояние: снятие работает, снятая рукой строка не ждёт сервера
+    await b.evaluate(`(${boxes('table.products')}[0].click(), true)`);
+    await waitCount('.offers-selection', t.counter(15, 0), 'one unticked on page 2');
+    await waitFor(b, `(() => { const x = ${boxes('table.products')}; return x.length === 5 && !x[0].checked && x.slice(1).every((c) => c.checked); })()`, 'the unticked row and the rest');
+    slowSummary = true;
+    await b.evaluate(`(${boxes('table.products')}[1].click(), true)`);
+    await new Promise((r) => setTimeout(r, 200));
+    const mixed = await state('table.products');
+    check(!mixed[0]!.checked && !mixed[0]!.busy && !mixed[0]!.disabled, `a row unticked by hand does not wait for the server — ${JSON.stringify(mixed[0])}`);
+    check(!mixed[1]!.checked && !mixed[1]!.busy, `the row just unticked by hand shows unticked at once — ${JSON.stringify(mixed[1])}`);
+    await waitCount('.offers-selection', t.counter(14, 0), 'two unticked');
+    slowSummary = false;
+    check(await press('.offers-selection', t.clear), '«Clear selection»');
+    await waitCount('.offers-selection', t.counter(0, 0), 'cleared');
+
+    // Costs & floors (правка границ): «Select all matching» — до ответа строки ждут, а не показаны снятыми
+    await go('costs');
+    await waitFor(b, `${boxes('.costs table.selectable')}.length > 0`, 'Costs & floors rows');
+    const n = (await state('.costs table.selectable')).length;
+    slowSummary = true;
+    check(await press('.costs', t.selectAll(n)) || await press('.costs', t.selectAllMatching(n)), `«Select all» on Costs & floors (${n})`);
+    await new Promise((r) => setTimeout(r, 200));
+    honest(await state('.costs table.selectable'), 'Costs & floors before the answer');
+    assert.deepEqual(problems, [], problems.join('\n'));
+    await waitFor(b, settledRows('.costs table.selectable', n), 'Costs & floors: every row ticked after the answer', 10_000);
+    slowSummary = false;
+    check(await press('.costs', t.clear), '«Clear selection» on Costs & floors');
+    await waitCount('.costs .selection-bar', t.counter(0, 0), 'Costs & floors cleared');
+  } finally {
+    slowSummary = false;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});

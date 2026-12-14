@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { canPickMore, MAX_PICKED, removeMatch, selectAllMatching, type ListQuery, type OfferFilterParams, type OfferSelection } from '@repracer/console-model';
 import type { SelectionView } from '../api-types.ts';
 import { requestJson, worldPath } from '../api.ts';
@@ -33,27 +33,46 @@ export function describeFilter(f: OfferFilterParams, storefronts: ReadonlyArray<
   return parts.length === 0 ? m.ui.selection.wholeCatalog : parts.join(' · ');
 }
 
-/** Сводка выбора с сервера — пересчитывается при каждом изменении выбора, фильтра, показанной страницы и «Review selection» */
-export function useSelectionSummary(worldId: string, selection: OfferSelection, filter: OfferFilterParams, shown: readonly string[], review: ListQuery | null, refresh: number): SelectionView | null {
+/**
+ * Сводка выбора с сервера — пересчитывается при каждом изменении выбора, фильтра, показанной страницы и «Review selection».
+ * Шаг 210: сводка знает свою основу — фильтры выбора («все подходящие»), показанные строки и перечитывание данных. Только от них
+ * зависит, какие показанные строки выбраны фильтром (`shownSelected`); отмеченные и снятые рукой строки решает сам экран. Пока ответ
+ * на нынешнюю основу не пришёл, `settled` ложно — строки, которые решает сервер, ждут, а не показаны снятыми
+ */
+export type SelectionSummary = SelectionView & { readonly settled: boolean };
+
+function basisOf(selection: OfferSelection, shown: readonly string[], refresh: number): string {
+  return JSON.stringify([selection.matches, shown, refresh]);
+}
+
+export function useSelectionSummary(worldId: string, selection: OfferSelection, filter: OfferFilterParams, shown: readonly string[], review: ListQuery | null, refresh: number): SelectionSummary | null {
   const m = useMessages();
-  const [summary, setSummary] = useState<SelectionView | null>(null);
+  const [answer, setAnswer] = useState<{ basis: string; view: SelectionView } | null>(null);
   const key = JSON.stringify([selection, filter, shown, review, refresh]);
+  const basis = basisOf(selection, shown, refresh);
   useEffect(() => {
     let alive = true;
+    const asked = basis;
     requestJson<SelectionView>(worldPath(worldId, 'bounds', 'selection'), { method: 'POST', body: { selection, view: filter, shown, review }, locale: m.locale })
-      .then((x) => { if (alive) setSummary(x); })
-      .catch(() => { if (alive) setSummary(null); });
+      .then((x) => { if (alive) setAnswer({ basis: asked, view: x }); })
+      .catch(() => { if (alive) setAnswer(null); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldId, key, m.locale]);
-  return summary;
+  return useMemo(() => (answer ? { ...answer.view, settled: answer.basis === basis } : null), [answer, basis]);
 }
 
-/** Выбрана ли показанная строка: снятая — нет, отмеченная — да, иначе — как сказал сервер (выбрана фильтром) */
-export function isPicked(selection: OfferSelection, summary: SelectionView | null, id: string): boolean {
+/** Шаг 210: галочку строки решает ответ сервера, а ответа на нынешнюю основу ещё нет — строка ждёт: «занята», не кликается */
+export function rowWaits(selection: OfferSelection, summary: SelectionSummary | null, id: string): boolean {
+  if (selection.except.includes(id) || selection.ids.includes(id)) return false;
+  return selection.matches.length > 0 && !(summary?.settled ?? false);
+}
+
+/** Выбрана ли показанная строка: снятая — нет, отмеченная — да, иначе — как сказал сервер (выбрана фильтром); ждущая — не «выбрана» */
+export function isPicked(selection: OfferSelection, summary: SelectionSummary | null, id: string): boolean {
   if (selection.except.includes(id)) return false;
   if (selection.ids.includes(id)) return true;
-  return selection.matches.length > 0 && (summary?.shownSelected.includes(id) ?? false);
+  return selection.matches.length > 0 && (summary?.settled ?? false) && summary!.shownSelected.includes(id);
 }
 
 export function SelectionBar({ summary, selection, onSelection, filter, matching, storefronts, review, onReview, disabled = false }: {

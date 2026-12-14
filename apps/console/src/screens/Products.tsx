@@ -10,7 +10,7 @@ import { handOver } from '../handover.ts';
 import { rememberKey, useRemembered } from '../remember.ts';
 import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame } from '../table-frame.tsx';
 import { BoundsIndexView } from './Bounds.tsx';
-import { filterOfUi, isPicked, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
+import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 
 /**
  * Шаг 79: колонки, которые продавец может скрыть; предложение, цена, пол, статус и действия — всегда. Шаг 105 [Р-230]: колонки Buy Box —
@@ -177,7 +177,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   /** Шаг 105: фильтр и сортировка — у экрана; без обработчика (тесты экранов) — без ряда фильтров */
   offerQuery?: OfferUiQuery; onOfferQuery?: (q: OfferUiQuery) => void; onBuyboxColumns?: (on: boolean) => void;
   /** Шаг 179 (#39): выбор для массовых операций — галочка в ячейке предложения, строка выбора и «Review selection» вместо таблицы */
-  pick?: { picked: (id: string) => boolean; onToggle: (id: string, on: boolean) => void; canPick: boolean }; selectionUi?: ReactNode; reviewList?: ReactNode;
+  pick?: { picked: (id: string) => boolean; onToggle: (id: string, on: boolean) => void; canPick: boolean; waits?: (id: string) => boolean }; selectionUi?: ReactNode; reviewList?: ReactNode;
 }) {
   const m = useMessages();
   const p = m.ui.products;
@@ -286,8 +286,9 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
               <tr key={r.unit.writeScopeId} className={r.attention.length > 0 ? 'attention' : undefined}>
                 {col.number ? <td className="row-number num">{view.page.from + i}</td> : null}
                 {/* Шаг 179 (#39): галочка выбора; шаг 198 (#20) — своей колонкой, а не в ячейке предложения */}
-                {pick ? <td className="pick"><RowCheck label={m.ui.selection.pick(r.unit.label)} checked={pick.picked(r.unit.writeScopeId)}
-                  disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)} /></td> : null}
+                {pick ? <td className="pick"><RowCheck label={m.ui.selection.pick(r.unit.label)} checked={pick.picked(r.unit.writeScopeId)} busy={pick.waits?.(r.unit.writeScopeId) ?? false}
+                  disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)}
+                  {...(pick.waits?.(r.unit.writeScopeId) ? { title: m.ui.selection.waiting } : {})} /></td> : null}
                 <td className="offer">
                   <strong><UnitName unit={r.unit} variant={false} /></strong>
                   {/*
@@ -527,7 +528,8 @@ function OffersWithSelection(props: Parameters<typeof ProductsView>[0] & { world
       {summary?.review ? <Pager page={summary.review.page} query={review} onQuery={onReview} /> : null}
     </>
   ) : null;
-  return <ProductsView {...props} pick={{ picked: (id) => isPicked(selection, summary, id), onToggle: (id, on) => onSelection(toggleOffer(selection, id, on, isPicked(selection, summary, id))), canPick: canPickMore(selection) }}
+  return <ProductsView {...props} pick={{ picked: (id) => isPicked(selection, summary, id), onToggle: (id, on) => onSelection(toggleOffer(selection, id, on, isPicked(selection, summary, id))), canPick: canPickMore(selection),
+    waits: (id) => rowWaits(selection, summary, id) }}
     selectionUi={selectionUi} reviewList={reviewList} />;
 }
 

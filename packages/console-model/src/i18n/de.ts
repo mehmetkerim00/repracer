@@ -2147,6 +2147,8 @@ export const de: Messages = {
       selectAllMatching: (n: number) => (n === 1 ? 'Das 1 passende Angebot auswählen' : `Alle ${n} passenden auswählen`), selectAll: (n: number) => (n === 1 ? 'Das 1 Angebot auswählen' : `Alle ${n} Angebote auswählen`),
       badge: (filter: string) => `Alle passenden: ${filter}`, wholeCatalog: 'der gesamte Katalog', remove: 'Entfernen',
       column: 'Auswählen', pick: (label: string) => `${label} auswählen`,
+      // Шаг 210: галочка строки, которую решает ответ сервера о выборе, пока ответа нет
+      waiting: 'Wird geprüft, ob dieses Angebot ausgewählt ist…',
       limit: (max: number) => `Von Hand lassen sich bis zu ${max} Angebote markieren. Für mehr die Liste filtern und «Alle passenden auswählen» nutzen.`,
       bad: (max: number) => `Die Auswahl ließ sich nicht lesen: bis zu ${max} Angebote von Hand markieren oder die Liste filtern und «Alle passenden auswählen» nutzen. Nichts wurde geändert.`,
       planAll: (n: number) => `Alle Angebote dieser Änderung (${n})`,
