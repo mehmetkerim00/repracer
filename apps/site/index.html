@@ -4,11 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TMPrice — Repricing you can audit</title>
-<meta name="description" content="TMPrice is a repricing and inventory synchronization service for US marketplace sellers on Amazon, with eBay and Walmart in testing. Every price change is explained and auditable.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<meta name="description" content="TMPrice is a repricing and inventory synchronization service for Amazon.com sellers in the US. Every price change is explained and auditable.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TMPrice">
+<meta property="og:url" content="https://tmprice.com/">
+<meta property="og:title" content="TMPrice — Repricing you can audit">
+<meta property="og:description" content="TMPrice is a repricing and inventory synchronization service for Amazon.com sellers in the US. Every price change is explained and auditable.">
+<meta property="og:image" content="https://tmprice.com/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TMPrice console, Protections screen in a demo workspace: the floor held the price 120 times in the last 7 days, with a table of floor holds on amazon.com">
+<meta name="twitter:card" content="summary_large_image">
 <style>
+  @font-face{font-family:'Schibsted Grotesk';font-style:normal;font-display:swap;font-weight:400;
+    src:url(assets/fonts/schibsted-grotesk-latin-400-normal.woff2) format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Schibsted Grotesk';font-style:normal;font-display:swap;font-weight:500;
+    src:url(assets/fonts/schibsted-grotesk-latin-500-normal.woff2) format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Schibsted Grotesk';font-style:normal;font-display:swap;font-weight:700;
+    src:url(assets/fonts/schibsted-grotesk-latin-700-normal.woff2) format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Schibsted Grotesk';font-style:normal;font-display:swap;font-weight:800;
+    src:url(assets/fonts/schibsted-grotesk-latin-800-normal.woff2) format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:'Schibsted Grotesk';font-style:normal;font-display:swap;font-weight:900;
+    src:url(assets/fonts/schibsted-grotesk-latin-900-normal.woff2) format('woff2');
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
   :root{
     --spruce:#0F2B1D; --spruce-2:#16382A; --spruce-3:#1D4634;
     --page:#FFFFFF; --ink:#182219; --muted:#5A685D;
@@ -151,10 +176,10 @@
   <div class="wrap hero">
     <div>
       <h1>Repricing you can audit</h1>
-      <p class="lead">TMPrice prices your Amazon products and keeps your stock in sync — and every
+      <p class="lead">TMPrice prices your Amazon.com products and keeps your stock in sync — and every
          single change comes with a full decision record: what the competitors did, what the
-         strategy computed, which checks it passed. eBay and Walmart are in testing.
-         No black box. No accidental losses.</p>
+         strategy computed, which checks it passed. Amazon.com (US) only for now.
+         No black box. No price cuts below your break-even.</p>
       <div class="actions">
         <a class="btn" href="mailto:support@tmprice.com?subject=TMPrice%20demo">Request a demo</a>
       </div>
@@ -178,9 +203,10 @@
   <h2>Every price comes with its decision record</h2>
   <p class="sub">Seven stations, each with its own verdict: the competitor snapshot, nine input
      checks, plausibility anchors, the strategy’s arithmetic, the price gate with your floors
-     and ceilings, and what was sent to the store. Kept for good; the competitor figures inside it
-     are kept for 18 months. This is a real record —
-     scroll through it.</p>
+     and ceilings, and what was sent to the store. The full record is in the console for 30 days.
+     The core of every price change and every rejected price — the price, the reason and the checks
+     it passed — is kept for as long as your workspace exists; competitor data is kept for at most
+     18 months. This is a real record — scroll through it.</p>
   <div class="shot">
     <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="scrolly">
@@ -195,8 +221,8 @@
 <section><div class="wrap">
   <h2>The whole store on one screen</h2>
   <p class="sub">Every offer with its price, Buy Box state, gap to the winner and effective
-     floor — and a “Why this price” link on every row. Any screen exports to CSV or Excel
-     exactly as you see it.</p>
+     floor — and a “Why this price” link on every row. Offers, price changes, protections,
+     inventory, import history and the audit log export to CSV or Excel exactly as you see them.</p>
   <div class="shot">
     <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <img src="assets/offers.webp" width="1440" height="1185" loading="lazy"
@@ -231,13 +257,17 @@
   <h2>Built for sellers who got burned by black boxes</h2>
   <div class="ledger">
     <div class="item"><div class="tick">✓</div><div>
-      <h3>Impossible to sell at a loss by accident</h3>
-      <p>Break-even — your cost plus the marketplace’s fees — is part of the price floor,
-         enforced at the database level. Clearance below cost exists, but only with your
-         explicit signed confirmation.</p></div></div>
+      <h3>No price cuts below break-even</h3>
+      <p>Your floor is the highest of your minimum price, your margin floor and break-even — your
+         unit cost plus the marketplace’s fees, as you entered them — and the database checks it
+         again before every price is sent. TMPrice never lowers a price below it. If a price is
+         already below the floor, for example after your cost goes up, TMPrice raises it in limited
+         steps, at most one every 15 minutes, and the price stays below the floor until the last
+         step. Selling below break-even on purpose needs clearance mode, which you turn on yourself
+         with a confirmation and two-factor authentication.</p></div></div>
     <div class="item"><div class="tick">✓</div><div>
       <h3>Win the Buy Box and keep the margin</h3>
-      <p>Target the Buy Box price with shipping, then step back up while you hold it.
+      <p>Target the Buy Box price with shipping and, if you switch it on, step back up while you hold it.
          Compete only with FBA, only with FBM, or with everyone.</p></div></div>
     <div class="item"><div class="tick">✓</div><div>
       <h3>Bulk changes with a preview</h3>
@@ -245,16 +275,20 @@
          stock. Edit, upload, see exactly what will change, apply all-or-nothing.</p></div></div>
     <div class="item"><div class="tick">✓</div><div>
       <h3>Stock from one pool, with a safety buffer</h3>
-      <p>One shared pool feeds every channel, minus a safety buffer you control.
-         If our number and the store’s number diverge, you see it.</p></div></div>
+      <p>One shared pool sets the quantity of your merchant-fulfilled (FBM) offers on Amazon.com,
+         minus a safety buffer you control; we start writing quantities only after you confirm
+         that no other tool manages them. FBA stock is Amazon’s: we show it and never change it.
+         If our number and Amazon’s diverge, you see it.</p></div></div>
     <div class="item"><div class="tick">✓</div><div>
-      <h3>A permanent journal</h3>
-      <p>Every price change, stop and role change is recorded in an append-only journal;
-         checks that change nothing are counted, not listed one by one. Export any screen to CSV or Excel.</p></div></div>
+      <h3>An append-only journal</h3>
+      <p>Every price change, stop and role change is recorded in a journal nobody can edit:
+         price changes for as long as your workspace exists, stops and role changes for 18 months.
+         Checks that change nothing are counted, not listed one by one.</p></div></div>
     <div class="item"><div class="tick">✓</div><div>
       <h3>Your floors next to the marketplace’s</h3>
-      <p>Your min/max and the channel’s own price bounds sit side by side, and conflicts
-         between them are flagged before they cost you a listing.</p></div></div>
+      <p>If an Amazon listing has its own minimum or maximum price set in Seller Central,
+         TMPrice flags the offer and does not send it prices, so a price outside Amazon’s limits
+         can’t get the listing deactivated.</p></div></div>
   </div>
 </div></section>
 
@@ -267,19 +301,24 @@
       <p>Connect your account and the engine runs fully — but sends nothing to your store.
          You review every decision it would have made. Zero risk.</p></div>
     <div class="step"><div class="n">2</div>
-      <h3>Go live when you’re ready</h3>
-      <p>One switch starts sending prices. Floors, ceilings and step limits apply to every
-         single change, no exceptions.</p></div>
+      <h3>Go live together</h3>
+      <p>When you are ready, we enable live sending for your account and you switch it on
+         yourself, with two-factor authentication. Your floor, ceiling and step limit are checked
+         on every price we send; only two kinds of price go below the floor: a step that raises
+         an already-low price toward it, and clearance mode you turned on.</p></div>
     <div class="step"><div class="n">3</div>
       <h3>Stay in control</h3>
-      <p>One button stops everything — a channel, a storefront or the whole store — instantly,
-         with a note on the permanent record.</p></div>
+      <p>One button stops all price changes — for one channel account, one storefront or the
+         whole workspace. Prices already sent stay as they are, queued ones are not sent, and the
+         stop is recorded with who did it and their note. Resuming needs two-factor
+         authentication.</p></div>
   </div>
 </div></section>
 
 <section class="quote-band"><div class="wrap">
   <p class="quote">“A robot can be trusted with your money only if it can <b>explain every
-     step</b> — and is physically unable to sell at a loss without your signature.”</p>
+     step</b> — and never lowers your price below break-even unless you turn on clearance
+     yourself.”</p>
   <p class="quote-by">The principle TMPrice is built on</p>
 </div></section>
 
