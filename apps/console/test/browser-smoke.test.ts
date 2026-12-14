@@ -6177,7 +6177,11 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
   const b = browser!;
   const before = b.errors().length;
   const t = en.ui.selection;
-  currentApi = colorsApi;
+  // Шаг 208.1: сводку выбора (галочки строк выбора «все подходящие») сервер считает своим запросом — на время перехода на страницу 2
+  // ответ держится 1,5 с, и гонка «строки раньше галочек» идёт всегда, а не на медленном раннере (полный CI шага 208)
+  let slowSummary = false;
+  currentApi = (req) => (slowSummary && req.method === 'POST' && /\/bounds\/selection(\?|$)/.test(req.url)
+    ? new Promise((r) => setTimeout(r, 1_500)).then(() => colorsApi(req)) : colorsApi(req));
   const problems: string[] = [];
   const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
   try {
@@ -6221,9 +6225,16 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
     check(await press(t.selectAll(16)), `«${t.selectAll(16)}» on the whole catalog`);
     await waitCount(t.counter(16, 0), 'all 16 selected');
     check((await ticks()).every(Boolean), 'page 1: every row ticked');
+    // Страница 2 — пять строк, которых не было на странице 1 (пять строк есть и там — «пять строк» страницу не называет)
+    const labels = `[...document.querySelectorAll('table.products tbody tr td.pick input.row-check')].map((x) => x.getAttribute('aria-label'))`;
+    const page1 = await b.evaluate<string[]>(labels);
+    slowSummary = true;
     check(await pagerNext(), 'to page 2');
-    await waitFor(b, `(document.querySelector('table.products tbody tr td.pick input.row-check') !== null) && [...document.querySelectorAll('table.products tbody tr td.offer')].length === 5`, 'page 2');
-    check((await ticks()).every(Boolean), 'page 2: every row ticked — the selection is the catalog, not the page');
+    await waitFor(b, `(() => { const x = ${labels}; return x.length === 5 && x.every((l) => !${JSON.stringify(page1)}.includes(l)); })()`, 'page 2');
+    // Галочки строк выбора «все подходящие» ставит ответ сервера о выборе, он приходит после строк — ждём его, а не берём первый кадр
+    await waitFor(b, `(() => { const x = [...document.querySelectorAll('table.products tbody tr td.pick input.row-check')]; return x.length === 5 && x.every((c) => c.checked); })()`,
+      'page 2: every row ticked — the selection is the catalog, not the page', 10_000);
+    slowSummary = false;
     await tick(0);
     await waitCount(t.counter(15, 0), 'one unticked on page 2');
     // Фильтр: поиск «Desk lamp» — три предложения; выбранное вне фильтра названо числом
