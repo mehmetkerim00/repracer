@@ -254,6 +254,29 @@ export function Cell({ cell }: { cell: StatusCell }) {
   );
 }
 
+/**
+ * Шаг R3b (трек R, спека «R3 Offers»): подсказка ячейки — полный текст при наведении и при фокусе с клавиатуры (хост получает фокус).
+ * Текст подсказки — в разметке: на экране он скрыт до наведения, но читается с экрана. Если подсказка повторяет текст, который уже
+ * есть в ячейке (обрезанное «…» название), — `repeat`: для чтения с экрана она не дублируется
+ */
+export function Tip({ tip, children, className, tipClassName, repeat = false }: { tip: ReactNode; children: ReactNode; className?: string; tipClassName?: string; repeat?: boolean }) {
+  return (
+    <span className={`tip-host${className ? ` ${className}` : ''}`} tabIndex={0}>
+      {children}
+      <span className={`tip${tipClassName ? ` ${tipClassName}` : ''}`} aria-hidden={repeat ? true : undefined}>{tip}</span>
+    </span>
+  );
+}
+
+/** Шаг R3b: пилюля статуса — одной строкой; пояснение (кто выключил, «не отправлено», почему заблокировано) — подсказкой */
+export function StatusPill({ cell }: { cell: StatusCell }) {
+  return (
+    <Tip className={`cell cell-${cell.tone}`} tipClassName="cell-detail" tip={cell.short ?? cell.detail}>
+      <Badge tone={cell.tone}>{cell.label}</Badge>
+    </Tip>
+  );
+}
+
 export function ReasonLine({ reason }: { reason: HumanReason }) {
   const m = useMessages();
   return (

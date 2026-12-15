@@ -29,10 +29,11 @@ test('step R1a: shadow mode on the status line is the shadow tone, never the att
   assert.deepEqual([mixed.kind, mixed.tone], ['MIXED', 'shadow']);
 });
 
-test('step R1a: an Offers row in shadow mode is «On · shadow mode» in the shadow tone; a live row stays «On» in the ok tone', () => {
+test('step R1a: an Offers row in shadow mode is «On · shadow» (R3b) in the shadow tone; a live row stays «On» in the ok tone', () => {
   const scope = { status: 'ACTIVE', pricingMode: 'ENGINE', priceStop: null, channelDistrust: null, channelHalt: null, strategy: null } as unknown as ConsoleScope;
   const shadow = enabledCell(scope, en, undefined, true);
-  assert.deepEqual([shadow.label, shadow.tone], ['On · shadow mode', 'shadow']);
+  // Шаг R3b (решение владельца — вариант а): короткая пилюля «On · shadow»; пояснение — подсказкой
+  assert.deepEqual([shadow.label, shadow.tone], ['On · shadow', 'shadow']);
   const live = enabledCell(scope, en, undefined, false);
   assert.deepEqual([live.label, live.tone], ['On', 'ok']);
 });

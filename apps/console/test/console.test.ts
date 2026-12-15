@@ -227,7 +227,8 @@ test('screens render from the dictionary: sign-in, products with the effective f
   // Шаг 68 (K10): предложение — SKU продавца и витрина словами, а не «Kaufland de · unit 4101»; шаг 111 [Р-237]: витрина — чипом площадки,
   // полное имя — подсказкой и доступным именем, длинного «· kaufland.de» в строке нет
   // Шаг 112 [Р-238]: имя и чип — соседние элементы через 6 px (зазор — стиль, а не пробел в тексте)
-  assert.match(products, /<span class="unit-title">syn-[^ <]+<\/span>(?:<!-- -->)? <span class="storefront-tag" title="kaufland\.de"><span class="channel-chip" data-channel="KAUFLAND" data-letter="k" role="img" aria-label="kaufland\.de">/);
+  // Шаг R3b: длинное название обрезается «…» — у названия обёртка `.clip`
+  assert.match(products, /<span class="unit-title">syn-[^ <]+<\/span>(?:<\/span>)?(?:<!-- -->)? <span class="storefront-tag" title="kaufland\.de"><span class="channel-chip" data-channel="KAUFLAND" data-letter="k" role="img" aria-label="kaufland\.de">/);
   // Шаг 112 [Р-238]: вторая строка — идентификатор товара в канале именем канала, слова «product» перед ним больше нет
   assert.match(products, /<div class="product-ref"><span class="channel-ids">Kaufland ID 362000001<\/span><\/div>/);
   assert.ok(!products.includes(' · kaufland.de'), 'длинного имени витрины в строке нет');
@@ -2443,7 +2444,8 @@ test('step 188 (Merdan 28.11, §2): Offers — an «Actions» header, «No decis
   assert.ok(markup.includes(`</strong> ${p.healthNoUnitCost.replace(/&/g, '&amp;')}</p><p><a class="row-link" href="#/w/${encodeURIComponent(id)}/bounds/${noCost.unit.writeScopeId}">${p.healthNoUnitCostLink}</a></p>`),
     'What to do links to the offer page where the unit cost is typed');
   assert.ok(!markup.includes(`<div class="muted small floor-parts">${p.floorNoMin}</div>`), 'an unset floor is one «Not set», its reason a tooltip');
-  assert.ok(markup.includes(`title="${p.floorNoMin}"`), 'the reason of the unset floor is the tooltip');
+  // Шаг R3b: подсказка — компонентом подсказки ячейки (при наведении и фокусе), а не атрибутом title
+  assert.ok(markup.includes(`<span class="tip floor-parts">${p.floorNoMin}</span>`) || markup.includes(`title="${p.floorNoMin}"`), 'the reason of the unset floor is the tooltip');
 });
 
 /**
