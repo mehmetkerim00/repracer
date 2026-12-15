@@ -2485,3 +2485,35 @@ test('step 214 (D-07): Overview — clearance is not an action: the action card 
   assert.match(card, /<div class="overview-worth" data-part="worth"><h4>Worth knowing<\/h4><ul class="overview-lines"><li>.*1 offer is in clearance — selling below break-even on purpose<\/a><\/li><\/ul><\/div>/);
   assert.ok(card.includes('money%3DCLEARANCE') || card.includes('money=CLEARANCE'), 'the clearance line links to its Offers selection');
 });
+
+/**
+ * Шаг 215 (D-09, решение владельца — вариант А): Inventory пространства без источника остатков — не таблица нулей. Экран говорит, что
+ * источника нет, и в колонках On hand, Reserved, Available — «—»; выгрузка — пустые ячейки, как экран [Р-229]. Мир стенда без источника
+ * находится перебором — у сценариев стенда источников нет; контроль — тот же экран с источником показывает число
+ */
+test('step 215 (D-09): Inventory of a workspace without a stock source shows «—» and the empty state — the screen and the export', async () => {
+  const owner = await login('OWNER');
+  const worlds = await get<WorldSummary[]>(owner, '/api/worlds');
+  let found: { id: string; view: StockView } | null = null;
+  for (const w of worlds) {
+    const view = await get<StockView>(owner, api(w.id, 'stock'));
+    if (view.sources.length === 0 && view.rows.length > 0) { found = { id: w.id, view }; break; }
+  }
+  assert.ok(found, 'a stand world without a stock source but with products');
+  const { id, view } = found;
+  const t = messagesFor('en');
+  assert.deepEqual([...new Set(view.rows.flatMap((r) => [r.counts.onHand, r.counts.reserved, r.counts.available]))], ['—'], `${id}: no figures without a source`);
+  const markup = await html('/src/screens/Stock.tsx', 'StockScreenView', { view, worldId: id, query: { offset: 0, limit: 50 }, onQuery: () => {} });
+  assert.ok(markup.includes(t.ui.onboarding.empty.stock), 'the empty state says there is no stock source yet');
+  const cells = [...markup.matchAll(/<td class="num[^"]*" data-label="(On hand|Reserved|Available)">([^<]*)<\/td>/g)].map((x) => x[2]);
+  assert.equal(cells.length, view.rows.length * 3, `three figure cells per row: ${cells.length}`);
+  assert.deepEqual([...new Set(cells)], ['—'], 'the table shows «—», not 0');
+  // Контроль: тот же экран, где источник есть, — числа строк, «—» нет
+  const withSource = await html('/src/screens/Stock.tsx', 'StockScreenView', { view: { ...view, noSource: false, emptyText: null,
+    sources: [{ stockSourceId: 's', name: 'Warehouse', mode: 'INTERNAL_POOL', products: 1, hasKey: false, modeText: 'internal pool', productsText: '1 product' }],
+    rows: view.rows.map((r) => ({ ...r, counts: { onHand: '0', reserved: '0', available: '0' } })) }, worldId: id, query: { offset: 0, limit: 50 }, onQuery: () => {} });
+  assert.deepEqual([...new Set([...withSource.matchAll(/<td class="num[^"]*" data-label="(On hand|Reserved|Available)">([^<]*)<\/td>/g)].map((x) => x[2]))], ['0']);
+  // Выгрузка — заданием, как у продавца: пустые ячейки вместо 0 [Р-229]
+  const file = csvTable((await exportFile(owner, id, 'inventory', {})).content);
+  assert.deepEqual([...new Set(['on_hand', 'reserved', 'available'].flatMap((c) => column(file, c)))], [''], `${id}: the export leaves the figures empty, as the screen`);
+});

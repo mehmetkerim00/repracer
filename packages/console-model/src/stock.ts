@@ -52,6 +52,12 @@ export interface StockRowView {
   onHand: number;
   reserved: number;
   available: number;
+  /**
+   * Шаг 215 (D-09, решение владельца — вариант А): числа строки словами для таблицы. У пространства без источника остатков чисел нет —
+   * «—», а не 0: «нет записи» и «посчитано ноль» не путаются. API не меняется (страница отдаёт 0); различать товар без записи при источнике —
+   * вариант Б, в отложенном
+   */
+  counts: { onHand: string; reserved: string; available: string };
   channels: StockChannelCell[];
   /**
    * Шаг 52: количество, которым управляет канал (Amazon FBA), — только для чтения [Р-6]. Шаг 96.1: в строке — коротко («Amazon ·
@@ -95,6 +101,9 @@ export interface StockView {
     sortHint: string | null;
   };
   sources: Array<StockSourceRow & { modeText: string; productsText: string }>;
+  /** Шаг 215 (D-09): у пространства нет источника остатков — чисел в таблице нет («—»), экран говорит это пустым состоянием `emptyText` */
+  noSource: boolean;
+  emptyText: string | null;
   /** Ловушки каналов аккаунтов мира — до включения синхронизации */
   traps: StockTrap[];
   canManage: boolean;
@@ -206,13 +215,20 @@ export function channelCell(c: StockChannelRow, m: Messages, world: Pick<StandWo
   };
 }
 
+/** Шаг 215 (D-09): числа нет — источника остатков у пространства нет */
+const NO_FIGURE = '—';
+
 export function stockView(world: StandWorld, page: StockPage, query: ListQuery, sources: readonly StockSourceRow[], m: Messages,
   filter: { search?: string | null; withReservations?: boolean; channel?: string | null; attention?: boolean; sort?: StockSort } = {}): StockView {
   const t = m.ui.stock;
   const search = filter.search?.trim() ?? '';
   const filtered = search !== '' || filter.withReservations === true || (filter.channel ?? null) !== null || filter.attention === true;
   const channelName = (channel: string) => (m.values as Record<string, string | undefined>)[channel] ?? channel;
-  const rows = page.items.map((r: StockRow): StockRowView => ({ productId: r.productId, label: r.title ?? r.sku, sku: r.sku, gtin: r.gtin, onHand: r.onHand, reserved: r.reserved, available: r.available, attention: stockNeedsAttention(r), channels: r.channels.map((c) => channelCell(c, m, world, r.available)),
+  const noSource = sources.length === 0;
+  const figure = (n: number) => (noSource ? NO_FIGURE : String(n));
+  const rows = page.items.map((r: StockRow): StockRowView => ({ productId: r.productId, label: r.title ?? r.sku, sku: r.sku, gtin: r.gtin, onHand: r.onHand, reserved: r.reserved, available: r.available,
+    counts: { onHand: figure(r.onHand), reserved: figure(r.reserved), available: figure(r.available) },
+    attention: stockNeedsAttention(r), channels: r.channels.map((c) => channelCell(c, m, world, r.available)),
     channelManaged: (r.channelManaged ?? []).map((c) => ({
       text: t.channel.managedShort(channelName(c.channel), storefrontName(c.channel, c.marketplace, m), c.quantity),
       detail: t.channel.managedByChannel(channelName(c.channel), storefrontName(c.channel, c.marketplace, m), c.quantity, m.when(c.observedAt)),
@@ -231,6 +247,7 @@ export function stockView(world: StandWorld, page: StockPage, query: ListQuery, 
     rows,
     page: pageInfo(query, page.total, m),
     sources: sources.map((s) => ({ ...s, modeText: t.sources.modes[s.mode], productsText: t.sources.products(s.products) })),
+    noSource, emptyText: noSource ? m.ui.onboarding.empty.stock : null,
     traps: stockTraps(world, m),
     canManage: can(world.viewer.role, 'MANAGE_CATALOG'),
     cannot: t.divergences.cannot,

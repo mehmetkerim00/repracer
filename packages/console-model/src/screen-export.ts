@@ -256,10 +256,14 @@ export function competitorExportRows(m: Messages, timeZone: string | null,
   });
 }
 
-/** Inventory — товары страницы остатков в её порядке; по каналу — витрины, посчитанное к публикации, отправленное и подтверждённое */
-export function stockExportRows(m: Messages, items: readonly StockRow[]): string[][] {
+/**
+ * Inventory — товары страницы остатков в её порядке; по каналу — витрины, посчитанное к публикации, отправленное и подтверждённое. Шаг 215
+ * (D-09): у пространства без источника остатков чисел нет — ячейки физического остатка, резерваций и доступного пустые, как «—» экрана [Р-229]
+ */
+export function stockExportRows(m: Messages, items: readonly StockRow[], opts: { noSource?: boolean } = {}): string[][] {
+  const figure = (n: number) => (opts.noSource ? '' : String(n));
   return items.map((r) => [
-    r.productId, r.sku, r.title ?? '', r.color ?? '', r.gtin ?? '', String(r.onHand), String(r.reserved), String(r.available),
+    r.productId, r.sku, r.title ?? '', r.color ?? '', r.gtin ?? '', figure(r.onHand), figure(r.reserved), figure(r.available),
     String((r.channelManaged ?? []).reduce((sum, c) => sum + c.quantity, 0)),
     r.channels.map((c) => `${c.marketplaces.map((mk) => storefrontName(c.channel, mk, m)).join('+')}: published ${c.published}, sent ${c.sent?.quantity ?? '-'}, confirmed ${c.confirmed?.quantity ?? '-'}`).join('; '),
   ]);

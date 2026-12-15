@@ -157,8 +157,8 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter }: 
       <h2>{m.ui.app.screens.inventory}</h2>
       {/* Шаг 77: пометку демо даёт полоса под шапкой на каждом экране мира [Р-151] — второй баннер на экране не нужен */}
       <Intro text={v.intro} />
-      {/* Шаг 64: у пустого экрана — не строка нулей, а объяснение ниже */}
-      {v.sources.length === 0 ? <p className="notice">{m.ui.onboarding.empty.stock} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : (
+      {/* Шаг 64: у пустого экрана — не строка нулей, а объяснение ниже. Шаг 215 (D-09): и в таблице без источника — «—», а не 0 */}
+      {v.emptyText !== null ? <p className="notice">{v.emptyText} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : (
         // Шаг 79: итоги и источники — карточкой над таблицей, а не текстом на фоне страницы
         <div className="toolbar stock-summary">
           {v.rows.length > 0 ? <strong>{v.summaryText}</strong> : null}
@@ -213,7 +213,7 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter }: 
               // Шаг 168: строка, которую берёт фильтр «Needs attention», — подсвечена
               <tr key={r.productId} className={r.attention ? 'attention' : undefined}>
                 <td className="product card-title">{r.label}{r.label !== r.sku ? <span className="small muted nowrap"> · {r.sku}</span> : null}{r.gtin ? <span className="small muted nowrap"> · {r.gtin}</span> : null}</td>
-                <td className="num" data-label={t.columns.onHand}>{r.onHand}</td><td className="num" data-label={t.columns.reserved}>{r.reserved}</td><td className="num money" data-label={t.columns.available}>{r.available}</td>
+                <td className="num" data-label={t.columns.onHand}>{r.counts.onHand}</td><td className="num" data-label={t.columns.reserved}>{r.counts.reserved}</td><td className="num money" data-label={t.columns.available}>{r.counts.available}</td>
                 <td className="text-cell" data-label={t.columns.channels}>
                   {r.channelManaged.length > 0 ? <ul className="small muted plain">{r.channelManaged.map((x, i) => <li key={i} title={x.detail}>{x.text}</li>)}</ul> : null}
                   {r.channels.length === 0 ? (r.channelManaged.length > 0 ? null : <span className="muted">—</span>) : (

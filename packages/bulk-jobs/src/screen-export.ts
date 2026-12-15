@@ -53,7 +53,7 @@ export interface ScreenExportParams {
 
 export interface ScreenExportDeps {
   store: Pick<PricingStore, 'feedPage' | 'decisionPage' | 'interventions' | 'importRunsPage' | 'auditPage' | 'competitionData'> & Partial<Pick<PricingStore, 'consoleCatalogPage'>>;
-  stock?: Pick<StockStore, 'stockPage'>;
+  stock?: Pick<StockStore, 'stockPage' | 'stockSources'>;
   tenantId: string;
   /** «Сейчас» мира — для запросов ленты, которым нужен момент */
   now: string;
@@ -190,11 +190,13 @@ export async function screenExportRows(p: ScreenExportParams, deps: ScreenExport
     }
     case 'inventory': {
       if (!deps.stock) throw Object.assign(new Error('no stock store'), { cause: 'BAD_REQUEST' });
+      // Шаг 215 (D-09): без источника остатков у пространства чисел нет — ячейки пустые, как «—» экрана [Р-229]
+      const noSource = (await deps.stock.stockSources(tenantId)).length === 0;
       for (let offset = 0, total = 1; offset < total; offset += PAGE) {
         const page = await deps.stock.stockPage(tenantId, { offset, limit: PAGE, ...(q.stock?.search ? { search: q.stock.search } : {}),
           ...(q.stock?.withReservations ? { withReservations: true } : {}) });
         total = page.total;
-        await add(stockExportRows(m, page.items));
+        await add(stockExportRows(m, page.items, { noSource }));
       }
       return rows;
     }
