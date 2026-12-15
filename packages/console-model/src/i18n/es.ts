@@ -1431,6 +1431,8 @@ export const es: Messages = {
       competitorBadge: 'datos de la competencia',
       floorHint: 'el mayor entre su precio mínimo, su piso de margen y su punto de equilibrio',
       why: 'Por qué este precio', bounds: 'Límites y piso', noDecisions: 'Aún sin decisiones', moreActions: 'Más acciones para esta oferta', enable: 'Activar',
+      /** Шаг R3c (трек R): главное действие строки без себестоимости — ввод на странице пола (шаг 187) */
+      addCost: 'Agregar costo',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
       noUnitCost: 'Sin costo unitario',

@@ -7218,3 +7218,47 @@ test('step R3a (track R, Offers header): title row with density, Columns and one
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/*
+ * Шаг R3c (трек R, спека «R3 Offers»): в колонке действий — одно главное действие и «···». Главное — первое подходящее: Resume (блок
+ * Automate Pricing), Add cost (нет себестоимости или комиссии), Enable, Why this price; иначе — пилюля «No decisions yet». Вторичные
+ * ссылки — в «···». «Turn off» — [Мердан]: в R3c-1 на виду, в «···» — отдельным шагом
+ */
+test('step R3c (track R, Offers actions): one main action per row besides «Turn off», the rest under «···»; a row with «Missing cost or fees» gets «Add cost» to its floor page', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const p = en.ui.products;
+  currentApi = colorsApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(sessionStorage.clear(), localStorage.removeItem('repracer.products.view'), location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+    await settled(b, 'Offers');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 1`, 'Offers rows');
+    const rows = await b.evaluate<Array<{ name: string; health: string; outside: string[]; primary: string | null; primaryHref: string | null; bounds: string | null; more: string[] }>>(`[...document.querySelectorAll('table.products tbody tr')].map((tr) => {
+      const act = tr.querySelector('td.actions'); const more = act.querySelector('details.row-more');
+      const outside = [...act.querySelectorAll('a, button, .badge')].filter((x) => !more?.contains(x) && !x.classList.contains('turn-off'));
+      const primary = act.querySelector('.row-primary');
+      return { name: tr.querySelector('td.offer .unit-title')?.textContent.trim() ?? '', health: tr.querySelector('td.health')?.innerText ?? '',
+        outside: outside.map((x) => x.textContent.trim()), primary: primary ? primary.textContent.trim() : null, primaryHref: primary?.getAttribute('href') ?? null,
+        bounds: more?.querySelector('a[href*="/bounds/"]')?.getAttribute('href') ?? null, more: [...(more?.querySelectorAll('a') ?? [])].map((a) => a.textContent.trim()) };
+    })`);
+    for (const r of rows) {
+      check(r.outside.length === 1 && r.primary !== null && r.outside[0] === r.primary, `${r.name}: one main action besides «Turn off» — ${JSON.stringify(r.outside)}`);
+      check([en.ui.app.screens.bounds, en.ui.competition.link, en.ui.unchanged.link].every((x) => r.more.includes(x)), `${r.name}: «···» holds the secondary links — ${JSON.stringify(r.more)}`);
+    }
+    const noCost = rows.filter((r) => r.health.includes(en.ui.products.filters.attentionValues.NO_UNIT_COST));
+    check(noCost.length > 0, 'the world has an offer without a unit cost');
+    for (const r of noCost) check(r.primary === p.addCost && !!r.primaryHref && r.primaryHref === r.bounds, `${r.name}: «${p.addCost}» opens its floor page — ${JSON.stringify(r)}`);
+    assert.deepEqual(problems, [], problems.join('\n'));
+  } finally {
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
