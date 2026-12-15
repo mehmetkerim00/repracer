@@ -41,9 +41,10 @@ const input = (over: Partial<OverviewInput> = {}): OverviewInput => ({
   dangerous: 1, money: { CLEARANCE: 1, BELOW_BREAK_EVEN: 0 }, ...over,
 });
 
-test('step 171 (#34): four questions — working from the status line, causes with decisions and offers, risk, action with money', () => {
+test('step 171 (#34): the questions — causes with decisions and offers, risk, action with money (R1b: «working» is the status line)', () => {
   const v = overviewView(input(), en);
-  assert.deepEqual(v.working.map((x) => x.target), [['shadow'], ['stop'], ['channels']], 'the status line parts with their links');
+  // Шаг R1b (спека 1.3): карточки «Is everything working?» нет — статус страницы один, строка состояния над Overview
+  assert.equal('working' in v, false);
   assert.deepEqual(v.changed.groups.map((g) => [g.cause, g.text, g.target]), [
     ['FLOOR_HOLDS', en.ui.overview.counted(3, 2), ['feed', 'decisions', 'period=24h', 'FLOOR_HOLDS']],
     ['COMPETITORS', en.ui.overview.counted(40, 12), ['feed', 'decisions', 'period=24h', 'COMPETITORS']],

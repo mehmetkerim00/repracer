@@ -4,7 +4,7 @@ import { createServer as createNetServer } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
-import { enabledCell, messagesFor, statusLineView, WALMART_UNPUBLISHED } from '@repracer/console-model';
+import { describe, enabledCell, messagesFor, statusLineView, WALMART_UNPUBLISHED } from '@repracer/console-model';
 import { buildStandWorlds, memoryStandDirectory, STAND_AUDIENCE, STAND_ISSUER, STAND_PEOPLE, STAND_USERS } from '@repracer/contract-tests/stand';
 import { createAuthenticator, staticJwks } from '@repracer/identity';
 import { createTestIssuer } from '@repracer/identity/test-issuer';
@@ -175,6 +175,10 @@ let receiptPatch: ((body: Record<string, unknown>) => void) | null = null;
 let statusPatch: ((body: Record<string, unknown>) => void) | null = null;
 /** Шаг 148: правка ответа Offers — строка с пустыми значениями (в смоук-мире у всех предложений есть цена и границы) */
 let productsPatch: ((body: { rows: Array<Record<string, unknown>> }) => void) | null = null;
+/** Шаг R1b: правка ответа журнала цен — лента недели тени (в смоук-мире записи боевые) */
+let feedPatch: ((body: { items: Array<Record<string, unknown>>; counts: Record<string, number> }) => void) | null = null;
+/** Шаг R1b: правка списка пространств — пространство смоука помечено демо (полоса демо на каждом экране, Р-151) */
+let worldsPatch: ((body: Array<Record<string, unknown>>) => void) | null = null;
 /** Шаг 196.3 (D-01): ответ Offers задерживается — видно, что держит экран, пока идёт загрузка фильтра, поиска или порядка */
 let productsDelayMs = 0;
 /** Шаг 152: правка ответа индекса Costs & floors — строка без границ (в смоук-мире у всех предложений границы заданы) */
@@ -340,6 +344,8 @@ before(async () => {
       if (step) step.competitors = receiptCompetitors;
       return r;
     })
+    : feedPatch && /\/feed(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) feedPatch!(r.body as never); return r; })
+    : worldsPatch && /^\/api\/worlds(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) worldsPatch!(r.body as never); return r; })
     : statusPatch && /\/status\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) statusPatch!(r.body as never); return r; })
     : (productsPatch || productsDelayMs > 0) && /\/products(\?|$)/.test(req.url) ? currentApi(req).then(async (r) => {
       if (r.status === 200) productsPatch?.(r.body as never);
@@ -2956,8 +2962,9 @@ test('step 139 (BUG-01, BUG-02): Shadow mode blocks stay open over «Older» and
 const STATUS = `(() => { const n = document.querySelector('.world-content > nav.status-line:first-child');
   if (!n || n.getAttribute('aria-busy') === 'true') return null;
   return { parts: [...n.querySelectorAll('[data-part]')].map((x) => x.dataset.part), text: n.innerText.replace(/\\s+/g, ' ').trim(),
-    attention: n.querySelector('[data-part=attention] > a')?.getAttribute('href') ?? null, count: n.querySelector('[data-part=attention] > a')?.textContent.trim() ?? null,
-    reasons: [...n.querySelectorAll('.status-reasons a')].map((a) => ({ href: a.getAttribute('href'), text: a.textContent.trim() })),
+    attention: n.querySelector('a[data-part=attention]')?.getAttribute('href') ?? null, count: n.querySelector('a[data-part=attention]')?.textContent.trim() ?? null,
+    // Шаг R1b (спека 1.3): причины на строке не печатаются — одна плашка, причины — подсказкой плашки и фильтром Offers
+    reasons: [...new Set((n.querySelector('a[data-part=attention]')?.title ?? '').split(' · ').filter(Boolean))].map((text) => ({ href: '', text })),
     stops: n.querySelector('[data-part=stops]')?.getAttribute('href') ?? null }; })()`;
 async function statusOf(b: Browser, what: string): Promise<{ parts: string[]; text: string; attention: string | null; count: string | null; reasons: Array<{ href: string; text: string }>; stops: string | null }> {
   for (let i = 0; i < 150; i++) {
@@ -2991,7 +2998,8 @@ test('step 146 (#34): the status line heads every workspace screen in four langu
         for (const path of [...links, 'products/bulk']) {
           await go(path);
           const st = await statusOf(b, `${scheme} ${m.locale} ${path}`);
-          assert.deepEqual([st.parts[0], st.parts[1], st.parts.at(-1)], ['mode', 'stops', 'attention'], `${scheme} ${m.locale} ${path}: the four parts in order — ${JSON.stringify(st.parts)}`);
+          // Шаг R1b (спека 1.3): записи аккаунтов (или режим всего пространства), остановки, плашка внимания последней
+          assert.ok(['account', 'mode'].includes(st.parts[0]!) && st.parts.indexOf('stops') > 0 && st.parts.at(-1) === 'attention', `${scheme} ${m.locale} ${path}: the parts in order — ${JSON.stringify(st.parts)}`);
           assert.ok(!/undefined|NaN|\{|\}/.test(st.text), `${m.locale} ${path}: ${st.text}`);
           assert.equal(st.stops, `#/w/${world}/stop`, `${m.locale} ${path}: active stops lead to Stop pricing`);
           assert.deepEqual(await b.evaluate<string[]>(OUT_OF_BOX), [], `${scheme} ${m.locale} ${path}: the status line keeps inside its frame`);
@@ -3005,8 +3013,8 @@ test('step 146 (#34): the status line heads every workspace screen in four langu
     const st = await statusOf(b, 'shadow');
     assert.ok(st.attention && st.count, `the smoke world has offers that need attention: ${st.text}`);
     const total = Number(/\d+/.exec(st.count)![0]);
-    assert.ok(st.reasons.length > 0, 'the reasons are named');
-    for (const target of [{ href: st.attention, n: total }, ...st.reasons.map((r) => ({ href: r.href, n: Number(/\d+/.exec(r.text)![0]) }))]) {
+    assert.ok(st.reasons.length > 0, 'the plaque names the reasons in its hint');
+    for (const target of [{ href: st.attention, n: total }]) {
       await b.evaluate(`(location.hash = ${JSON.stringify(target.href)}, true)`);
       await settled(b, target.href!);
       await waitFor(b, `document.querySelector('.section-sub') !== null`, `${target.href}: Offers names the filtered count`);
@@ -3014,10 +3022,16 @@ test('step 146 (#34): the status line heads every workspace screen in four langu
       assert.equal(matched, en.ui.products.filters.matched(target.n, Number(/of (\d+)/.exec(matched)?.[1] ?? NaN)), `${target.href}: Offers shows the same number as the status line`);
       assert.notEqual(await b.evaluate<string>(`document.querySelectorAll('.filters select')[2].value`), '', `${target.href}: the «Needs attention» field shows the filter`);
     }
-    // Телефон: части столбцом, без бокового прокрута, ссылки — 44 px
+    // Телефон (шаг R1b, спека 1.3): строка свёрнута в одну сводку 44 px; нажатие раскрывает записи столбцом; без бокового прокрута
     await b.setViewport(375, 812);
     await go('products');
     await statusOf(b, '375 offers');
+    const folded = await b.evaluate<{ summary: number; expanded: string | null; parts: boolean }>(`(() => { const s = document.querySelector('.status-line .status-summary');
+      return { summary: s ? s.getBoundingClientRect().height : 0, expanded: s?.getAttribute('aria-expanded') ?? null, parts: document.querySelector('.status-line .status-parts').checkVisibility() }; })()`);
+    assert.deepEqual([folded.summary >= 43.5, folded.expanded, folded.parts], [true, 'false', false], `375: the status line is one folded summary — ${JSON.stringify(folded)}`);
+    await b.evaluate(`(document.querySelector('.status-line .status-summary').click(), true)`);
+    await waitFor(b, `document.querySelector('.status-line .status-parts').checkVisibility()`, '375: the summary opens the parts');
+    assert.equal(await b.evaluate<string | null>(`document.querySelector('.status-line .status-summary').getAttribute('aria-expanded')`), 'true', '375: the summary says it is open');
     assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), '375: no sideways scroll with the status line');
     assert.deepEqual(await b.evaluate<string[]>(SMALL_TARGETS), [], '375: the status line links are 44px touch targets');
     // Касание 44 px — на всём узком диапазоне правила шага 85 (ниже 1012), а не только на телефоне (CI шага 146: 768 — ссылки по 20 px)
@@ -4112,7 +4126,8 @@ test('step 172 (#34): Overview — the first open is the last 24 hours and says 
     await settled(b, `${what}: away`);
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
     await settled(b, what);
-    await waitFor(b, `document.querySelectorAll('.overview-card').length === 4`, what);
+    // Шаг R1b (спека 1.3): «Is everything working?» — строка состояния, карточек три
+    await waitFor(b, `document.querySelectorAll('.overview-card').length === 3`, what);
     return b.evaluate<{ badge: string; note: string; link: string }>(`({ badge: document.querySelector('.overview-window .badge')?.textContent.trim() ?? '',
       note: document.querySelector('.overview-window .muted')?.textContent.trim() ?? '', link: document.querySelector('.overview-causes li a')?.getAttribute('href') ?? '' })`);
   };
@@ -4128,11 +4143,11 @@ test('step 172 (#34): Overview — the first open is the last 24 hours and says 
 });
 
 /**
- * Шаг 171 (#34, ярус 2; Р-254): Daily Overview — первый пункт меню, заголовок = пункт меню; четыре карточки-вопроса (две колонки на 1440, одна
+ * Шаг 171 (#34, ярус 2; Р-254): Daily Overview — первый пункт меню, заголовок = пункт меню; карточки-вопросы (с R1b — три; две колонки на 1440, одна
  * на 375); группа причины открывает журнал решений с фильтром этой причины и тем же окном, и в журнале ровно столько решений, сколько в
  * карточке; обе темы, без бокового прокрута
  */
-test('step 171 (#34): Overview — the first menu item; four question cards; a cause group opens the decision journal of that cause with the same number', async () => {
+test('step 171 (#34): Overview — the first menu item; three question cards (R1b: «Is everything working?» is the status line); a cause group opens the decision journal of that cause with the same number', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -4154,16 +4169,17 @@ test('step 171 (#34): Overview — the first menu item; four question cards; a c
         await b.setViewport(width, 900);
         await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
         await settled(b, `${scheme} ${width}: overview`);
-        await waitFor(b, `document.querySelectorAll('.overview-card').length === 4`, `${scheme} ${width}: four cards`);
+        // Шаг R1b (спека 1.3): карточки «Is everything working?» нет — статус страницы один, строка состояния
+        await waitFor(b, `document.querySelectorAll('.overview-card').length === 3`, `${scheme} ${width}: three cards`);
         // Находка снимков шага 171: отступ соседних карточек сдвигал правую карточку ряда на 12 px — у карточек одного ряда одна линия верха
         const seen = await b.evaluate<{ heading: string; questions: string[]; columns: number; rows: number; lines: number }>(`(() => {
           const cards = [...document.querySelectorAll('.overview-card')];
           return { heading: document.querySelector('.world-content h2').textContent.trim(), questions: cards.map((c) => c.querySelector('h3').textContent.trim()),
             columns: new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size, rows: new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top))).size,
             lines: document.querySelectorAll('.overview-card li a').length }; })()`);
-        assert.equal(seen.rows, width === 1440 ? 2 : 4, `${scheme} ${width}: cards of one row share their top`);
+        assert.equal(seen.rows, width === 1440 ? 2 : 3, `${scheme} ${width}: cards of one row share their top`);
         assert.equal(seen.heading, en.ui.app.screens.overview, `${scheme} ${width}: the heading is the menu item`);
-        assert.deepEqual(seen.questions, [t.questions.working, t.questions.changed, t.questions.risk, t.questions.action], `${scheme} ${width}: four questions`);
+        assert.deepEqual(seen.questions, [t.questions.changed, t.questions.risk, t.questions.action], `${scheme} ${width}: three questions`);
         assert.equal(seen.columns, width === 1440 ? 2 : 1, `${scheme} ${width}: columns`);
         assert.ok(seen.lines > 0, `${scheme} ${width}: every line leads to its selection`);
         assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), `${scheme} ${width}: no sideways scroll`);
@@ -4174,7 +4190,7 @@ test('step 171 (#34): Overview — the first menu item; four question cards; a c
     await b.setViewport(1440, 900);
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
     await settled(b, 'overview');
-    await waitFor(b, `document.querySelectorAll('.overview-card').length === 4`, 'four cards');
+    await waitFor(b, `document.querySelectorAll('.overview-card').length === 3`, 'three cards');
     const group = await b.evaluate<{ cause: string; text: string; href: string } | null>(`(() => { const li = document.querySelector('.overview-causes li');
       return li ? { cause: li.dataset.cause, text: li.textContent.trim(), href: li.querySelector('a').getAttribute('href') } : null; })()`);
     assert.ok(group, 'the smoke world has decisions in the last 24 hours');
@@ -5554,7 +5570,8 @@ test('step 191 (E3): side by side, a stop, stale and ageing data differ in colou
     freshness: [{ channelAccountId: 'a1', counted: 12, unread: 0, oldestAt: ago(2 * 3600 + 600) }, { channelAccountId: 'a2', counted: 5, unread: 0, oldestAt: ago(26 * 60) }],
     attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } },
   }, en);
-  statusPatch = (body) => { body.stops = synthetic.stops; body.freshness = synthetic.freshness; };
+  // Шаг R1b: свежесть рисуется в записи аккаунта — подставляются и записи аккаунтов той же модели
+  statusPatch = (body) => { body.stops = synthetic.stops; body.freshness = synthetic.freshness; body.accounts = synthetic.accounts; };
   currentApi = euApi;
   try {
     await b.setViewport(1440, 900);
@@ -5836,7 +5853,9 @@ test('step 197 (#18, #17): the status line and the Offers attention filter use t
     const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products/attention/NOT_BUYABLE`)}, true)`);
     await settled(b, 'Offers filtered by one attention reason');
-    await waitFor(b, `document.querySelectorAll('.status-line [data-reason]').length === 5`, 'the status line with five reasons');
+    // Шаг R1b (спека 1.3): причины — не ссылками на строке, а подсказкой единственной плашки «N … need you →» (те же слова фильтра)
+    const plaqueReasons = `(document.querySelector('.status-line a[data-part=attention]')?.title ?? '').split(' · ').filter(Boolean)`;
+    await waitFor(b, `${plaqueReasons}.length === 5`, 'the status line plaque with five reasons');
     // #17 (обрезанные значения выпадающих списков): каждый пункт каждого выбора в ряду фильтров Offers помещается в поле, когда выбран.
     // Мерило — сам браузер: тот же выбор с одним пунктом и шириной по содержимому (`width: auto`) рядом с полем; шире поля — пункт обрезан
     const seen = async () => b.evaluate<{ reasons: string[]; options: string[]; selected: string; clipped: string[] }>(`(() => {
@@ -5850,7 +5869,7 @@ test('step 197 (#18, #17): the status line and the Offers attention filter use t
         probe.remove();
         return need > s.getBoundingClientRect().width + 0.5 ? [o.textContent.trim()] : [];
       }));
-      return { reasons: [...document.querySelectorAll('.status-line [data-reason]')].map((a) => a.textContent.trim()),
+      return { reasons: ${plaqueReasons},
         options: [...select.options].filter((o) => o.value).map((o) => o.textContent.trim()), selected: select.selectedOptions[0].textContent.trim(), clipped };
     })()`);
     const runs: Array<{ where: string; reasons: string[]; options: string[]; selected: string; clipped: string[]; fits: boolean }> = [];
@@ -6745,7 +6764,7 @@ const R1A_CHECK = `(() => {
   }
   // Тень: пилюля строки состояния и статусы — не янтарные, с глазом
   const eye = 'M15.5 12a3.5';
-  const shadowWords = ${JSON.stringify([en.ui.statusLine.mode.shadow, 'On · shadow mode', 'Held in shadow mode'])};
+  const shadowWords = ${JSON.stringify([en.ui.statusLine.mode.shadow, en.ui.statusLine.accountShadow, 'On · shadow mode', 'Held in shadow mode'])};
   const shadowMarks = [...document.querySelectorAll('.status-line [data-part="mode"], .badge')].filter((el) => shown(el) && shadowWords.some((w) => el.textContent.trim().startsWith(w)));
   for (const el of shadowMarks) {
     const icon = el.querySelector('svg.octicon path')?.getAttribute('d') ?? '';
@@ -6787,7 +6806,7 @@ test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per col
     accounts: [{ channelAccountId: 'a1', channel: 'KAUFLAND', marketplaces: ['de'], authStatus: 'ACTIVE', writeMode: 'SHADOW' }],
     attention: { any: 2, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } },
   }, en);
-  statusPatch = (body) => { body.mode = shadowLine.mode; body.attention = shadowLine.attention; };
+  statusPatch = (body) => { body.mode = shadowLine.mode; body.attention = shadowLine.attention; body.accounts = shadowLine.accounts; body.summary = shadowLine.summary; };
   const engineScope = { status: 'ACTIVE', pricingMode: 'ENGINE', priceStop: null, channelDistrust: null, channelHalt: null, strategy: null } as unknown as Parameters<typeof enabledCell>[0];
   productsPatch = (body) => { for (const r of body.rows.slice(0, 3)) r.enabled = enabledCell(engineScope, en, undefined, true); };
   const found: Record<string, string[]> = {};
@@ -6844,6 +6863,112 @@ test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per col
     productsPatch = null;
     receiptPatch = null;
     await b.setColorScheme(null);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R1b (трек R, спека 1.3 и 1.6): строка состояния — единственный статус страницы. По одной записи на подключённый аккаунт канала
+ * (подпись с именем при двух аккаунтах одного канала — правило D-05, режим и возраст данных в той же записи), одна плашка «N … need you →»
+ * в выборку Offers; дублей нет — карточки «Is everything working?» на Overview, баннера «Trial week» и абзаца «Not sent: …shadow mode…»
+ * над журналом цен. Телефон: шапка называет пространство и экран, полоса демо — одной строкой, строка состояния свёрнута в сводку.
+ * Строку, ленту тени и признак демо смоук-мир не даёт (хранилище в памяти, записи боевые) — подставлены видами той же модели
+ */
+test('step R1b (track R, spec 1.3, 1.6): one status line — an entry per channel account, one plaque, no duplicates on Overview and Price changes; on the phone the header names the workspace and the page, the demo strip is one line', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  const now = '2026-12-15T12:00:00.000Z';
+  const line = statusLineView({
+    worldId: 'x', now, tenantStop: null, activeStops: 0,
+    accounts: [
+      { channelAccountId: 'a1', channel: 'KAUFLAND', marketplaces: ['de'], authStatus: 'ACTIVE', writeMode: 'SHADOW', displayName: 'Main store' },
+      { channelAccountId: 'a2', channel: 'KAUFLAND', marketplaces: ['at'], authStatus: 'ACTIVE', writeMode: 'LIVE', displayName: 'Second store' },
+    ],
+    freshness: [{ channelAccountId: 'a1', counted: 12, unread: 0, oldestAt: new Date(Date.parse(now) - 5 * 60_000).toISOString() },
+      { channelAccountId: 'a2', counted: 8, unread: 0, oldestAt: new Date(Date.parse(now) - 7 * 60_000).toISOString() }],
+    attention: { any: 3, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 1 } },
+  }, en);
+  statusPatch = (body) => { Object.assign(body, line); };
+  const shadowReason = describe({ code: 'WRITE_HELD_IN_SHADOW', params: {} }, en);
+  feedPatch = (body) => {
+    // Общая причина печаталась заметкой над таблицей только у двух и больше строк — у ленты недели тени их всегда больше одной
+    while (body.items.length > 0 && body.items.length < 3) body.items.push({ ...body.items[0]! });
+    for (const i of body.items) Object.assign(i, { status: en.ui.feed.statuses.SHADOW_HELD, tone: 'shadow', reason: shadowReason });
+    body.counts = { applied: 0, inFlight: 0, notSent: 0, superseded: 0, shadowHeld: body.items.length };
+  };
+  let worldTitle = '';
+  worldsPatch = (body) => { body[0]!.demo = true; worldTitle = String(body[0]!.title); };
+  const found: Record<string, unknown> = {};
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (route: string) => {
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
+      await settled(b, route);
+      await waitFor(b, `!!document.querySelector('.status-line button, .status-line a')`, `${route}: the status line`);
+      await new Promise((x) => setTimeout(x, 300));
+    };
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      await b.setViewport(1440, 900);
+      await go('overview');
+      const s = await b.evaluate<{ accounts: Array<{ label: string; mode: string; data: string }>; plaques: Array<{ text: string; href: string; warn: boolean }>; reasons: number; working: boolean }>(`(() => {
+        const n = document.querySelector('.status-line');
+        return {
+          accounts: [...n.querySelectorAll('[data-part=account]')].map((a) => ({ label: a.querySelector('.status-account-label')?.textContent.trim() ?? a.textContent.trim(),
+            mode: a.querySelector('[data-part=mode]')?.textContent.trim() ?? '', data: a.querySelector('[data-part=freshness]')?.textContent.trim() ?? '' })),
+          plaques: [...n.querySelectorAll('a[data-part=attention]')].map((a) => ({ text: a.textContent.trim(), href: a.getAttribute('href'), warn: a.classList.contains('tone-warn') })),
+          reasons: n.querySelectorAll('[data-reason]').length,
+          working: !!document.querySelector('[data-question=working]') || [...document.querySelectorAll('.world-content h3')].some((h) => h.textContent.trim() === 'Is everything working?'),
+        }; })()`);
+      // Ожидание — из спеки (подписи D-05, «Shadow mode · nothing is sent», возраст данных в записи), а не из модели: на коде R1a тест краснеет утверждением
+      const want = [{ label: 'kaufland.de · Main store', mode: 'Shadow mode · nothing is sent', data: 'data · 5 min old' },
+        { label: 'kaufland.at · Second store', mode: 'Sending prices', data: 'data · 7 min old' }];
+      if (JSON.stringify(s.accounts) !== JSON.stringify(want)) found[`${scheme}: an entry per channel account`] = s.accounts;
+      if (s.plaques.length !== 1 || s.plaques[0]!.text !== '3 offers need you →' || !s.plaques[0]!.href.endsWith('/products/attention/ANY') || !s.plaques[0]!.warn) found[`${scheme}: one plaque`] = s.plaques;
+      if (s.reasons !== 0) found[`${scheme}: reason links on the line`] = s.reasons;
+      if (s.working) found[`${scheme}: Overview still asks «Is everything working?»`] = true;
+      await go('feed');
+      const f = await b.evaluate<{ rows: number; held: number; banner: boolean; note: boolean }>(`(() => ({
+        rows: document.querySelectorAll('table.feed tbody tr').length,
+        held: [...document.querySelectorAll('table.feed tbody tr')].filter((r) => r.textContent.includes(${JSON.stringify(en.ui.feed.statuses.SHADOW_HELD)})).length,
+        banner: !!document.querySelector('.trial-week') || document.querySelector('.world-content').innerText.includes('Trial week'),
+        note: [...document.querySelectorAll('.head-note, .world-content p')].some((x) => x.textContent.includes(${JSON.stringify(shadowReason.text.slice(0, 40))})),
+      }))()`);
+      if (f.rows === 0 || f.held !== f.rows) found[`${scheme}: Price changes keeps the status in the rows`] = f;
+      if (f.banner) found[`${scheme}: Price changes still has the Trial week banner`] = true;
+      if (f.note) found[`${scheme}: Price changes still has the «Not sent: …shadow mode…» paragraph`] = true;
+    }
+    await b.setColorScheme('light');
+    await b.setViewport(375, 900);
+    await go('overview');
+    const phone = await b.evaluate<{ header: string; strip: { height: number; fits: boolean } | null; folded: boolean }>(`(() => {
+      const strip = document.querySelector('.demo-strip');
+      return {
+        header: document.querySelector('.topbar').innerText.replace(/\\s+/g, ' ').trim(),
+        strip: strip ? { height: strip.getBoundingClientRect().height, fits: strip.scrollWidth <= strip.clientWidth } : null,
+        folded: !!document.querySelector('.status-line .status-summary')?.checkVisibility() && !document.querySelector('.status-line .status-parts').checkVisibility(),
+      }; })()`);
+    if (!phone.header.includes(worldTitle) || !phone.header.includes(en.ui.app.screens.overview)) found['375: the header names the workspace and the page'] = phone.header;
+    // Одна строка: поля полосы и пилюля «Demo» — не выше 44 px (на коде R1a текст полосы шёл тремя строками)
+    if (!phone.strip || phone.strip.height > 44 || !phone.strip.fits) found['375: the demo strip is one line'] = phone.strip;
+    if (!phone.folded) found['375: the status line is folded into its summary'] = true;
+    assert.ok(worldTitle.length > 0, 'the workspace list was read');
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+    assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), '375: no sideways scroll');
+  } finally {
+    statusPatch = null;
+    feedPatch = null;
+    worldsPatch = null;
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

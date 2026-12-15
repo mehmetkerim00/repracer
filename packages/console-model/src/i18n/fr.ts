@@ -478,7 +478,7 @@ export const fr: Messages = {
       demoClientViewDescription: 'Vendeur américain synthétique sur le simulateur de canaux, tel qu’un client le voit : offres sur amazon.com uniquement, en mode fantôme.',
       /** Шаг 121 (QA-A): подвал страницы — какой код работает; SHA короткий, полный — подсказкой */
       build: (sha: string, when: string | null) => `Version ${sha}${when ? ` · ${when}` : ''}`,
-      demoBadge: 'Démo', demoBanner: 'Espace de travail de démonstration : données synthétiques, parcours réel. Tous les montants sont fictifs.',
+      demoBadge: 'Démo', demoBanner: 'Espace de travail de démonstration : données synthétiques, parcours réel. Tous les montants sont fictifs.', demoBannerShort: 'Données synthétiques',
       languages: { de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français' },
       // Шаг 100 (C): кнопка меню языков — глобус и код текущего; подпись для диктора — «Language: English»
       languageMenu: 'Langue',
@@ -497,7 +497,7 @@ export const fr: Messages = {
       navGroups: { start: 'Début', overview: 'Aperçu', pricing: 'Prix', stock: 'Stocks', account: 'Espace de travail' },
       // Шаг 79: подзаголовок страницы — одно предложение у экранов без своего вступления
       subtitles: {
-        overview: 'Quatre questions sur votre espace de travail — répondues à partir de ce que nous avons enregistré, rien n’est deviné.',
+        overview: 'Trois questions sur votre espace de travail — répondues à partir de ce que nous avons enregistré, rien n’est deviné.',
         shadow: 'Ce que le moteur ferait sur vos canaux — avant que quoi que ce soit ne soit envoyé à vos boutiques.',
         compliance: 'Preuves de vos prix antérieurs pour les remises sur les sites de l’UE (Omnibus).',
         products: 'Chaque offre avec son prix, ses limites et sa stratégie — une ligne par offre.',
@@ -1507,8 +1507,12 @@ export const fr: Messages = {
         unread: (account: string, n: number) => `${n} ${n === 1 ? 'offre' : 'offres'} sur ${account} n’ont pas encore de lecture de la concurrence. Les prix qui suivent la concurrence démarrent après la première lecture ; les prix fixes et par marge ne sont pas concernés. Si cela dure plus d’une heure, vérifiez le compte du canal dans Channels.`,
       },
       channelsLine: (text: string, level: string) => `Données de la concurrence : ${text} — ${level}`,
-      nothing: 'Rien ne demande d’attention',
-      attention: (n: number) => (n === 1 ? '1 offre demande de l’attention' : `${n} offres demandent de l’attention`),
+      nothing: 'Rien ne vous attend',
+      attention: (n: number) => (n === 1 ? '1 offre vous attend' : `${n} offres vous attendent`),
+      accountShadow: 'Mode fantôme · rien n’est envoyé',
+      dataAge: (age: string) => `données · il y a ${age}`,
+      unreadShort: (n: number) => `${n} ${n === 1 ? 'offre' : 'offres'} pas encore lue${n === 1 ? '' : 's'}`,
+      showAll: 'Afficher l’état de l’espace de travail', hideAll: 'Masquer l’état de l’espace de travail',
       reasonNames: { NO_UNIT_COST: 'sans coût unitaire ni frais', AUTOMATED_PRICING: 'Amazon Automate Pricing activé', CHANNEL_BOUNDS: 'limites de prix Amazon inconnues', NOT_BUYABLE: 'indisponible à l’achat', TURNED_OFF: 'désactivée', BELOW_BREAK_EVEN: 'sous le seuil de rentabilité' },
     },
     rules: {
@@ -1540,7 +1544,7 @@ export const fr: Messages = {
     /** Шаг 97 [Р-218…Р-221]: страница Competition предложения — не пункт меню, ссылка из Offers */
     // Шаг 171 (#34, ярус 2): Daily Overview — четыре вопроса из сохранённого, без генерации текста
     overview: {
-      questions: { working: 'Tout fonctionne-t-il ?', changed: 'Qu’est-ce qui a changé et pourquoi ?', risk: 'Où est le risque ?', action: 'Qu’est-ce qui demande une action ?' },
+      questions: { changed: 'Qu’est-ce qui a changé et pourquoi ?', risk: 'Où est le risque ?', action: 'Qu’est-ce qui demande une action ?' },
       window: (period: string) => `Compté ${period}.`,
       windowNote: 'Nous n’avons pas encore ici de visite précédente de votre part : ce sont donc les dernières 24 heures.',
       windowSinceNote: 'Depuis votre dernière visite : une visite, c’est ouvrir l’aperçu au moins 30 minutes après la précédente.',
@@ -2281,7 +2285,6 @@ export const fr: Messages = {
       // Шаг 96: решения — с периодом и исходом (вариант шага 95 принят)
       outcome: { label: 'Résultat', all: 'tous', CHANGED: 'approuvé (envoyé ou retenu en mode fantôme)', NO_CHANGE: 'aucun changement', REJECTED: 'rejeté ou bloqué' },
       // Шаг 96 (А5): в тени нули сводки объясняет фраза над ней
-      trialWeek: 'Semaine d’essai : les prix ont été calculés, mais rien n’a été envoyé à vos boutiques.',
       // Шаг 96 (Б11): поиск фильтрует таблицу по первым найденным предложениям — если нашлось больше, экран это говорит
       searchLimited: (shown: number, total: number) => `${total} offres correspondent — la liste affiche les ${shown} premières.`,
       pageTitle: 'Changements de prix', empty: 'Pas encore de changement de prix. Ils apparaissent dès que la tarification automatique est activée et qu’un prix est envoyé à un canal.',
