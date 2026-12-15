@@ -1442,6 +1442,8 @@ export const en = {
       competitorBadge: 'competitor data',
       floorHint: 'the highest of your minimum price, margin floor and break-even',
       why: 'Why this price', bounds: 'Bounds and floor', noDecisions: 'No decisions yet', moreActions: 'More actions for this offer', enable: 'Enable',
+      /** Шаг R3c (трек R): главное действие строки без себестоимости — ввод на странице пола (шаг 187) */
+      addCost: 'Add cost',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
       noUnitCost: 'No unit cost',

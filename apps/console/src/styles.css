@@ -1749,6 +1749,9 @@ table.products.density-compact td.actions > * + * { margin-top: 0; margin-left: 
 table.products.density-standard td.actions > :is(.row-link, .badge, details.row-more) { display: inline-block; vertical-align: middle; }
 table.products.density-standard td.actions > details.row-more { margin: 0 0 0 var(--space-1); }
 table.products.density-standard td.actions > button { display: block; margin-top: var(--space-1); }
+/* Шаг R3c (трек R): главное действие и «···» — одной линией в любой плотности; «Turn off» ([Мердан]) — под ними, как было */
+table.products td.actions > .row-primary, table.products.density-standard td.actions > button.row-primary { display: inline-block; vertical-align: middle; margin: 0; }
+table.products td.actions > .row-primary + details.row-more { display: inline-block; vertical-align: middle; margin: 0 0 0 var(--space-1); }
 table.products.density-standard td { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 table.products.density-comfortable td { padding-top: var(--space-3); padding-bottom: var(--space-3); }
 /* Compact и Standard: «Details» — в строку с пилюлей Health (раскрытое — ниже, во всю ячейку); вторые строки — без переноса */

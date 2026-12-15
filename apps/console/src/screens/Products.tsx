@@ -432,25 +432,37 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                   </details>
                 </> : <span className="muted">–</span>}</td> : null}
                 {/*
-                  * Шаг 78: одна колонка действий — основная «Why this price», под ней вторичные. Шаг 188 (§2): «No decisions yet» — пилюлей с
-                  * заглавной; вторичные ссылки (границы, конкуренты, «почему не менялась») — под раскрытием «⋯», кнопки включения — на виду
+                  * Шаг R3c (трек R, спека «R3 Offers»): одно главное действие и «···». Главное — первое подходящее: Resume (блок Automate
+                  * Pricing снимает человек, шаг 196.1), Add cost (без себестоимости движок не стартует [Р-131] — ввод на странице пола, шаг 187),
+                  * Enable, Why this price; иначе — пилюля «No decisions yet». Остальное — в «···»; права и сами действия прежние.
+                  * «Turn off» (шаг 118) — [Мердан]: на виду, как решено в DECISIONS #22, пока Мердан не ответил по спеке R3
                   */}
                 <td className={col.health ? 'actions' : 'actions pin-start'}>
-                  {r.latestDecisionId
-                    ? <a className="row-link" href={href(view.worldId, 'decisions', r.latestDecisionId)}>{p.why}</a>
-                    : <Badge tone="off">{p.noDecisions}</Badge>}
-                  <details className="row-more"><summary aria-label={p.moreActions} title={p.moreActions}>⋯</summary><div className="row-more-links">
-                    <a className="secondary-link" href={href(view.worldId, 'bounds', r.unit.writeScopeId)}>{m.ui.app.screens.bounds}</a>
-                    {/* Шаг 97 [E]: страница конкурентов предложения — ссылкой из строки, не пунктом меню */}
-                    <a className="secondary-link" href={href(view.worldId, 'competition', r.unit.writeScopeId)}>{m.ui.competition.link}</a>
-                    {/* Шаг 169 (#36): ответ из сохранённых решений предложения — почему цена не менялась */}
-                    <a className="secondary-link wrap-link" href={href(view.worldId, 'unchanged', r.unit.writeScopeId)}>{m.ui.unchanged.link}</a>
-                  </div></details>
-                  {r.canEnable && onEnable ? <button type="button" onClick={() => onEnable(r)}>{p.enable}</button> : null}
-                  {/* Шаг 118: «этот SKU не трогай» — выключение автоцены одного предложения, обратно — «Enable» */}
-                  {r.canDisable && onDisable ? <button type="button" onClick={() => onDisable(r)}>{m.ui.enabled.disable.button}</button> : null}
-                  {/* Шаг 196.1 (D-04): блок предложения (Amazon Automate Pricing) снимает только человек — «Resume» тем же правом */}
-                  {r.canResume && onResume ? <button type="button" onClick={() => onResume(r)}>{m.ui.enabled.resume.button}</button> : null}
+                  {(() => {
+                    const noCost = r.attention.includes('NO_UNIT_COST');
+                    const resume = r.canResume && onResume;
+                    const enable = !noCost && r.canEnable && onEnable;
+                    const primary = resume
+                      ? <button type="button" className="row-primary" onClick={() => onResume(r)}>{m.ui.enabled.resume.button}</button>
+                      : noCost ? <a className="row-link row-primary" href={href(view.worldId, 'bounds', r.unit.writeScopeId)}>{p.addCost}</a>
+                        : enable ? <button type="button" className="row-primary" onClick={() => onEnable(r)}>{p.enable}</button>
+                          : r.latestDecisionId ? <a className="row-link row-primary" href={href(view.worldId, 'decisions', r.latestDecisionId)}>{p.why}</a>
+                            : <span className="row-primary"><Badge tone="off">{p.noDecisions}</Badge></span>;
+                    const whyInMore = r.latestDecisionId !== null && (resume || noCost || enable);
+                    return <>
+                      {primary}
+                      <details className="row-more"><summary aria-label={p.moreActions} title={p.moreActions}>⋯</summary><div className="row-more-links">
+                        {whyInMore ? <a className="secondary-link" href={href(view.worldId, 'decisions', r.latestDecisionId!)}>{p.why}</a> : null}
+                        <a className="secondary-link" href={href(view.worldId, 'bounds', r.unit.writeScopeId)}>{m.ui.app.screens.bounds}</a>
+                        {/* Шаг 97 [E]: страница конкурентов предложения — ссылкой из строки, не пунктом меню */}
+                        <a className="secondary-link" href={href(view.worldId, 'competition', r.unit.writeScopeId)}>{m.ui.competition.link}</a>
+                        {/* Шаг 169 (#36): ответ из сохранённых решений предложения — почему цена не менялась */}
+                        <a className="secondary-link wrap-link" href={href(view.worldId, 'unchanged', r.unit.writeScopeId)}>{m.ui.unchanged.link}</a>
+                      </div></details>
+                      {/* Шаг 118: «этот SKU не трогай» — выключение автоцены одного предложения, обратно — «Enable» */}
+                      {r.canDisable && onDisable ? <button type="button" className="turn-off" onClick={() => onDisable(r)}>{m.ui.enabled.disable.button}</button> : null}
+                    </>;
+                  })()}
                 </td>
               </tr>
             ))}
