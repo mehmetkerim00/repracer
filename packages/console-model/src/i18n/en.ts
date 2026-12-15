@@ -1423,6 +1423,8 @@ export const en = {
     },
     products: {
       title: 'Offers',
+      /** Шаг R3a (трек R): «More filters» — остальные поля фильтра; число заданных там — в подписи, они не прячутся */
+      moreFilters: (n: number) => (n === 0 ? 'More filters' : `More filters · ${n}`),
       /** Шаг 95 [Р-217]: массовые операции — кнопкой с Offers, пункта меню у них нет */
       bulkEdit: 'Bulk operations',
       // Шаг 193 (п. 4): выборка Offers, которой ничего не подходит
@@ -2261,6 +2263,8 @@ export const en = {
     /** Шаг 177 (#39, уточнение Р-140): выбор для массовых операций — виден всегда, переживает страницы и фильтры */
     selection: {
       toBounds: 'Change bounds of the selected', toStrategy: 'Assign a strategy to the selected',
+      /** Шаг R3a (трек R): ничего не выбрано — на месте строки выбора подсказка и «Select all N» */
+      hint: 'Select offers to change bounds or strategy in bulk',
       counter: (n: number, outside: number) => (n === 0 ? 'Nothing selected' : `${n} selected · ${outside} outside current view`),
       review: 'Review selection', reviewBack: 'Show all offers', reviewTitle: 'Only the selected offers', clear: 'Clear selection',
       selectAllMatching: (n: number) => (n === 1 ? 'Select the 1 matching offer' : `Select all ${n} matching`), selectAll: (n: number) => (n === 1 ? 'Select the 1 offer' : `Select all ${n} offers`),

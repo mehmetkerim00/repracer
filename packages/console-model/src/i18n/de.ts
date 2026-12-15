@@ -1360,6 +1360,8 @@ export const de: Messages = {
     },
     products: {
       title: 'Angebote',
+      /** Шаг R3a (трек R): «More filters» — остальные поля фильтра; число заданных там — в подписи, они не прячутся */
+      moreFilters: (n: number) => (n === 0 ? 'Weitere Filter' : `Weitere Filter · ${n}`),
       bulkEdit: 'Massenvorgänge',
       noMatch: 'Keine Angebote passen zu diesen Filtern.', resetFilters: 'Filter zurücksetzen',
       totals: (t: { total: number; enabled: number; applying: number; stopped: number; off: number }) => `Gesamt ${t.total}: an ${t.enabled}, in Arbeit ${t.applying}, gestoppt ${t.stopped}, aus ${t.off}.`,
@@ -2176,6 +2178,8 @@ export const de: Messages = {
     /** Шаг 177 (#39, уточнение Р-140): выбор для массовых операций — виден всегда, переживает страницы и фильтры */
     selection: {
       toBounds: 'Grenzen der Auswahl ändern', toStrategy: 'Der Auswahl eine Strategie zuweisen',
+      /** Шаг R3a (трек R): ничего не выбрано — на месте строки выбора подсказка и «Select all N» */
+      hint: 'Angebote auswählen, um Grenzen oder Strategie gesammelt zu ändern',
       counter: (n: number, outside: number) => (n === 0 ? 'Nichts ausgewählt' : `${n} ausgewählt · ${outside} außerhalb der aktuellen Ansicht`),
       review: 'Auswahl prüfen', reviewBack: 'Alle Angebote zeigen', reviewTitle: 'Nur die ausgewählten Angebote', clear: 'Auswahl aufheben',
       selectAllMatching: (n: number) => (n === 1 ? 'Das 1 passende Angebot auswählen' : `Alle ${n} passenden auswählen`), selectAll: (n: number) => (n === 1 ? 'Das 1 Angebot auswählen' : `Alle ${n} Angebote auswählen`),

@@ -1412,6 +1412,8 @@ export const fr: Messages = {
     },
     products: {
       title: 'Offres',
+      /** Шаг R3a (трек R): «More filters» — остальные поля фильтра; число заданных там — в подписи, они не прячутся */
+      moreFilters: (n: number) => (n === 0 ? 'Plus de filtres' : `Plus de filtres · ${n}`),
       /** Шаг 95 [Р-217]: массовые операции — кнопкой с Offers, пункта меню у них нет */
       bulkEdit: 'Opérations groupées',
       noMatch: 'Aucune offre ne correspond à ces filtres.', resetFilters: 'Réinitialiser les filtres',
@@ -2235,6 +2237,8 @@ export const fr: Messages = {
     /** Шаг 177 (#39, уточнение Р-140): выбор для массовых операций — виден всегда, переживает страницы и фильтры */
     selection: {
       toBounds: 'Modifier les bornes de la sélection', toStrategy: 'Attribuer une stratégie à la sélection',
+      /** Шаг R3a (трек R): ничего не выбрано — на месте строки выбора подсказка и «Select all N» */
+      hint: 'Sélectionnez des offres pour modifier bornes ou stratégie en masse',
       counter: (n: number, outside: number) => (n === 0 ? 'Rien de sélectionné' : `${n} sélectionnées · ${outside} hors de la vue actuelle`),
       review: 'Revoir la sélection', reviewBack: 'Afficher toutes les offres', reviewTitle: 'Seulement les offres sélectionnées', clear: 'Effacer la sélection',
       selectAllMatching: (n: number) => (n === 1 ? 'Sélectionner l’offre correspondante' : `Sélectionner les ${n} correspondantes`), selectAll: (n: number) => (n === 1 ? 'Sélectionner l’offre' : `Sélectionner les ${n} offres`),
