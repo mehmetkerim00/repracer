@@ -185,10 +185,11 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
       return kind ? [{ text: x.text, detail: null, button: t.buttons[kind], tone: (x.cls === 'BLOCKS' ? 'stop' : 'warn') as Tone, target: x.links[0]?.target ?? ['channels'], count: null }] : [];
     }),
   ];
-  // «Worth knowing» — не требует действия: распродажа и шаги к бою, которые закрываем мы
+  // «Worth knowing» — не требует действия: распродажа и шаги к бою, которые закрываем мы. Точка распродажи — янтарная: исключение из
+  // «янтарный = нужно действие», намеренный убыток должен быть заметен (решение владельца 2026-12-15, шаг R1d; шаг 102)
   const ours = steps.filter((x) => OUR_STEPS.has(x.code));
   const worth: OverviewItem[] = [
-    ...(input.money.CLEARANCE > 0 ? [{ text: t.money.CLEARANCE(input.money.CLEARANCE), detail: null, button: t.buttons.view, tone: 'off' as Tone,
+    ...(input.money.CLEARANCE > 0 ? [{ text: t.money.CLEARANCE(input.money.CLEARANCE), detail: null, button: t.buttons.view, tone: 'warn' as Tone,
       target: ['products', 'filter', new URLSearchParams({ money: 'CLEARANCE' }).toString()], count: input.money.CLEARANCE }] : []),
     ...(ours.length > 0 ? [{ text: t.goLive(ours.length), detail: ours.map((x) => x.text).join(' '), button: m.ui.app.screens.shadow, tone: 'off' as Tone, target: ['shadow'], count: null }] : []),
   ];

@@ -93,7 +93,8 @@ main.page.world { max-width: none; margin: 0; padding: 0; display: flex; flex-di
   display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--demo-bg);
   border-bottom: var(--border-width) solid var(--demo-pill-border); color: var(--demo-fg); font-size: var(--font-size-sm);
 }
-.demo-strip .badge { background: transparent; color: var(--demo-fg); border-color: var(--demo-pill-border); }
+/* Шаг R1d (решение владельца): Demo — нейтральная пилюля; янтарь в консоли — «нужно действие», а демо действия не требует */
+.demo-strip .badge { background: var(--surface); color: var(--text); border-color: var(--border); }
 /* Шаг R1b (спека 1.6): полоса демо — полный текст на широком экране, короткий на телефоне; пространство и экран в шапке — только на узком */
 .demo-strip .demo-short { display: none; }
 .topbar-place { display: none; }
@@ -1675,6 +1676,9 @@ details.calc > .cards, details.calc > section, details.calc > .breakdown { margi
 .status-counters li[data-count='stopped'] { background: var(--danger-soft); border-color: var(--danger-border); }
 .status-counters li[data-count='off'] { background: var(--neutral-soft); }
 .status-counters .counter-value { color: var(--text); font-weight: var(--weight-heading); }
+/* Шаг R1d (решение владельца): счётчик с нулём — приглушённый, без подложки статуса; цвет — только у числа больше нуля */
+.status-counters li[data-zero] { background: var(--surface); border-color: var(--border); color: var(--text-2); }
+.status-counters li[data-zero] .counter-value { color: var(--text-2); }
 
 /* Шаг 198 (#16, утверждено): пустая выборка — на 12 px ниже счётчиков, кнопка сброса — на том же шаге */
 .empty-selection { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }

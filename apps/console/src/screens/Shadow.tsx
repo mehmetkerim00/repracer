@@ -87,7 +87,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
       {(v) => (
         <>
           {/* Заголовок страницы — над карточками, как на остальных экранах */}
-          <h2>{m.ui.shadow.title}{v.demo ? <Badge tone="warn">{m.ui.app.demoBadge}</Badge> : null}</h2>
+          <h2>{m.ui.shadow.title}{v.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}</h2>
           {/* Вступление говорит «канал подключён» — без аккаунта оно было бы неправдой; пустое состояние ниже объясняет экран само */}
           {v.accounts.length === 0 ? <p className="subtitle">{m.ui.app.subtitles.shadow}</p> : <Intro text={v.intro} />}
           {/* Шаг 96 (В22): следующий шаг — из того же вида пути, что Channels */}
@@ -201,7 +201,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
           {/* Шаг 68 (K7): у демо — то самое недельное письмо, собранное за последние семь суток, с честной пометкой синтетики */}
           {v.digestPreview === null ? null : (
             <details className="card more-block" open={blocks.isOpen('digest-preview')} onToggle={blocks.toggle('digest-preview')}>
-              <summary>{v.digestPreview.title} <Badge tone="warn">{m.ui.app.demoBadge}</Badge></summary>
+              <summary>{v.digestPreview.title} <Badge tone="off">{m.ui.app.demoBadge}</Badge></summary>
               <p className="note">{v.digestPreview.synthetic}</p>
               <p><strong>{v.digestPreview.subject}</strong></p>
               <pre className="letter">{v.digestPreview.text}</pre>
