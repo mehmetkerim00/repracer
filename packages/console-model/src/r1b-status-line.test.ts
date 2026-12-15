@@ -83,10 +83,12 @@ test('step R1b: every language has the new status texts — no English left on a
 });
 
 test('step R1b: Overview has no «Is everything working?» card — the status line above it is the one status of the page', () => {
-  const v = overviewView({ worldId: 'w', period: { preset: '24h' }, status: statusLineView(input(), en), causes: [], dangerous: 0, money: { CLEARANCE: 0, BELOW_BREAK_EVEN: 0 } }, en);
+  const v = overviewView({ worldId: 'w', period: { preset: '24h' }, now: '2026-12-15T17:00:00.000Z', timeZone: 'UTC', range: { since: '2026-12-14T17:00:00.000Z', until: '2026-12-15T17:00:00.000Z' },
+    visit: null, status: statusLineView(input(), en), checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 },
+    floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null, causes: [], dangerous: 0, money: { CLEARANCE: 0, BELOW_BREAK_EVEN: 0 } }, en);
   assert.equal('working' in v, false);
-  // Подзаголовок называет число вопросов — их три на всех языках
-  for (const [locale, word] of [['en', 'Three'], ['de', 'Drei'], ['es', 'Tres'], ['fr', 'Trois']] as const) {
-    assert.ok(messagesFor(locale).ui.app.subtitles.overview.startsWith(word), `${locale}: «${messagesFor(locale).ui.app.subtitles.overview}»`);
+  // Шаг R2: карточек-вопросов нет — подзаголовок говорит, что каждое число открывает свою выборку (было «Three questions…» шага R1b)
+  for (const [locale, words] of [['en', 'Your prices at a glance'], ['de', 'Ihre Preise auf einen Blick'], ['es', 'Sus precios de un vistazo'], ['fr', 'Vos prix en un coup d’œil']] as const) {
+    assert.ok(messagesFor(locale).ui.app.subtitles.overview.startsWith(words), `${locale}: «${messagesFor(locale).ui.app.subtitles.overview}»`);
   }
 });

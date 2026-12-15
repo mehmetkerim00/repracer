@@ -57,10 +57,15 @@ test('step 216: an offer priced below break-even is a reason of the status line 
 test('step 216: card 1 of Overview is line 1 — «What needs action?» lists exactly the reasons of the status line', () => {
   const w = world(scopes);
   const status = statusLineView(statusInput(w), en);
-  const v = overviewView({ worldId: 'w', period: { preset: '24h' }, status, causes: [], dangerous: 0, money: moneyCounts(w) }, en);
-  assert.deepEqual(v.action.items.map((x) => [x.text, x.count]), status.attention.reasons.map((r) => [r.text, r.count]),
-    `card 1: ${v.action.items.map((x) => x.text).join(' | ')} — line 1: ${status.attention.reasons.map((r) => r.text).join(' | ')}`);
-  assert.deepEqual(v.action.worth.map((x) => x.count), [1], 'clearance stays under «Worth knowing»');
+  // Шаг R2 (трек R): окно периода, KPI и чеклист здесь не нужны — пустыми
+  const v = overviewView({ worldId: 'w', period: { preset: '24h' }, status, causes: [], dangerous: 0, money: moneyCounts(w),
+    now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' }, visit: null, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null, }, en);
+  // Шаг R2 (изменённое ожидание, имена эталона): карточка 1 — «Needs you»; ниже безубыточности — красная, с кнопкой проверки цен
+  assert.deepEqual(v.needs.items.map((x) => [x.text, x.count]), status.attention.reasons.map((r) => [r.text, r.count]),
+    `card 1: ${v.needs.items.map((x) => x.text).join(' | ')} — line 1: ${status.attention.reasons.map((r) => r.text).join(' | ')}`);
+  const below = v.needs.items.find((x) => x.target[2] === 'BELOW_BREAK_EVEN');
+  assert.deepEqual(below && [below.tone, below.button], ['stop', en.ui.overview.buttons.reviewPrices], 'below break-even: red, «Review prices»');
+  assert.deepEqual(v.worth.map((x) => x.count), [1], 'clearance stays under «Worth knowing»');
 });
 
 test('step 216: every language names the reason — status line, Offers filter, Health — and the Offers row says why it is yellow', () => {

@@ -23,7 +23,7 @@ export function axisTicks(max: number): number[] {
  * Шаг 84: решения по суткам — столбиками цвета успеха Primer (дневные счётчики дискретны, столбик читается лучше линии), ось значений с
  * делениями и линиями сетки цвета границы; у недели — число над столбиком, у месяца — только подсказкой. Без анимации
  */
-function DayChart({ chart }: { chart: ShadowChartView }) {
+export function DayChart({ chart }: { chart: ShadowChartView }) {
   const m = useMessages();
   const nf = new Intl.NumberFormat(m.locale === 'de' ? 'de-DE' : 'en-US');
   const n = chart.points.length;
