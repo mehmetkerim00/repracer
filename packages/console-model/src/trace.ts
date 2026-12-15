@@ -409,7 +409,8 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
   // Шаг 127 [Р-250] (П1): у предложения рамки Amazon без прочитанных значений — решение посчитано, а цена удержана и в бою (её не отправит адаптер)
   const boundsHeld: TraceItem | null = d.outcome === 'APPROVED' && scope && channelBoundsFacts(world, scope).state === 'NOT_READ'
     ? { label: t.channelBoundsHeld.label, value: t.channelBoundsHeld.text(m.when(channelBoundsFacts(world, scope).observedAt!)) } : null;
-  steps.push(writeStep(d, writes, m, boundsHeld));
+  // Шаг R1c (спека 1.4, п. 5): удержанное тенью — «Store price stays $X»: цена магазина — та, от которой считало намерение (3 дня, Р-28)
+  steps.push(writeStep(d, writes, m, boundsHeld, detail.intent?.currentMinor ?? e?.strategy.currentMinor ?? null));
   steps.push(channelStep(world, d, writes, m));
 
   const last = writes[writes.length - 1];
@@ -487,7 +488,7 @@ export function writeTitleOf(d: Pick<ConsoleDecision, 'shadow'>, writes: readonl
   return shadow ? m.ui.trace.titles.WRITE_SHADOW : m.ui.trace.titles.WRITE;
 }
 
-function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages, boundsHeld: TraceItem | null = null): TraceStep {
+function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages, boundsHeld: TraceItem | null = null, storeMinor: number | null = null): TraceStep {
   const t = { ...m.ui.trace, titles: { ...m.ui.trace.titles, WRITE: writeTitleOf(d, writes, m) } };
   const money = (v: number) => m.money(v, d.currency);
   const status = (s: string) => (m.ui.writeStatus as Record<string, string | undefined>)[s] ?? s;
@@ -504,7 +505,8 @@ function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messa
   // Шаг 77: удержанное тенью — янтарным (тень — внимание, а не отказ), как пилюля режима на экране тени
   const st: StepStatus = (last.status === 'APPLIED' || last.status === 'ACCEPTED') && !boundsHeld ? 'OK'
     : ['PENDING', 'DISPATCHED', 'FAILED', 'SUPERSEDED', 'SHADOW_HELD', 'APPLIED', 'ACCEPTED'].includes(last.status) ? 'WARN' : 'STOP';
-  return { key: 'WRITE', title: t.titles.WRITE, status: st, summary: `${money(last.amountMinor)}: ${status(last.status)}`, items, gaps: [] };
+  const summary = last.status === 'SHADOW_HELD' ? storeMinor !== null ? t.shadowStore(money(storeMinor)) : t.shadowStoreUnknown : `${money(last.amountMinor)}: ${status(last.status)}`;
+  return { key: 'WRITE', title: t.titles.WRITE, status: st, summary, items, gaps: [] };
 }
 
 function channelStep(world: StandWorld, d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages): TraceStep {

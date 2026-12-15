@@ -35,6 +35,8 @@ export interface UnchangedView {
   total: number;
   /** Когда решения появляются — только у NONE */
   noneText: string | null;
+  /** Шаг R1c (спека 1.4, п. 7): что запускает проверку цены — по раскрытию «Details», а не абзацем */
+  noneDetails: string | null;
 }
 
 /** Решение оставило цену магазина прежней: без изменения, отказ, пауза или одобрено в тени [Р-169] */
@@ -63,7 +65,7 @@ export function unchangedView(
    */
   const blocked = automatePricingBlocked(world, scope) ? m.ui.channelNotes.automatedPricingBlocked : null;
   if (!first) {
-    return { ...base, state: 'NONE', lead: null, headline: blocked ?? t.none(phrase), status: null, facts: [], decisionId: null, evidence: null, noneText: blocked ? null : t.noneWhen };
+    return { ...base, state: 'NONE', lead: null, headline: blocked ?? t.none(phrase), status: null, facts: [], decisionId: null, evidence: null, noneText: blocked ? null : t.noneWhen, noneDetails: blocked ? null : t.noneDetails };
   }
   const evidence = latest && latest.decisionId === first.decisionId ? latest : null;
   const state: UnchangedState = keptPrice(first, evidence) ? 'UNCHANGED' : 'CHANGED';
@@ -86,6 +88,6 @@ export function unchangedView(
     ...base, state, lead: t.lead[state](phrase),
     headline: blocked ?? evidence?.headline ?? history[0]!.reason,
     status: evidence ? { label: evidence.status.label, tone: evidence.status.tone } : { label: history[0]!.outcome, tone: history[0]!.tone },
-    facts, decisionId: first.decisionId, evidence, noneText: null,
+    facts, decisionId: first.decisionId, evidence, noneText: null, noneDetails: null,
   };
 }

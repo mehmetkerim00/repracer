@@ -125,7 +125,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   BUYBOX_UNDERCUT: (f) => `Quedar ${f.money('undercutMinor')} por debajo de la Buy Box (${f.money('buyboxMinor')}): ${f.money('targetMinor')}.`,
   LOWEST_MATCH: (f) => `Igualar el precio más bajo ${f.get('scope') === 'MARKET' ? 'del mercado' : 'entre las ofertas visibles'} (${f.money('lowestMinor')}): ${f.money('targetMinor')}.`,
   LOWEST_UNDERCUT: (f) => `Quedar ${f.money('undercutMinor')} por debajo del precio más bajo (${f.money('lowestMinor')}): ${f.money('targetMinor')}.`,
-  CAPPED_AT_MIN_PRICE: (f) => `El objetivo ${f.money('targetMinor')} está por debajo de su precio mínimo — se limita a ${f.money('minMinor')}.`,
+  CAPPED_AT_MIN_PRICE: (f) => `Se quería ${f.money('targetMinor')}, limitado a su mínimo de ${f.money('minMinor')}.`,
   CAPPED_AT_MAX_PRICE: (f) => `El objetivo ${f.money('targetMinor')} está por encima de su precio máximo — se limita a ${f.money('maxMinor')}.`,
   CAPPED_AT_MARGIN_FLOOR: (f) => `El objetivo ${f.money('targetMinor')} está por debajo de su piso de margen ${f.money('floorMinor')} (margen ${f.bp('minMarginBp')}) — se fija en el piso de margen.`,
   // Шаг 102 [Р-227]: режим распродажи — пол ниже безубыточности намеренно; убыток на штуку называется суммой
@@ -227,7 +227,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   WRITE_PRICING_MODE_CHANGED: (f) => `No enviado: el modo de precios cambió a ${f.value('mode')}.`,
   WRITE_EDIT_BUDGET_EXHAUSTED: (f) => `No enviado: el presupuesto diario de ediciones está agotado${f.has('used') && f.has('limit') ? ` (${f.count('used')} de ${f.count('limit')})` : ''}${opt(f, 'budgetDay', () => ` para ${f.date('budgetDay')}`)}${opt(f, 'timeZone', () => ` (${f.raw('timeZone')})`)}${opt(f, 'resetsAt', () => `; se renovará: ${f.when('resetsAt')}`)}.`,
   // Р-169 (шаг 41): аккаунт ушёл в тень, пока запись была в полёте — повтор в канал не идёт
-  WRITE_HELD_IN_SHADOW: (f) => `No enviado: esta cuenta del canal está en modo sombra, así que no se envía nada a su tienda. El motor sigue calculando precios; para enviarlos, active el envío de precios en la pantalla Modo sombra.`,
+  WRITE_HELD_IN_SHADOW: (f) => `Modo sombra: los precios se calculan, no se envían. Active el envío en Modo sombra.`,
   // Шаг 119 (P0-09): QA — база закрыта для боевых записей
   WRITE_LIVE_WRITES_FORBIDDEN: () => `No enviado: este entorno nunca envía nada a un canal; los envíos reales están desactivados en su base de datos. La decisión se conserva; nada llegó a la tienda.`,
   WRITE_SUPERSEDED_BY_STOP: (f) => {
@@ -510,9 +510,9 @@ export const es: Messages = {
         boundsDetail: 'De dónde sale el piso de esta oferta, al centavo.',
         'cost-import': 'Importe los costos unitarios desde su archivo de exportación: primero una vista previa y luego todo a la vez.',
         jobs: 'Operaciones masivas de este espacio de trabajo: avance, resultado y archivos para descargar.',
-        stop: 'Sus ofertas siguen a la venta. Detenga los cambios de precio de todo el espacio de trabajo, de una cuenta del canal o de un sitio, y vea quién detuvo qué.',
+        stop: 'Detenga los cambios de precio del espacio de trabajo, de una cuenta del canal o de un sitio. Sus ofertas siguen a la venta.',
         costs: 'Precio mínimo y máximo de cada oferta y los costos unitarios detrás de su piso; abra una oferta para ver de dónde sale su piso.',
-        protections: 'Qué detuvo o evitó un cambio de precio: las personas que detuvieron precios y las reglas (su piso, sus límites y la revisión de datos de entrada).',
+        protections: 'Cambios de precio detenidos por personas o evitados por su piso, sus límites y la revisión de datos de entrada.',
         channels: 'Sus cuentas de canal (conexión, actualizaciones de inventario, idioma y zona horaria) y la lista de configuración inicial hasta completarla.',
       },
       brand: 'tmprice',
@@ -668,7 +668,7 @@ export const es: Messages = {
     },
     channelNotes: {
       automatedPricing: 'Precios automáticos del canal activos',
-      automatedPricingBlocked: 'Amazon Automate Pricing está activado en esta oferta. TMPrice no cambia su precio. Desactívelo en Seller Central y después haga clic en «Reanudar».',
+      automatedPricingBlocked: 'Amazon Automate Pricing está activado, así que no cambiamos este precio. Desactívelo en Seller Central y luego pulse «Reanudar».',
       automatedPricingDetail: (when: string) => `Automate Pricing está vinculado a esta oferta (visto ${when}): nuestro motor no puede fijar su precio; primero desactívelo en el canal`,
       channelBounds: 'Precio retenido: límites de Amazon',
       channelBoundsDetail: (when: string) => `Esta oferta tiene en Amazon un precio mínimo y uno máximo permitidos al vendedor (visto ${when}) cuyos valores no pudimos leer. Las decisiones se calculan y se muestran, pero un precio nuevo para esta oferta se retiene y no se envía, también en vivo: no enviamos un precio que podría quedar fuera de límites que no vemos. Quite los límites en Seller Central para que los precios se envíen.`,
@@ -716,7 +716,7 @@ export const es: Messages = {
       // Шаг 96 (решение по варианту шага 95, В22): путь, который ждёт только решения владельца, — одной строкой; следующий шаг — карточкой на Shadow mode
       collapsed: (n: number, total: number, step: string, progress: string) => `Configuración inicial: paso ${n} de ${total} — ${step} (${progress}) espera su decisión más abajo.`,
       showChecklist: 'Mostrar la lista', hideChecklist: 'Ocultar la lista',
-      next: { title: 'Siguiente paso', yourDecision: 'Esperando su decisión', open: 'Abrir Canales' },
+      next: { title: 'Siguiente paso', todo: { TENANT: 'crear un espacio de trabajo', CHANNEL: 'conectar una cuenta de canal', STOCK_SOURCE: 'conectar una fuente de inventario (archivo o Inbound API)', STOCK_SYNC: 'activar la sincronización de inventario', COSTS: 'importar los costos unitarios', BOUNDS: 'definir precios mínimos y máximos', STRATEGY: 'elegir una estrategia', ENABLE: 'activar los precios automáticos' }, yourDecision: 'Esperando su decisión', open: 'Abrir Canales' },
       intro: 'Un recorrido guiado en lugar de un conjunto de pantallas: canal → costos → límites → estrategia → activación. Cada paso termina en un estado verificable; el avance se guarda en la base de datos y el recorrido continúa donde se quedó.',
       demoIntro: 'Espacio de trabajo demo: los datos son sintéticos y el proceso es real — las mismas pantallas, el mismo motor, las mismas decisiones con explicación.',
       introStock: 'Un recorrido guiado: canal → fuente de inventario → sincronización. Cada paso termina en un estado verificable; el avance se guarda en la base de datos y el recorrido continúa donde lo dejó.',
@@ -789,7 +789,7 @@ export const es: Messages = {
     },
     stock: {
       title: 'Inventario',
-      intro: 'No somos dueños del inventario: viene de su fuente, y cada canal recibe el inventario común menos su colchón. Las cifras de abajo son por producto; lo enviado a cada canal y lo que el canal confirmó se muestran lado a lado.',
+      intro: 'Cada canal recibe su inventario común menos su colchón; el inventario nunca es nuestro. Viene de su fuente: las cifras de abajo son por producto, y lo enviado a cada canal y lo que el canal confirmó se muestran lado a lado.',
       summary: (s: { products: number; withStock: number; synced: number; pendingWrites: number; diverged: number; openReservations: number }) =>
         `Productos ${s.products}: con inventario ${s.withStock}; ofertas sincronizadas ${s.synced}; actualizaciones enviándose ahora ${s.pendingWrites}; nuestra cifra difiere de la de la tienda ${s.diverged}; reservas abiertas ${s.openReservations}.`,
       columns: { product: 'Producto', onHand: 'En existencia', reserved: 'Reservado', available: 'Disponible', channels: 'Canales' },
@@ -1146,7 +1146,7 @@ export const es: Messages = {
       heldTableTitle: (n: number) => `Cada cambio retenido, uno por uno (${n})`,
       moreTitle: 'Información útil',
       title: 'Modo sombra',
-      intro: 'El canal está conectado y el motor funciona por completo: datos de la competencia, revisiones, estrategia, límites y explicación. No se envía nada a su tienda: cada cambio de abajo quedó retenido.',
+      intro: 'No se envía nada a su tienda: el motor funciona por completo y cada cambio de abajo quedó retenido. Datos de la competencia, revisiones, estrategia, límites y explicación funcionan igual que cuando se envían los precios.',
       modes: { SHADOW: 'sombra (no se envía nada a su tienda)', LIVE: 'en vivo (los precios se envían a su tienda)' },
       changed: (from: string, when: string) => `cambió desde ${from} (${when})`,
       confirmationHint: (account: string) => `Para empezar a enviar precios a su tienda, escriba exactamente el nombre de la cuenta: ${account}`,
@@ -1535,6 +1535,7 @@ export const es: Messages = {
     overview: {
       questions: { changed: '¿Qué cambió y por qué?', risk: '¿Dónde está el riesgo?', action: '¿Qué requiere acción?' },
       window: (period: string) => `Contado ${period}.`,
+      window24: (when: string) => `Últimas 24 horas · desde ${when}`,
       windowNote: 'Aún no tenemos aquí una visita anterior suya, así que son las últimas 24 horas.',
       windowSinceNote: 'Desde su última visita: una visita es abrir el resumen al menos 30 minutos después de la anterior.',
       liveNote: 'La vista en vivo del resumen llega con su primera cuenta en vivo; hasta entonces son las mismas cuatro preguntas.',
@@ -1593,12 +1594,13 @@ export const es: Messages = {
         UNCHANGED: (period: string) => `El precio no cambió; la última decisión ${period}:`,
         CHANGED: (period: string) => `La última decisión ${period} fijó un precio nuevo:`,
       },
-      none: (period: string) => `No se calculó ninguna decisión para esta oferta ${period}.`,
-      noneWhen: 'Una decisión se guarda cuando el motor revisa la oferta: cuando llegan nuevos datos de la competencia, en el recálculo programado (al menos una vez al día) o cuando cambian el costo unitario, las comisiones o los límites. No se guarda nada mientras el precio automático de la oferta está desactivado, mientras los precios están detenidos o mientras no se pueden calcular sus límites.',
+      none: (period: string) => `Ninguna revisión de precio ${period}.`,
+      noneWhen: 'Omitimos una oferta mientras su precio automático está desactivado, los precios están detenidos o sus límites no se pueden calcular.',
+      noneDetails: 'Una revisión se ejecuta cuando llegan nuevos datos de la competencia, en el recálculo programado (al menos una vez al día) o cuando cambian el costo unitario, las comisiones o los límites de la oferta.', noneDetailsTitle: 'Qué inicia una revisión de precio',
       since: (when: string) => `Desde ${when}`,
       sinceAtLeast: (when: string) => `Al menos desde ${when}: aquí no se muestra ninguna decisión anterior`,
       lastChange: (price: string, when: string) => `Último cambio de precio en este periodo: ${price}, ${when}`,
-      evidence: 'Ver las pruebas de esta decisión', history: 'Decisiones de esta oferta en este periodo', openReceipt: 'Abrir todas las pruebas',
+      evidence: 'Ver «Por qué este precio»', history: 'Decisiones de esta oferta en este periodo', openReceipt: 'Abrir «Por qué este precio»',
       pickOffer: 'Para preguntar por qué no cambió el precio de una oferta, elija la oferta en el filtro de arriba.',
     },
     competition: {
@@ -1684,7 +1686,7 @@ export const es: Messages = {
       dangerousBadge: 'cambio peligroso', limitNote: (text: string) => `No se puede explicar más: ${text}`,
       status: { OK: 'superado', STOP: 'detenido', WARN: 'con observaciones', SKIPPED: 'no necesario', UNKNOWN: 'sin datos' },
       marks: { PASS: '✓ superado', FAIL: '✗ fallido', SKIPPED: '– omitido', NOT_RUN: '· no revisado', INFO: '•' },
-      titles: { SNAPSHOT: 'Datos de la competencia', SANITY: 'Revisión de datos de entrada', ANCHORS: 'Referencias de comprobación', STRATEGY: 'Estrategia', GATE: 'Price Gate', WRITE_SHADOW: 'No enviado — modo sombra', WRITE: 'Envío a su tienda', CHANNEL: 'Confirmación del canal' },
+      titles: { SNAPSHOT: 'Datos de la competencia', SANITY: 'Revisión de datos de entrada', ANCHORS: 'Referencias de comprobación', STRATEGY: 'Estrategia', GATE: 'Price Gate', WRITE_SHADOW: 'No enviado (modo sombra)', WRITE: 'Envío a su tienda', CHANNEL: 'Confirmación del canal' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число
       checkedSince: (n: number, when: string) => `Mismo estado en ${n} ${n === 1 ? 'comprobación más' : 'comprobaciones más'}, la última: ${when}`,
       checkedBefore: (n: number) => `Tras ${n} ${n === 1 ? 'comprobación' : 'comprobaciones'} sin cambio de estado`,
@@ -1725,6 +1727,7 @@ export const es: Messages = {
       evidence: { show: (steps: number, remarks: number) => `Ver todas las pruebas — ${steps} pasos${remarks > 0 ? `, ${remarks} con observaciones` : ''}`, hide: 'Ocultar las pruebas' },
       headlineNoChange: (text: string) => `El precio se mantuvo: ${text}`,
       headlineShadowProposed: (held: string | null, store: string | null) => `Ya propuesto ${held ?? 'antes'}, retenido en modo sombra; ${store ? `el precio de su tienda sigue en ${store}` : 'el precio de su tienda no cambió'}`,
+      shadowStore: (price: string) => `El precio de la tienda sigue en ${price}.`, shadowStoreUnknown: 'El precio de su tienda no cambió.',
       nothingSent: 'No se envió nada al canal', noReply: 'No se espera respuesta', replyNotShown: 'La respuesta ya no se muestra aquí', writeMissing: 'El precio se aprobó; su actualización ya no se muestra aquí: las actualizaciones terminadas permanecen en esta pantalla alrededor de un día',
       writeVersion: (version: number, price: string) => `Versión ${version}: ${price}`,
       writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; intentos: ${attempts}${sent ? `; enviado ${sent}` : ''}`,
@@ -1973,6 +1976,7 @@ export const es: Messages = {
     /** Шаг 104 [Р-229]: выгрузка экрана в файл */
     export: {
       competitors: 'Exportar competidores', button: 'Exportar', csv: 'CSV', xlsx: 'XLSX', label: 'Exportar lo que muestra esta pantalla',
+      choose: 'Elegir formato',
       headerNote: 'Los encabezados de columna del archivo siempre están en inglés.',
       guest: 'La exportación no está disponible en la demo pública',
       created: 'El archivo se está preparando en segundo plano. Puede salir de esta página.',
@@ -2284,9 +2288,9 @@ export const es: Messages = {
       previous: '← Más recientes', next: 'Más antiguas →',
     },
     dangerous: {
-      floorHeadline: (n: number, phrase: string, amounts: string[]) => n === 0
+      floorHeadline: (n: number, phrase: string, amounts: string[], skus = n) => n === 0
         ? `El piso no tuvo que contener ningún precio ${phrase}`
-        : `Su piso evitó ${n} ${n === 1 ? 'bajada' : 'bajadas'} de precio ${phrase}${amounts.length ? `; ${amounts.join(' + ')} en diferencias de precios propuestos en total` : ''}`,
+        : `Su piso bloqueó ${n} ${n === 1 ? 'bajada' : 'bajadas'} de precio en ${skus} SKU${amounts.length ? `: ${amounts.join(' + ')} de diferencia total, no ganancia` : ''}`,
       floorNote: 'No es ganancia realizada; varios eventos pueden ser el mismo SKU. Un evento es una retención, sin importar cuántas veces se revisó el precio mientras duró.',
       floorShadowOnly: 'Solo retenciones en cuentas del canal en modo sombra, como en la pantalla Modo sombra.', floorShowAll: 'Mostrar todas las cuentas del canal',
       floorStats: { events: 'Eventos', eventsSub: 'retenciones de su piso', skus: 'SKU únicos', skusSub: 'entre estos eventos', sum: 'Suma', sumSub: 'diferencias de precios propuestos, no ganancia' },
@@ -2320,7 +2324,7 @@ export const es: Messages = {
     compliance: {
       /** Шаг 68 (K3): прямой адрес вкладки у тенанта без витрин ЕС */
       notApplicable: 'La regla Omnibus sobre precios con descuento es una ley de la UE. Ninguno de sus sitios conectados está en la UE, así que aquí no hay nada que revisar.',
-      intro: 'Un descuento puede indicar como precio anterior, como máximo, el precio más bajo de esta oferta en los 30 días anteriores al inicio del descuento, por separado para cada canal y sitio, con los días según la zona horaria del sitio. La base de datos rechaza un anuncio que infrinja la regla.',
+      intro: 'El precio anterior de un descuento puede ser, como máximo, el precio más bajo de los 30 días antes de que empiece. La regla se aplica por canal y sitio, con los días según la zona horaria del sitio; la base de datos rechaza un anuncio que la infrinja.',
       checkTitle: 'Revisar un descuento antes de anunciarlo',
       fields: { offer: 'Oferta', reference: 'Precio anterior indicado', sale: 'Precio con descuento', startsAt: 'Inicio del descuento', endsAt: 'Fin del descuento (opcional)' },
       check: 'Revisar', checking: 'Revisando…', announce: 'Anunciar descuento', announcing: 'Anunciando…',

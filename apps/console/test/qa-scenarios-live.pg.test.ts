@@ -155,7 +155,8 @@ async function resumeOf(ws: string, bearer: string): Promise<{ status: number; c
   return { status: r.status, code: body.error?.code ?? '', message: body.error?.message ?? '' };
 }
 
-const AUTOMATE_TEXT = 'Amazon Automate Pricing is on for this offer. TMPrice does not change its price. Turn it off in Seller Central, then click Resume.';
+// Шаг R1c (спека 1.4, п. 4): слова переписаны по разбору дизайн-критика
+const AUTOMATE_TEXT = 'Amazon Automate Pricing is on, so we don’t change this price. Turn it off in Seller Central, then Resume.';
 
 test('step 196.1 (D-04) [Р-115]: an offer with Amazon Automate Pricing gets no price decisions in shadow mode; it is stopped and says why in one plain sentence; a person resumes it', async () => {
   const k = QA_SCENARIO_PRODUCTS;

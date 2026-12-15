@@ -284,8 +284,8 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
         <form className="filters toolbar field-toolbar export-bar" onSubmit={(e) => { e.preventDefault(); onOfferQuery?.({ ...offerQuery, q: search.trim() }); }}>
           {onOfferQuery ? <OfferFilterFields storefronts={view.filters.storefronts} query={offerQuery} onQuery={onOfferQuery} search={search} onSearch={setSearch} /> : null}
           {/* Строка «заголовки — по-английски» — одна, после обеих выгрузок */}
-          <ExportControl worldId={view.worldId} screen="offers" note={false} query={offerParams(offerQuery, bbOn)} empty={view.rows.length === 0} />
-          <ExportControl worldId={view.worldId} screen="offer-competitors" label={m.ui.export.competitors} query={offerParams(offerQuery, false)} empty={view.rows.length === 0} />
+          <ExportControl worldId={view.worldId} screen="offers" query={offerParams(offerQuery, bbOn)} empty={view.rows.length === 0} />
+          <ExportControl worldId={view.worldId} screen="offer-competitors" note={false} label={m.ui.export.competitors} query={offerParams(offerQuery, false)} empty={view.rows.length === 0} />
         </form>
       ) : null}
       {view.matched !== null ? <Help className="section-sub" text={f.matched(view.matched, view.totals.total)} /> : null}
