@@ -32,11 +32,26 @@
 
 - «Shadow mode» / «Schattenmodus» [Р-169];
 - «bounds» / «Grenzen», «floor» / «Untergrenze»;
-- «strategy» / «Strategie», «Price Gate».
+- «strategy» / «Strategie».
 
-**«Gate» без «Price» — нет** (шаг 174, QA-A Testing 2.0, BUG-02). «Price Gate» — только имя станции квитанции. В тексте продавцу — что
-проверка делает: «final price check» / «abschließende Preisprüfung» / «revisión final del precio» / «contrôle final du prix», «rejected at
-your limits», «Final price». Правило глоссария держит это на четырёх языках.
+**«Gate» — нет нигде** (шаг 174, QA-A Testing 2.0, BUG-02; шаг R1c, спека редизайна 1.4). В тексте продавцу — что проверка делает:
+«final price check» / «abschließende Preisprüfung» / «revisión final del precio» / «contrôle final du prix», «rejected at your limits»,
+«Final price». Правило глоссария держит это на четырёх языках.
+
+### Имена проверок (шаг R1c, спека редизайна 1.4, [Мердан])
+
+Станции квитанции и виды остановок Protections называются тем, что они делают. В main — после «да» Мердана.
+
+| Было | EN | DE | ES | FR |
+|---|---|---|---|---|
+| Input check | **Data checks** | **Datenprüfung** | **Revisión de datos** | **Contrôle des données** |
+| Plausibility anchors | **Sanity checks** | **Plausibilitätsprüfung** | **Comprobaciones de coherencia** | **Contrôles de cohérence** |
+| Price Gate | **Safety checks** | **Sicherheitsprüfung** | **Controles de seguridad** | **Contrôles de sécurité** |
+| Effective floor (шапка колонки Offers) | **Floor** | **Untergrenze** | **Piso** | **Plancher** |
+| Decision path (ссылка на квитанцию) | **Why this price** | **Warum dieser Preis** | **Por qué este precio** | **Pourquoi ce prix** |
+
+У колонки «Floor» подсказка: «the highest of your minimum price, margin floor and break-even». На странице пола «Effective floor»
+остаётся — спека меняет только шапку колонки.
 
 ### Отправка в магазин (шаг 96)
 
@@ -59,7 +74,7 @@ your limits», «Final price». Правило глоссария держит �
 
 Испанский — нейтральный латиноамериканский, как у продавцов США (обращение «usted», «costo», а не «coste»); французский — французский
 Франции (обращение «vous»). Валюта, числа и даты — американские, как в профиле `us` (решение владельца). Не переводятся: **TMPrice**,
-**Buy Box** (имя собственное, род — «la Buy Box» в обоих языках), **Price Gate**, названия каналов и витрин, коды (SKU, EAN, FBA, FBM, CSV,
+**Buy Box** (имя собственное, род — «la Buy Box» в обоих языках), названия каналов и витрин, коды (SKU, EAN, FBA, FBM, CSV,
 XLSX). Одно понятие — одно слово по всему продукту, на экранах и в письмах.
 
 | Понятие | EN | ES | FR |
