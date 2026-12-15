@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -356,4 +356,23 @@ test('Р-236: ночной полный прогон main по расписан�
   assert.notEqual(critical, ci);
   assert.deepEqual(workflowFindings(critical), ['mutations: не проверяет каталог мутаций целиком']);
   assert.deepEqual(workflowFindings(ci.replace(/^ {6}issues: write\n/m, '')), ['night-watch: нет права issues: write']);
+});
+
+/**
+ * Шаг 217 (находка подготовки сканеров безопасности): ворота и сторож читают прогоны ТОЛЬКО процесса `ci`. До шага `gh run list`
+ * звался без `--workflow`: второй процесс с запуском по push или по расписанию (сканеры `security.yml`) подменил бы ворота — прогон
+ * сканеров ветки читался бы как быстрый прогон CI, а его ночной запуск — как ночь main. Правило: каждый вызов `run list` в скриптах
+ * называет процесс. Положительный контроль — прежняя строка ворот.
+ */
+test('шаг 217: каждый вызов gh run list в скриптах называет процесс (--workflow)', () => {
+  /** Вызовы `['run', 'list', …]` строки, где нет `--workflow` */
+  const unnamed = (text: string): string[] => [...text.matchAll(/\[\s*'run'\s*,\s*'list'[^\]]*\]/g)].map((m) => m[0]).filter((call) => !/'--workflow'/.test(call));
+  assert.equal(unnamed("gh(['run', 'list', '--branch', branch, '--event', event, '--limit', '30', '--json', FIELDS])").length, 1, 'детектор ловит прежний вызов ворот');
+  assert.equal(unnamed("gh(['run', 'list', '--workflow', 'ci.yml', '--branch', branch, '--event', event])").length, 0, 'вызов с --workflow нарушением не считается');
+  const dir = new URL('scripts/', root);
+  const found: string[] = [];
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.mjs'))) {
+    for (const call of unnamed(read(`scripts/${name}`))) found.push(`scripts/${name}: ${call}`);
+  }
+  assert.deepEqual(found, [], 'прогоны читаются только у процесса ci — иначе сканеры подменят ворота и ночь');
 });

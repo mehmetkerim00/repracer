@@ -94,16 +94,18 @@ export async function gate({ sha, lane, read, push, sleep, log, repair = null, a
 
 const gh = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', timeout: 120_000 }));
 const FIELDS = 'databaseId,headSha,event,status,conclusion,createdAt';
+/** Шаг 217: ворота и «последняя ночь» — только процесс CI; у сканеров безопасности (security.yml) свои запуски по push и по расписанию */
+const CI_WORKFLOW = 'ci.yml';
 const latest = (runs) => [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
 
 /** Прогон ветки этого коммита данного события — последний по времени */
 function runOf(branch, sha, event) {
-  return latest(gh(['run', 'list', '--branch', branch, '--event', event, '--limit', '30', '--json', FIELDS]).filter((r) => r.headSha === sha));
+  return latest(gh(['run', 'list', '--workflow', CI_WORKFLOW, '--branch', branch, '--event', event, '--limit', '30', '--json', FIELDS]).filter((r) => r.headSha === sha));
 }
 
 /** Последний завершённый полный прогон main: ночь по расписанию или повтор по запросу на main */
 function lastNight() {
-  const runs = ['schedule', 'workflow_dispatch'].flatMap((event) => gh(['run', 'list', '--branch', 'main', '--event', event, '--limit', '20', '--json', FIELDS]));
+  const runs = ['schedule', 'workflow_dispatch'].flatMap((event) => gh(['run', 'list', '--workflow', CI_WORKFLOW, '--branch', 'main', '--event', event, '--limit', '20', '--json', FIELDS]));
   return latest(runs.filter((r) => r.status === 'completed'));
 }
 

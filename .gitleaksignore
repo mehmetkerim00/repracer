@@ -1,0 +1,80 @@
+# Шаг 217: разобранные находки Gitleaks по всей истории (gitleaks 8.30.1, 57 совпадений, 0 настоящих секретов).
+# Каждая — отпечатком коммит:файл:правило:строка; новая находка не попадает сюда сама и делает процесс красным.
+# Разбор — docs/evidence/step217-security-scanners.md. Значения не печатались (--redact).
+
+# Снимки документации и SDK вендоров (vendor/): примеры токенов продолжения страниц Amazon и тестовые токены SDK eBay — не наши секреты
+2aa120f8c405ddfd983e3b3c6a43010cef35ddf7:vendor/amazon/sp-api-models/2026-09-29/models/orders-api-model/ordersV0.json:generic-api-key:1338
+2aa120f8c405ddfd983e3b3c6a43010cef35ddf7:vendor/amazon/sp-api-models/2026-09-29/models/orders-api-model/ordersV0.json:generic-api-key:223
+2aa120f8c405ddfd983e3b3c6a43010cef35ddf7:vendor/amazon/sp-api-models/2026-09-29/models/orders-api-model/ordersV0.json:generic-api-key:408
+2aa120f8c405ddfd983e3b3c6a43010cef35ddf7:vendor/amazon/sp-api-models/2026-09-29/models/orders-api-model/orders_2026-01-01.json:generic-api-key:651
+2aa120f8c405ddfd983e3b3c6a43010cef35ddf7:vendor/amazon/sp-api-models/2026-09-29/models/orders-api-model/orders_2026-01-01.json:generic-api-key:866
+4533019815d24829934960fe3d49df5c0bee82e9:vendor/kaufland/seller-api-v2/2026-09-14/openapi.json:generic-api-key:1
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/examples/config.json:generic-api-key:17
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.js:generic-api-key:287
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.js:generic-api-key:325
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.js:generic-api-key:341
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.json:generic-api-key:18
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.json:generic-api-key:45
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.json:generic-api-key:72
+6d7936a66e422257036cf28f61b26df1f27e7713:vendor/ebay/event-notification-sdk/feaf3378ca263a81432cf5b8c8a6fd8cb3d3e2f3/test/test.json:generic-api-key:99
+7c7fdfff0a0bf894a4673c27c38846e5db66f453:vendor/amazon/sp-api-models/2026-09-16/models/feeds-api-model/feeds_2021-06-30.json:generic-api-key:181
+7c7fdfff0a0bf894a4673c27c38846e5db66f453:vendor/amazon/sp-api-models/2026-09-16/models/reports-api-model/reports_2021-06-30.json:generic-api-key:169
+c949c3a52ad5b462f4c2a84a8ed0210c3896a003:vendor/amazon/sp-api-models/2026-10-29/models/orders-api-model/ordersV0.json:generic-api-key:1338
+c949c3a52ad5b462f4c2a84a8ed0210c3896a003:vendor/amazon/sp-api-models/2026-10-29/models/orders-api-model/ordersV0.json:generic-api-key:223
+c949c3a52ad5b462f4c2a84a8ed0210c3896a003:vendor/amazon/sp-api-models/2026-10-29/models/orders-api-model/ordersV0.json:generic-api-key:408
+c949c3a52ad5b462f4c2a84a8ed0210c3896a003:vendor/amazon/sp-api-models/2026-10-29/models/orders-api-model/orders_2026-01-01.json:generic-api-key:651
+c949c3a52ad5b462f4c2a84a8ed0210c3896a003:vendor/amazon/sp-api-models/2026-10-29/models/orders-api-model/orders_2026-01-01.json:generic-api-key:866
+
+# Журналы песочницы SP-API шага 70: идентификаторы запросов API Gateway (x-amz-apigw-id) и ключи идемпотентности — не секреты
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:176
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:219
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:243
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:268
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:292
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:346
+7d18aed8ed38d30a2178e3e74568a9dd4e01c060:docs/evidence/step70-amazon-sandbox-fba-exchanges.json:generic-api-key:536
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:1205
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:132
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:224
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:280
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:325
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:516
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:568
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:76
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:788
+e87310e620e8e0fb9520acb76a4ee372ae4473a1:docs/evidence/step70-amazon-sandbox-exchanges.json:generic-api-key:840
+
+# Журнал теста шага 15: идентификаторы UUID в сообщении утверждения
+4533019815d24829934960fe3d49df5c0bee82e9:docs/evidence/step15-r83-before.log:generic-api-key:85
+
+# Синтетические ключи партнёра в фикстурах стенда Kaufland (syn-)
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/budget-exhausted.json:generic-api-key:20
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/dispatch-429.json:generic-api-key:20
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/dispatch-bulk-207-partial.json:generic-api-key:20
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/dispatch-timeout-unknown-outcome.json:generic-api-key:20
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/plan-stale-version.json:generic-api-key:20
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/webhook-bad-signature.json:generic-api-key:20
+4533019815d24829934960fe3d49df5c0bee82e9:tests/contract/fixtures/kaufland/webhook-duplicate.json:generic-api-key:20
+
+# Документированный тестовый вектор подписи Kaufland (метка времени 2014 года)
+4533019815d24829934960fe3d49df5c0bee82e9:packages/kaufland-client/src/signing.selftest.ts:generic-api-key:11
+
+# Сгенерированная схема OpenAPI Kaufland: адрес документации
+4533019815d24829934960fe3d49df5c0bee82e9:packages/kaufland-client/src/generated/schema.ts:generic-api-key:3399
+
+# Константа режима API, не секрет
+4533019815d24829934960fe3d49df5c0bee82e9:packages/kaufland-adapter/src/descriptor.ts:generic-api-key:23
+
+# Синтетические значения тестов скриптов (syn-, фальшивый блок PGP)
+590fe57463a550cc292f5d77209c704a7c0d3790:scripts/test/pilot-secrets.test.ts:generic-api-key:24
+ab08e836c8f3ce02d4d528d856a423098b0608aa:scripts/test/pilot-backup.test.ts:private-key:93
+ab08e836c8f3ce02d4d528d856a423098b0608aa:scripts/test/pilot-backup.test.ts:private-key:96
+
+# Синтетические значения тестов сервисов (syn-)
+6f13e92390cf0bb8a439a180c901ca77e85a0920:services/pricing-worker/test/tenant-routing.pg.test.ts:generic-api-key:35
+6f13e92390cf0bb8a439a180c901ca77e85a0920:services/pricing-worker/test/tenant-routing.pg.test.ts:generic-api-key:40
+9a232ea311a2735b688c2ab96086eb562bfd5063:services/notification-receiver/test/part-b.test.ts:generic-api-key:23
+d72aa2f16cdceab7f1a7b61ada8e6a3afd767e13:services/scheduler/test/order-lines-production.pg.test.ts:generic-api-key:26
+
+# Удалённый отладочный процесс: учётные данные одноразового контейнера ClickHouse в CI
+6c04f46957d65114249e5082792fb474cd14a7ed:.github/workflows/infra-debug.yml:curl-auth-header:65

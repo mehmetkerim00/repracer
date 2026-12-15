@@ -1,0 +1,4 @@
+# Шаг 217: исключения Trivy — только разобранные находки, каждая со сроком (expired_at) и причиной (statement), как scripts/audit-exceptions.mjs.
+# Срок Amazon DPP 2.7.3: критическая — 7 суток от обнаружения, высокая — 30. Истёк срок — находка снова красная.
+vulnerabilities: []
+misconfigurations: []
