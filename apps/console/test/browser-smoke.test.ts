@@ -167,6 +167,8 @@ let syntheticRejected: unknown = null;
 let decisionChip: { chip: string; full: string } | null = null;
 /** Шаг 101 (C): таблица конкурентов квитанции под фильтром — у шага снимка настоящей квитанции (в мире смоука стратегий с фильтром нет) */
 let receiptCompetitors: unknown = null;
+/** Снимки после R1a: правка ответа квитанции — итог, удержанный тенью (в смоук-мире записи боевые) */
+let receiptPatch: ((body: Record<string, unknown>) => void) | null = null;
 /** Шаг 191 (E3): строка состояния с остановкой и данными разной свежести рядом — для сравнения тонов, иконок и снимков обеих тем */
 let statusPatch: ((body: Record<string, unknown>) => void) | null = null;
 /** Шаг 148: правка ответа Offers — строка с пустыми значениями (в смоук-мире у всех предложений есть цена и границы) */
@@ -309,6 +311,7 @@ before(async () => {
   // Шаг 219: обёртка смоука передаёт проверку большого тела текущего API — сервер смоука выбирает предел, как в продукте
   stand = createStandServer(Object.assign((req: ApiRequest) => (syntheticDangerous && /\/dangerous(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticDangerous })
     : syntheticRejected && /\/rejected(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticRejected })
+    : receiptPatch && /\/decisions\/[^/?]+(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) receiptPatch!(r.body as never); return r; })
     : receiptCompetitors && /\/decisions\/[^/?]+(\?|$)/.test(req.url) ? currentApi(req).then((r) => {
       const body = r.body as { steps?: Array<Record<string, unknown>> };
       const step = r.status === 200 ? body.steps?.find((x) => x.key === 'SNAPSHOT') : undefined;
@@ -6683,13 +6686,29 @@ const R1A_CHECK = `(() => {
     if (amberish) out.push('shadow in amber: ' + label(el));
     if (!icon.startsWith(eye)) out.push('shadow without the eye: ' + label(el));
   }
+  // Снимки после R1a: строка Overview без метки внимания — ссылка и выглядит ссылкой (зелёный — цвет ссылок, спека 1.2)
+  const link = probe('--accent');
+  for (const a of document.querySelectorAll('.overview-lines li:not(:has(.dot-warn, .tone-text-warn)) a')) {
+    if (shown(a) && getComputedStyle(a).color !== link) out.push('a link line not in the link colour: ' + label(a) + ' ' + getComputedStyle(a).color);
+  }
+  // Спека 1.5: выбранный вариант переключателя виден — рамка к дорожке не слабее 3:1 (WCAG 1.4.11)
+  const rgb = (c) => (c.match(/[\\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const lum = (c) => { const [r, g, b] = rgb(c).map((x) => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  let switches = 0;
+  for (const btn of document.querySelectorAll(".segmented button[aria-pressed='true'], .segmented button:disabled, .periods button:disabled")) {
+    if (!shown(btn)) continue;
+    switches += 1;
+    const r = ratio(getComputedStyle(btn).borderTopColor, getComputedStyle(btn.parentElement).backgroundColor);
+    if (r < 3) out.push('a selected switch is faint: ' + label(btn) + ' ' + r.toFixed(2) + ':1');
+  }
   // Денежный KPI — цветом основного текста
   const text = getComputedStyle(document.body).color;
   for (const v of document.querySelectorAll('.stat .stat-value, .stat .stat-value *')) {
     if (!shown(v) || !/\\d/.test(ownText(v))) continue;
     if (/[$€£]/.test(v.textContent) && getComputedStyle(v).color !== text) out.push('a money figure not in the text colour: ' + label(v) + ' ' + getComputedStyle(v).color);
   }
-  return { out, shadowMarks: shadowMarks.length };
+  return { out, shadowMarks: shadowMarks.length, switches };
 })()`;
 
 test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per colour — page title 24/600, three weights, tabular money; shadow is neutral with an eye, a warning line is never green, a money figure is the text colour — every menu screen, light and dark', async () => {
@@ -6706,6 +6725,7 @@ test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per col
   productsPatch = (body) => { for (const r of body.rows.slice(0, 3)) r.enabled = enabledCell(engineScope, en, undefined, true); };
   const found: Record<string, string[]> = {};
   let shadowSeen = 0;
+  let switchesSeen = 0;
   try {
     await b.setViewport(1440, 900);
     await b.open(pageUrl);
@@ -6722,8 +6742,9 @@ test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per col
         await settled(b, route);
         await waitFor(b, `document.querySelector('.status-line [data-part="mode"]') !== null`, `${route}: the status line`);
         await new Promise((x) => setTimeout(x, 300));
-        const r = await b.evaluate<{ out: string[]; shadowMarks: number }>(R1A_CHECK);
+        const r = await b.evaluate<{ out: string[]; shadowMarks: number; switches: number }>(R1A_CHECK);
         shadowSeen += r.shadowMarks;
+        switchesSeen += r.switches;
         if (r.out.length) found[`${scheme} ${route}`] = r.out;
       };
       for (const route of ['overview', ...HELP_ROUTES]) await visit(route);
@@ -6737,13 +6758,24 @@ test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per col
       if (lines.length !== 1) found[`${scheme} overview: a warning line of the screen's markup`] = lines;
       await visit('feed/decisions');
       const receipt = await b.evaluate<string | null>(`document.querySelector('.world-content table a.row-link')?.getAttribute('href') ?? null`);
-      if (receipt) await visit(receipt.split('/').slice(3).join('/'));
+      if (receipt) {
+        // Снимки после R1a: у цены, удержанной тенью, знак итога квитанции — глаз, а не «?» (тон `shadow` выпадал из таблицы знаков).
+        // Квитанция открывается уже с итогом тени: перезагрузка страницы — новый вход (Р-78)
+        receiptPatch = (body) => { body.tone = 'shadow'; };
+        await visit(receipt.split('/').slice(3).join('/'));
+        await waitFor(b, `!!document.querySelector('.verdict-icon svg')`, 'the verdict icon of the receipt');
+        const verdict = await b.evaluate<string>(`[...document.querySelectorAll('.verdict-icon svg path')].map((p) => p.getAttribute('d')).join(' | ')`);
+        receiptPatch = null;
+        if (!verdict.startsWith('M15.5 12a3.5')) found[`${scheme} receipt held in shadow mode: the verdict icon`] = [verdict.slice(0, 32)];
+      }
     }
     assert.ok(shadowSeen > 0, 'the shadow pill of the status line and the shadow rows of Offers were seen and judged');
+    assert.ok(switchesSeen > 0, 'a selected switch (the row density of Offers) was seen and judged');
     assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
   } finally {
     statusPatch = null;
     productsPatch = null;
+    receiptPatch = null;
     await b.setColorScheme(null);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
