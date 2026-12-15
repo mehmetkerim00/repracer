@@ -116,9 +116,9 @@ export function statusLineView(input: StatusLineInput, m: Messages): StatusLineV
   const mode: StatusLineView['mode'] = input.tenantStop
     ? { kind: 'STOPPED', text: t.mode.stopped(input.tenantStop.by, m.when(input.tenantStop.stoppedAt)), tone: 'stop', target: ['stop'] }
     : connected.length === 0 ? { kind: 'NONE', text: t.mode.none, tone: 'off', target: ['channels'] }
-      : live === 0 ? { kind: 'SHADOW', text: t.mode.shadow, tone: 'warn', target: ['shadow'] }
+      : live === 0 ? { kind: 'SHADOW', text: t.mode.shadow, tone: 'shadow', target: ['shadow'] }
         : live === connected.length ? { kind: 'SENDING', text: t.mode.sending, tone: 'ok', target: ['channels'] }
-          : { kind: 'MIXED', text: t.mode.mixed(live, connected.length, connected.length - live), tone: 'warn', target: ['channels'] };
+          : { kind: 'MIXED', text: t.mode.mixed(live, connected.length, connected.length - live), tone: 'shadow', target: ['channels'] };
   const freshness = freshnessItems(input, m);
   const a = input.attention;
   return {

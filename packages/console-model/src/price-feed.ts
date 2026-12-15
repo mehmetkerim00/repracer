@@ -127,9 +127,10 @@ export function parseFeedQuery(params: URLSearchParams): FeedQuery | null {
   return q;
 }
 
-const STATUS_TONE: Readonly<Record<string, Tone>> = {
+// Шаг R1a (трек R, спека 1.2): удержанное тенью — тоном тени (нейтральный с глазом); янтарный — только «нужно ваше действие»
+export const FEED_STATUS_TONE: Readonly<Record<string, Tone>> = {
   APPLIED: 'ok', ACCEPTED: 'progress', DISPATCHED: 'progress', PENDING: 'progress', BLOCKED: 'warn', FAILED: 'stop', NOT_APPLIED: 'stop',
-  SUPERSEDED: 'off', DISCARDED_STALE: 'stop', BUDGET_EXHAUSTED: 'stop', SHADOW_HELD: 'warn', // шаг 77: удержанное тенью — янтарным, как тень везде
+  SUPERSEDED: 'off', DISCARDED_STALE: 'stop', BUDGET_EXHAUSTED: 'stop', SHADOW_HELD: 'shadow',
 };
 // Группы статусов — одно определение на базу и память: `feedGroupOf` из порта хранилища [Р-154]
 
@@ -159,7 +160,7 @@ export function feedItemOf(world: StandWorld, m: Messages, item: FeedPageItem): 
     // Шаг 145: момент строки — тот, по которому её отобрало окно (у удержанной тенью — повод)
     at: m.when(item.at), unit: scope ? unitOf(world, scope, m) : null,
     from: from === null ? null : m.money(from, w.currency), to: m.money(w.amountMinor, w.currency), change: m.change(from, w.amountMinor),
-    status: f.statuses[w.status as keyof typeof f.statuses] ?? w.status, tone: STATUS_TONE[w.status] ?? 'unknown', source,
+    status: f.statuses[w.status as keyof typeof f.statuses] ?? w.status, tone: FEED_STATUS_TONE[w.status] ?? 'unknown', source,
     reason: ended ?? (decision ? describe(decision.reason, m) : null), decisionId: w.decisionId,
     confirmation: w.status === 'APPLIED' && w.confirmedByOwnRecord ? m.ui.ownRecordConfirmation : null,
     trigger: triggerChip(decision?.competitorView ?? null, w.currency, m),

@@ -16,7 +16,8 @@ const PENDING_WORLD = 'repracer.connect.world';
 /** Шаг 125 (П6): `state` адреса согласия — им консоль продолжает поток Amazon с log-in URI; в базе только его отпечаток */
 const PENDING_STATE = 'repracer.connect.state';
 
-const tone = (state: string): 'ok' | 'warn' | 'stop' => (state === 'LIVE' ? 'ok' : state === 'REVOKED' ? 'stop' : 'warn');
+// Шаг R1a (спека 1.2): аккаунт в тени — тоном тени (нейтральный с глазом); янтарный — ожидание, которое просит действия
+const tone = (state: string): 'ok' | 'warn' | 'stop' | 'shadow' => (state === 'LIVE' ? 'ok' : state === 'REVOKED' ? 'stop' : state === 'SHADOW' ? 'shadow' : 'warn');
 
 /** Шаг 95 [Р-217]: аккаунты — разделом Channels (`embedded`): заголовок раздела, страница называется пунктом меню */
 export function ConnectionsScreen({ worldId, embedded = false }: { worldId: string; embedded?: boolean }) {

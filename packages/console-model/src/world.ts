@@ -105,7 +105,11 @@ export function uniqueGaps(gaps: readonly Gap[]): Gap[] {
   return gaps.filter((g) => (seen.has(g.code) ? false : (seen.add(g.code), true)));
 }
 
-export type Tone = 'ok' | 'progress' | 'warn' | 'stop' | 'off' | 'unknown';
+/**
+ * Шаг R1a (трек R, спека 1.2): у каждого цвета одно значение — `shadow` нейтральный с глазом (ничего не отправляется — действия не
+ * требует), `warn` — только «нужно ваше действие», `stop` — остановка, блок, ошибка, `ok` — успех и «On»
+ */
+export type Tone = 'ok' | 'progress' | 'warn' | 'stop' | 'off' | 'unknown' | 'shadow';
 
 export interface StatusCell {
   tone: Tone;

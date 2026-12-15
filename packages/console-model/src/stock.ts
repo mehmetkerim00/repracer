@@ -39,7 +39,7 @@ export interface StockChannelCell {
   at: string | null;
   divergedText: string | null;
   awaitingAck: boolean;
-  tone: 'ok' | 'progress' | 'stop' | 'off' | 'warn';
+  tone: 'ok' | 'progress' | 'stop' | 'off' | 'warn' | 'shadow';
   /** Шаг 79: состояние словом для пилюли — «in sync», «held by shadow mode», «diverged»; подробности — строкой ниже */
   statusText: string;
 }
@@ -218,8 +218,8 @@ export function channelCell(c: StockChannelRow, m: Messages, world: Pick<StandWo
     state, at: times.at(-1) ?? null,
     divergedText: c.divergence ? s.diverged(status(c.divergence.status), m.when(c.divergence.since)) : null,
     awaitingAck,
-    // Шаг 79: удержанное тенью — янтарным, как тень на всех экранах
-    tone: !c.syncEnabled ? (awaitingAck ? 'warn' : 'off') : c.divergence ? 'stop' : c.sent?.status === 'SHADOW_HELD' ? 'warn'
+    // Шаг R1a (спека 1.2): удержанное тенью — тоном тени, как тень на всех экранах; янтарный — ждёт подтверждения владельца
+    tone: !c.syncEnabled ? (awaitingAck ? 'warn' : 'off') : c.divergence ? 'stop' : c.sent?.status === 'SHADOW_HELD' ? 'shadow'
       : c.sent && c.confirmed && c.sent.quantity === c.confirmed.quantity ? 'ok' : c.sent ? 'progress' : 'off',
     statusText: noFigure ? s.states.unknown : !c.syncEnabled ? (awaitingAck ? s.states.awaiting : s.states.off) : c.divergence ? s.states.diverged : c.sent?.status === 'SHADOW_HELD' ? s.states.shadow
       : c.sent && c.confirmed && c.sent.quantity === c.confirmed.quantity ? s.states.synced : c.sent ? s.states.sending : s.states.idle,
