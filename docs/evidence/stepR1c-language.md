@@ -176,3 +176,24 @@ CSV, XLSX и эта строка. Выбор формата закрывает �
 - **Полнота сборки:** 295 файлов, 0 вне сборки.
 - **Смоук по задетым тестам:** 193 (п. 2), 198, R1c — 3 из 3.
 - **Полный смоук:** 83 из 83.
+
+## Снимки R1b и R1c
+
+`docs/evidence/stepR1bc-ux/`, 44 файла. R1b и R1c лежат стопкой на одной ветке, поэтому снимки общие:
+- **до** — состояние после R1a (`4529d5d6`);
+- **после** — вершина R1c (`cdc05310`).
+
+Экраны: Overview, Price changes, Offers, Why this price, Why didn’t my price change, Protections, All workspaces — каждый
+1440 светлая, 1440 тёмная и 375. У квитанции ещё пара `…-stations`: станции 5 и 6 (Price Gate → Safety checks, станция
+отправки в тени). Демо США с прожатой неделей, ошибок страницы 0.
+
+Что видно на парах:
+- **R1b.** Строка состояния — одна запись на аккаунт и одна плашка «N offers need you →». Карточки «Is everything working?» на
+  Overview нет. На 375 в шапке — пространство и экран, полоса демо — одной строкой «Synthetic data», строка состояния свёрнута.
+- **R1c.** «Last 24 hours · from …» одной строкой. Станции квитанции — Data checks, Sanity checks, Safety checks, «Not sent
+  (shadow mode)» и «Store price stays $18.50». На Offers — меню «Choose a format ▾» вместо строки про заголовки, шапка
+  «Floor», подписи полей приглушённые. Строка пола Protections — «Your floor blocked 110 price cuts on 11 SKUs: $175.60 total
+  gap, not profit». На карточках пространств две цифры.
+
+**Замечено, не R1.** На Protections подписи Period и Export стоят на разной высоте: у Period есть строка под полем. Так было
+и до R1c (снимок «до»). Это пункт R6 (Protections).
