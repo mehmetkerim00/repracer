@@ -9,7 +9,7 @@ import { buildStandWorlds, memoryStandDirectory, STAND_AUDIENCE, STAND_ISSUER, S
 import { createAuthenticator, staticJwks } from '@repracer/identity';
 import { createTestIssuer } from '@repracer/identity/test-issuer';
 import type { ShadowPage } from '@repracer/pricing-store-pg';
-import { createStandApi, createStandServer } from '../server/stand-server.ts';
+import { createStandApi, createStandServer, type ApiRequest, type ApiResponse, type LargeBodyCheck } from '../server/stand-server.ts';
 import { launchBrowser, type Browser } from './browser.ts';
 import { runNextBulkJob } from '@repracer/bulk-jobs';
 import { handlersFor, runPendingJobs } from './run-jobs.ts';
@@ -81,7 +81,8 @@ let euApi: ReturnType<typeof createStandApi>;
 let usApi: ReturnType<typeof createStandApi>;
 /** Шаг 88 [Р-213]: профиль us с флагом расширенных ролей — вход предлагает пять ролей */
 let extendedApi: ReturnType<typeof createStandApi>;
-let currentApi: ReturnType<typeof createStandApi>;
+// Шаг 219: обёртки тестов не несут проверку большого тела — она необязательна; без неё у сервера малый предел
+let currentApi: ((req: ApiRequest) => Promise<ApiResponse>) & { largeBody?: LargeBodyCheck };
 /** Шаг 100 (A): стенд, где у входящего ровно одно рабочее пространство */
 let soloApi: ReturnType<typeof createStandApi>;
 /** Шаг 121 (QA-A): стенд, который знает свою сборку, — подвал страницы называет её человеку */
@@ -305,7 +306,8 @@ before(async () => {
   }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE });
   currentApi = euApi;
   // Шаг 96 (Б12): страницы и «×N» вкладки «Prevented by rules» проверяются на синтетическом отчёте о поле — в мире смоука удержаний нет
-  stand = createStandServer((req) => (syntheticDangerous && /\/dangerous(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticDangerous })
+  // Шаг 219: обёртка смоука передаёт проверку большого тела текущего API — сервер смоука выбирает предел, как в продукте
+  stand = createStandServer(Object.assign((req: ApiRequest) => (syntheticDangerous && /\/dangerous(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticDangerous })
     : syntheticRejected && /\/rejected(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticRejected })
     : receiptCompetitors && /\/decisions\/[^/?]+(\?|$)/.test(req.url) ? currentApi(req).then((r) => {
       const body = r.body as { steps?: Array<Record<string, unknown>> };
@@ -326,7 +328,7 @@ before(async () => {
       const body = r.body as { items?: Array<Record<string, unknown>> };
       if (r.status === 200 && body.items?.length) body.items[0] = { ...body.items[0], trigger: decisionChip };
       return r;
-    }) : currentApi(req)));
+    }) : currentApi(req)), { largeBody: ((r) => (currentApi.largeBody ? currentApi.largeBody(r) : Promise.resolve(false))) as LargeBodyCheck }));
   await new Promise<void>((resolve) => stand!.listen(0, '127.0.0.1', resolve));
   const standPort = (stand.address() as { port: number }).port;
   vite = await createServer({

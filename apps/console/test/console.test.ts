@@ -2517,3 +2517,28 @@ test('step 215 (D-09): Inventory of a workspace without a stock source shows «�
   const file = csvTable((await exportFile(owner, id, 'inventory', {})).content);
   assert.deepEqual([...new Set(['on_hand', 'reserved', 'available'].flatMap((c) => column(file, c)))], [''], `${id}: the export leaves the figures empty, as the screen`);
 });
+
+/**
+ * Шаг 219 (P0 владельца, риск SR-17 закрытого реестра): большое тело — только после НАСТОЯЩЕГО входа и только на ТОЧНОМ маршруте. До
+ * шага большой предел давало одно наличие заголовка `Authorization`, а маршрут сверялся подстрокой адреса: аноним с выдуманным токеном
+ * держал в памяти процесса до 48 МиБ на запрос до ответа 401. Теперь вход проверяет тот же механизм, что обработчик API (токен
+ * поставщика, ключ Inbound API), до чтения тела; без него — малый предел и 413. Данные синтетические.
+ */
+test('step 219: a large body only after a verified sign-in on an exact route — a made-up token, a made-up Inbound key or a look-alike path gets 413 before the body is read', async () => {
+  const owner = await login('OWNER');
+  // Идентификатор мира — в адресе так же, как его кодирует страница (`worldPath`)
+  const world = encodeURIComponent(worlds[0]!.id);
+  const server = createStandServer(handle);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const big = JSON.stringify({ kind: 'COST', fileName: 'big.csv', content: 'x'.repeat(200 * 1024) });
+  const post = async (path: string, authorization: string) =>
+    (await fetch(`${base}${path}`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: big })).status;
+  try {
+    assert.equal(await post(`/api/worlds/${world}/imports/check`, 'Bearer syn-made-up-219'), 413, 'a made-up token never opens the large body limit');
+    assert.equal(await post('/inbound/v1/stock', `Bearer rpk_000000000000.${'0'.repeat(48)}`), 413, 'a made-up Inbound API key of the right shape — 413');
+    assert.equal(await post(`/api/worlds/${world}/strategies?next=/imports/check`, owner.authorization), 413, 'a look-alike path with a real sign-in — 413');
+    assert.equal(await post(`/api/worlds/${world}/imports/check/x`, owner.authorization), 413, 'only the exact route');
+    assert.notEqual(await post(`/api/worlds/${world}/imports/check`, owner.authorization), 413, 'a verified owner on the exact route sends the file');
+  } finally { await new Promise<void>((r) => server.close(() => r())); }
+});

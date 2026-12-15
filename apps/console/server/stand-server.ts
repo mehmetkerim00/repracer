@@ -350,7 +350,38 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
     return tenantMarketScope(market, { demo: await demoOf.get(live.tenantId)! }, clientChannels);
   };
 
-  return async function handle(req: ApiRequest): Promise<ApiResponse> {
+  /**
+   * Ключ Inbound API находится по префиксу и отпечатку ДО контекста тенанта, а мир выбирается по ТЕНАНТУ ключа [Р-31]: миры одной
+   * базы находят ключи друг друга, и первый в списке забирал бы чужой (находка 5 ревью шага 35). Шаг 219: одна функция у обработчика
+   * и у проверки большого тела.
+   */
+  const resolveInboundKey = async (authorization: string | undefined) => {
+    const raw = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    if (!/^rpk_[0-9a-f]{12}\.[0-9a-f]{48}$/.test(raw)) return null;
+    const prefix = raw.split('.')[0] ?? '';
+    for (const w of worlds) {
+      const r = await w.stock.resolveInboundKey(prefix, createHash('sha256').update(raw).digest('hex'));
+      if (!r) continue;
+      const own = worlds.find((x) => x.tenantId === r.tenantId);
+      return own ? { ...r, world: own } : null;
+    }
+    return services.inbound ? services.inbound(prefix, createHash('sha256').update(raw).digest('hex')) : null;
+  };
+
+  /**
+   * Шаг 219 (P0 владельца): может ли запрос нести большое тело. Только POST точного маршрута — импорт файла и Inbound API — и только
+   * при НАСТОЯЩЕМ входе, проверенном тем же механизмом, что у обработчика: токен поставщика или ключ Inbound API. Зовётся HTTP-слоем
+   * ДО чтения тела; ответ «нет» — малый предел и 413, а не 48 МиБ в памяти до ответа 401.
+   */
+  const largeBody: LargeBodyCheck = async (req) => {
+    if (req.method !== 'POST') return false;
+    const pathname = new URL(req.url, 'http://stand').pathname;
+    if (INBOUND_LARGE_ROUTE.test(pathname)) return (await resolveInboundKey(req.authorization)) !== null;
+    if (IMPORT_CHECK_ROUTE.test(pathname)) return (await identity.authenticator.authenticate(req.authorization, req.idToken)) !== null;
+    return false;
+  };
+
+  return Object.assign(async function handle(req: ApiRequest): Promise<ApiResponse> {
     const url = new URL(req.url, 'http://stand');
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     const jar = cookies(req.cookie);
@@ -386,18 +417,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
      * Ключ Inbound API находится по префиксу и отпечатку ДО контекста тенанта, а мир выбирается по ТЕНАНТУ ключа [Р-31]:
      * миры одной базы находят ключи друг друга, и первый в списке забирал бы чужой (находка 5 ревью шага 35).
      */
-    const inboundKeyHolder = async () => {
-      const raw = req.authorization?.startsWith('Bearer ') ? req.authorization.slice(7).trim() : '';
-      if (!/^rpk_[0-9a-f]{12}\.[0-9a-f]{48}$/.test(raw)) return null;
-      const prefix = raw.split('.')[0] ?? '';
-      for (const w of worlds) {
-        const r = await w.stock.resolveInboundKey(prefix, createHash('sha256').update(raw).digest('hex'));
-        if (!r) continue;
-        const own = worlds.find((x) => x.tenantId === r.tenantId);
-        return own ? { ...r, world: own } : null;
-      }
-      return services.inbound ? services.inbound(prefix, createHash('sha256').update(raw).digest('hex')) : null;
-    };
+    const inboundKeyHolder = () => resolveInboundKey(req.authorization);
 
     /**
      * Р-157 (шаг 36, OQ-217): источник сообщает «заказ учтён» — резервации этого заказа закрываются сразу. Освобождение
@@ -2295,7 +2315,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       }
     }
     return fail(404, 'NOT_FOUND', s.notFound);
-  };
+  }, { largeBody });
 }
 
 export type StandIdentityMode = { kind: 'simulator' } | { kind: 'oidc'; issuer: string; audience: string; jwksUrl: string };
@@ -2337,12 +2357,15 @@ const MAX_IMPORT_BODY_BYTES = 48 * 1024 * 1024;
  * который никто не проверял по времени, не проверяли и по размеру.
  */
 /**
- * Находка 6 ревью шага 37: предел выбирается ДО проверки токена — иначе тело пришлось бы читать, чтобы узнать, кто его
- * шлёт. Пока консоль не смотрела в интернет, это было безразлично; теперь смотрит [Р-159], и аноним, шлющий 48 МиБ на
- * адрес импорта, занимал бы память процесса до ответа 401. Большой предел даётся только тому, кто ПРЕДЪЯВИЛ вход:
- * токен или ключ Inbound API. Проверка предъявленного — дальше и в прежнем месте.
+ * Находка 6 ревью шага 37: предел выбирается ДО чтения тела — иначе тело пришлось бы читать, чтобы узнать, кто его шлёт.
+ * Шаг 219 (P0 владельца): «предъявил заголовок» ничего не доказывает — большой предел даётся только после ПРОВЕРКИ входа тем же
+ * механизмом, что у обработчика (`largeBody` из `createStandApi`), и только на точном маршруте; без проверки — малый предел.
  */
-const bodyLimitFor = (url: string, authorized: boolean) => (authorized && (url.includes('/imports/check') || url.includes('/inbound/v1/')) ? MAX_IMPORT_BODY_BYTES : MAX_BODY_BYTES);
+/** Шаг 219: точные маршруты большого тела — импорт файла и Inbound API; подстрока адреса больше не подходит */
+const IMPORT_CHECK_ROUTE = /^\/api\/worlds\/[^/]+\/imports\/check$/;
+const INBOUND_LARGE_ROUTE = /^\/inbound\/v1\/(?:stock|orders)$/;
+/** Шаг 219: проверка большого тела — точный маршрут и настоящий вход; без неё — малый предел */
+export type LargeBodyCheck = (req: { method: string; url: string; authorization?: string; idToken?: string }) => Promise<boolean>;
 
 /**
  * Шаг 52 (OWASP A05, самопроверка — docs/evidence/step52-owasp.md): заголовки безопасности каждого ответа консоли, страницы и API.
@@ -2522,7 +2545,7 @@ export function slowQuery(params: URLSearchParams): Record<string, string> {
 }
 
 export function createStandServer(
-  handle: ReturnType<typeof createStandApi>, locale: Locale = 'de',
+  handle: ((req: ApiRequest) => Promise<ApiResponse>) & { largeBody?: LargeBodyCheck }, locale: Locale = 'de',
   /**
    * Р-159 (шаг 37): тот же HTTP-слой отдаёт и СОБРАННЫЙ интерфейс — разворачиваемая консоль не поднимает второго сервера
    * рядом. Адреса API и файлы страницы не пересекаются: всё, что начинается с `/api/` и `/inbound/`, идёт обработчику,
@@ -2573,7 +2596,10 @@ export function createStandServer(
     }
     let size = 0;
     const chunks: Buffer[] = [];
-    const limit = bodyLimitFor(req.url ?? '', Boolean(req.headers.authorization));
+    // Шаг 219: большой предел — только после проверки входа тем же механизмом, что у обработчика, и только на точном маршруте
+    const large = handle.largeBody ? await handle.largeBody({ method: req.method ?? 'GET', url: req.url ?? '/', authorization: req.headers.authorization,
+      idToken: typeof req.headers['x-repracer-id-token'] === 'string' ? req.headers['x-repracer-id-token'] : undefined }).catch(() => false) : false;
+    const limit = large ? MAX_IMPORT_BODY_BYTES : MAX_BODY_BYTES;
     for await (const chunk of req) {
       size += (chunk as Buffer).length;
       if (size > limit) {
