@@ -56,6 +56,16 @@ The names of the reasons do not change. They are the names from your #18 table. 
 - on each row of the filtered Offers list;
 - in the Offers filter.
 
+## 4. Status counters at zero (your observation #09)
+
+**Before.** Each status counter above the Offers table had its status colour at all times. For example, "In progress 0" had an amber
+background.
+
+**After.** A counter with a value of 0 is muted: plain background, plain border, muted text, no coloured dot. A counter above 0 keeps
+the colour you approved in #09, so "In progress" is amber only when something is in progress. "Total" does not change.
+
+The reason: amber means "something needs your attention". An amber "In progress 0" said that while nothing was happening.
+
 ## What we checked
 
 - Automated checks in all four languages: the new names are present, and no old name is left in any text.
