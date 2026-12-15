@@ -597,7 +597,13 @@ details.more-filters .menu select { width: 100%; }
 .selection-slot { display: grid; }
 .selection-slot > .offers-selection { grid-area: 1 / 1; }
 .selection-slot.is-idle > .selection-active, .selection-slot:not(.is-idle) > .selection-idle { visibility: hidden; }
-.selection-idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); align-self: start; }
+/* Телефон: строка выбора не липкая (шаг 189), а активный вид — пять кнопок столбцом; резерв его высоты оставил бы пустой экран под
+   подсказкой — ниже 768 px показан только текущий вид, и первая галочка сдвигает таблицу вниз */
+@media (width < 48rem) { .selection-slot.is-idle > .selection-active, .selection-slot:not(.is-idle) > .selection-idle { display: none; } }
+.selection-idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); align-self: center; }
+/* Ничего не выбрано — строка без рамки карточки: рамка прозрачная той же толщины, отступы те же — размер слота не меняется при галочке;
+   фон — холст страницы, а не прозрачный: строка липкая, и строки таблицы под ней при прокрутке не просвечивают */
+.selection-sticky:has(> .selection-slot.is-idle) { background: var(--bg); border-color: transparent; box-shadow: none; }
 .selection-idle .selection-hint { margin: 0; color: var(--text-2); }
 /* Активный вид — счётчик своей строкой, кнопки — следующей: высота вида не зависит от длины текста счётчика («Nothing selected» против
    «1 selected · 0 outside current view»), иначе первая галочка переносила кнопки и сдвигала таблицу; бейджи фильтров и предел — ниже кнопок */
