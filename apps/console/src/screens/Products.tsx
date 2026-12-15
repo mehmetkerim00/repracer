@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { canPickMore, NO_SELECTION, toggleOffer, type OfferSelection, ATTENTION_FILTERS, LIST_PAGE_DEFAULT, OFFER_HOLDER_FILTERS, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type AttentionFilter, type BuyboxCells, type MissingSetup, type ListQuery, type OfferSort, type OfferSortKeyValue, type ProductListView, type ProductRow } from '@repracer/console-model';
+import { canPickMore, NO_SELECTION, selectAllMatching, toggleOffer, type OfferSelection, ATTENTION_FILTERS, LIST_PAGE_DEFAULT, OFFER_HOLDER_FILTERS, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type AttentionFilter, type BuyboxCells, type MissingSetup, type ListQuery, type OfferSort, type OfferSortKeyValue, type ProductListView, type ProductRow } from '@repracer/console-model';
 import { PRICING_SWITCH_NOTE_MAX, type DisableRequest, type DisableResult, type EnableResult, type ResumeResult } from '../api-types.ts';
 import { requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, Cell, ColorVariant, ErrorBox, errorText, Gaps, Help, href, Load, Pager, ProductRef, ReasonLine, SellerName, UnitName, useMessages } from '../components.tsx';
 import { CheckField, Field, FormActions, RowCheck } from '../forms.tsx';
-import { ExportControl, exportQuery } from '../export.tsx';
+import { ExportMenu, exportQuery } from '../export.tsx';
 import { Octicon } from '../icons.tsx';
 import { handOver } from '../handover.ts';
 import { rememberKey, useRemembered } from '../remember.ts';
@@ -60,53 +60,82 @@ export function offerParams(q: OfferUiQuery, bb: boolean): Record<string, string
  * Шаг 177 (#39): поля фильтра Offers — витрина, автоцена, «требует внимания», Setup, Money, держатель Buy Box и поиск. Одни у экрана Offers
  * и у таблицы выбора Costs & floors: фильтр — один, и выборку по нему делает сервер одним правилом
  */
-export function OfferFilterFields({ storefronts, query, onQuery, search, onSearch, holder = true }: { storefronts: ReadonlyArray<{ value: string; label: string }>;
-  query: OfferUiQuery; onQuery: (q: OfferUiQuery) => void; search: string; onSearch: (q: string) => void; holder?: boolean }) {
+export function OfferFilterFields({ storefronts, query, onQuery, search, onSearch, holder = true, layout = 'row' }: { storefronts: ReadonlyArray<{ value: string; label: string }>;
+  query: OfferUiQuery; onQuery: (q: OfferUiQuery) => void; search: string; onSearch: (q: string) => void; holder?: boolean;
+  /** Шаг R3a (трек R, эталон Offers): `offers` — Search, Storefront, Needs attention и «More filters» с остальными полями; `row` — прежний
+   * ряд (Costs & floors, Strategies → Assign) */
+  layout?: 'row' | 'offers' }) {
   const m = useMessages();
   const f = m.ui.products.filters;
-  return (
-    <>
+  const storefront = (
             <Field label={f.storefront}>
               <select value={query.storefront} onChange={(e) => onQuery({ ...query, storefront: e.currentTarget.value })}>
                 <option value="">{f.allStorefronts}</option>
                 {storefronts.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
               </select>
             </Field>
-            {/* Шаг 118: автоцена включена или выключена — по всему каталогу, как остальные фильтры */}
+  );
+  /* Шаг 118: автоцена включена или выключена — по всему каталогу, как остальные фильтры */
+  const pricing = (
             <Field label={f.pricing}>
               <select value={query.pricing} onChange={(e) => onQuery({ ...query, pricing: e.currentTarget.value })}>
                 <option value="">{f.anyPricing}</option>
                 {OFFER_PRICING_FILTERS.map((v) => <option key={v} value={v}>{f.pricingValues[v]}</option>)}
               </select>
             </Field>
-            {/* Шаг 146 (#34): «требует внимания» — та же выборка, что число строки состояния; любая причина или одна */}
+  );
+  /* Шаг 146 (#34): «требует внимания» — та же выборка, что число строки состояния; любая причина или одна */
+  const attention = (
             <Field label={f.attention}>
               <select value={query.attention} onChange={(e) => onQuery({ ...query, attention: e.currentTarget.value })}>
                 <option value="">{f.anyAttention}</option>
                 {ATTENTION_FILTERS.map((v) => <option key={v} value={v}>{f.attentionValues[v]}</option>)}
               </select>
             </Field>
-            {/* Шаг 170 (#35): чего не хватает для включения — выборка пунктов «без стратегии» и «без границ» чеклиста готовности */}
+  );
+  /* Шаг 170 (#35): чего не хватает для включения — выборка пунктов «без стратегии» и «без границ» чеклиста готовности */
+  const setup = (
             <Field label={f.setup}>
               <select value={query.setup} onChange={(e) => onQuery({ ...query, setup: e.currentTarget.value })}>
                 <option value="">{f.anySetup}</option>
                 {OFFER_SETUP_FILTERS.map((v) => <option key={v} value={v}>{f.setupValues[v]}</option>)}
               </select>
             </Field>
-            {/* Шаг 171 (#34): финансовые исключения — выборка очереди «What needs action» Daily Overview */}
+  );
+  /* Шаг 171 (#34): финансовые исключения — выборка очереди «What needs action» Daily Overview */
+  const money = (
             <Field label={f.money}>
               <select value={query.money} onChange={(e) => onQuery({ ...query, money: e.currentTarget.value })}>
                 <option value="">{f.anyMoney}</option>
                 {OFFER_MONEY_FILTERS.map((v) => <option key={v} value={v}>{f.moneyValues[v]}</option>)}
               </select>
             </Field>
-            {holder ? <Field label={f.holder}>
+  );
+  const holderField = holder ? (
+            <Field label={f.holder}>
               <select value={query.holder} onChange={(e) => onQuery({ ...query, holder: e.currentTarget.value })}>
                 <option value="">{f.anyHolder}</option>
                 {OFFER_HOLDER_FILTERS.map((h) => <option key={h} value={h}>{f.holders[h]}</option>)}
               </select>
-            </Field> : null}
-            <Field label={f.search}><input type="search" value={search} placeholder={f.searchPlaceholder} onChange={(e) => onSearch(e.currentTarget.value)} /></Field>
+            </Field>
+  ) : null;
+  const searchField = <Field label={f.search}><input type="search" value={search} placeholder={f.searchPlaceholder} onChange={(e) => onSearch(e.currentTarget.value)} /></Field>;
+  if (layout === 'offers') {
+    // Заданное в «More filters» не прячется: подпись называет число заданных там полей
+    const set = [query.pricing, query.setup, query.money, holder ? query.holder : ''].filter((v) => v !== '').length;
+    return (
+      <>
+        {searchField}{storefront}{attention}
+        <details className="column-picker more-filters">
+          <summary>{m.ui.products.moreFilters(set)}</summary>
+          <div className="menu">{pricing}{setup}{money}{holderField}</div>
+        </details>
+      </>
+    );
+  }
+  return (
+    <>
+      {storefront}{pricing}{attention}{setup}{money}{holderField}{searchField}
     </>
   );
 }
@@ -273,7 +302,32 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   );
   return (
     <section>
-      <h2>{p.title}</h2>
+      {/* Шаг R3a (трек R, эталон Offers): ряд заголовка — «Offers» слева, справа плотность, «Columns ▾», одно меню «Export ▾» и массовые
+          операции [Р-217]; плотность и колонки переехали сюда из шапки рамки таблицы */}
+      <div className="offers-head">
+        <h2>{p.title}</h2>
+        {view.rows.length > 0 || filtered ? <div className="offers-tools">
+          {/* Шаг 199 (#10, #22): плотность строк — три кнопки, нажатая отмечена; выбор помнит браузер */}
+          <span className="density segmented" role="group" aria-label={p.density.label}>
+            {DENSITIES.map((d) => <button key={d} type="button" aria-pressed={shown.density === d} onClick={() => update({ ...shown, density: d })}>{p.density[d]}</button>)}
+          </span>
+          <details className="column-picker">
+            <summary>{p.viewOptions.columns}</summary>
+            <div className="menu">
+              {OPTIONAL_COLUMNS.map((k) => (
+                <CheckField key={k} label={c[k]} checked={col[k]} onChange={(on) => update({ ...shown, columns: { ...col, [k]: on } })} />
+              ))}
+            </div>
+          </details>
+          {/* Шаг 105 [Р-230]: обе выгрузки — по фильтру и порядку экрана (шаг 104), у Offers — с колонками Buy Box, если они включены */}
+          <ExportMenu worldId={view.worldId} empty={view.rows.length === 0} items={[
+            { screen: 'offers', label: m.ui.app.screens.products, query: offerParams(offerQuery, bbOn) },
+            { screen: 'offer-competitors', label: m.ui.competition.offersTitle, query: offerParams(offerQuery, false) },
+          ]} />
+          {/* Шаг 95 [Р-217]: массовые операции — кнопкой с Offers; своего пункта меню у них нет */}
+          <a className="button-link" href={href(view.worldId, 'products', 'bulk')}>{p.bulkEdit}</a>
+        </div> : null}
+      </div>
       <p className="subtitle">{m.ui.app.subtitles.products}</p>
       {/* Задача D шага 34: новый тенант без данных видит, ПОЧЕМУ пусто и куда идти, а не пустую таблицу */}
       {view.rows.length === 0 && !filtered ? <p className="notice">{m.ui.onboarding.empty.products} <a href={href(view.worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : null}
@@ -282,35 +336,16 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
         по фильтру и порядку экрана (шаг 104: «что видишь, то и выгружаешь»), у выгрузки Offers — с колонками Buy Box, если они включены
       */}
       {view.rows.length > 0 || filtered ? (
-        <form className="filters toolbar field-toolbar export-bar" onSubmit={(e) => { e.preventDefault(); onOfferQuery?.({ ...offerQuery, q: search.trim() }); }}>
-          {onOfferQuery ? <OfferFilterFields storefronts={view.filters.storefronts} query={offerQuery} onQuery={onOfferQuery} search={search} onSearch={setSearch} /> : null}
-          {/* Строка «заголовки — по-английски» — одна, после обеих выгрузок */}
-          <ExportControl worldId={view.worldId} screen="offers" query={offerParams(offerQuery, bbOn)} empty={view.rows.length === 0} />
-          <ExportControl worldId={view.worldId} screen="offer-competitors" note={false} label={m.ui.export.competitors} query={offerParams(offerQuery, false)} empty={view.rows.length === 0} />
-        </form>
+        onOfferQuery ? <form className="filters toolbar field-toolbar offers-filters" onSubmit={(e) => { e.preventDefault(); onOfferQuery({ ...offerQuery, q: search.trim() }); }}>
+          {/* Шаг R3a: Search, Storefront, Needs attention и «More filters» с остальными полями */}
+          <OfferFilterFields storefronts={view.filters.storefronts} query={offerQuery} onQuery={onOfferQuery} search={search} onSearch={setSearch} layout="offers" />
+        </form> : null
       ) : null}
       {view.matched !== null ? <Help className="section-sub" text={f.matched(view.matched, view.totals.total)} /> : null}
       {/* Шаг 189 (#27, пункт 17): строка выбора держится над таблицей, пока листаются её строки */}
       {withSelection(selectionUi, <>
       {/* Шаг 79: итоги и вид таблицы — в её шапке; колонки выбираются, строки бывают компактными. Шаг 182 (#38): шапка таблицы — на экране, таблица разворачивается */}
-      {reviewList ? reviewList : view.rows.length > 0 ? <TableFrame screen="products" table="offers" lead={<StatusCounters counts={view.counts} />} actions={(
-          <span className="view-options">
-            {/* Шаг 95 [Р-217]: массовые операции — кнопкой с Offers; своего пункта меню у них нет */}
-            <a className="button-link" href={href(view.worldId, 'products', 'bulk')}>{p.bulkEdit}</a>
-            {/* Шаг 199 (#10, #22): плотность строк — три кнопки, нажатая отмечена; выбор помнит браузер */}
-            <span className="density segmented" role="group" aria-label={p.density.label}>
-              {DENSITIES.map((d) => <button key={d} type="button" aria-pressed={shown.density === d} onClick={() => update({ ...shown, density: d })}>{p.density[d]}</button>)}
-            </span>
-            <details className="column-picker">
-              <summary>{p.viewOptions.columns}</summary>
-              <div className="menu">
-                {OPTIONAL_COLUMNS.map((k) => (
-                  <CheckField key={k} label={c[k]} checked={col[k]} onChange={(on) => update({ ...shown, columns: { ...col, [k]: on } })} />
-                ))}
-              </div>
-            </details>
-          </span>
-        )}>
+      {reviewList ? reviewList : view.rows.length > 0 ? <TableFrame screen="products" table="offers" lead={<StatusCounters counts={view.counts} />}>
         <table ref={tableRef} className={`products sticky-end compact density-${shown.density.toLowerCase()}${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}${col.number ? ' with-number' : ''}`}>
           <thead>
             <tr>
@@ -566,13 +601,28 @@ function OffersWithSelection(props: Parameters<typeof ProductsView>[0] & { world
     handOver(worldId, selection);
     location.hash = screen === 'costs' ? href(worldId, 'costs', 'edit') : href(worldId, 'strategies');
   };
+  // Шаг R3a (трек R, эталон Offers): строка выбора — только когда что-то выбрано; до того на её месте подсказка и «Select all N» [Р-140].
+  // Оба вида — в одной клетке сетки слота: высота слота — большего из них, и таблица не сдвигается ни при первой галочке, ни при снятии
+  // последней. Скрытый вид — `inert` и вне дерева доступности
+  const idle = selection.ids.length === 0 && selection.matches.length === 0 && review === null;
+  const matching = view.matched ?? view.totals.total;
   const selectionUi = (
-    <div className="offers-selection">
-      <SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={view.matched ?? view.totals.total} storefronts={view.filters.storefronts}
-        review={review !== null} onReview={(on) => onReview(on ? { offset: 0, limit: LIST_PAGE_DEFAULT } : null)} />
-      <div className="buttons">
-        <button type="button" disabled={(summary?.selected ?? 0) === 0} onClick={() => go('costs')}>{t.toBounds}</button>
-        <button type="button" disabled={(summary?.selected ?? 0) === 0} onClick={() => go('strategies')}>{t.toStrategy}</button>
+    <div className={`selection-slot${idle ? ' is-idle' : ''}`}>
+      <div className="offers-selection selection-idle" aria-hidden={idle ? undefined : true} inert={!idle}>
+        <p className="selection-hint">{t.hint}</p>
+        <div className="buttons">
+          <button type="button" disabled={matching === 0} onClick={() => onSelection(selectAllMatching(selection, filter))}>
+            {Object.keys(filter).length > 0 ? t.selectAllMatching(matching) : t.selectAll(matching)}
+          </button>
+        </div>
+      </div>
+      <div className="offers-selection selection-active" aria-hidden={idle ? true : undefined} inert={idle}>
+        <SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={matching} storefronts={view.filters.storefronts}
+          review={review !== null} onReview={(on) => onReview(on ? { offset: 0, limit: LIST_PAGE_DEFAULT } : null)} />
+        <div className="buttons">
+          <button type="button" disabled={(summary?.selected ?? 0) === 0} onClick={() => go('costs')}>{t.toBounds}</button>
+          <button type="button" disabled={(summary?.selected ?? 0) === 0} onClick={() => go('strategies')}>{t.toStrategy}</button>
+        </div>
       </div>
     </div>
   );

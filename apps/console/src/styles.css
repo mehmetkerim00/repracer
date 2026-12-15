@@ -573,6 +573,40 @@ details.column-picker .menu .check-field { padding: var(--space-1) var(--space-2
 details.column-picker .menu .check-field:hover { background: var(--nav-hover); }
 details.column-picker .menu .check-field > label, .view-options .check-field > label { font-weight: 400; font-size: var(--font-size-sm); }
 td.status-cell .cell + .cell { margin-top: var(--space-1); }
+/*
+ * Шаг R3a (трек R, эталон Offers): ряд заголовка — «Offers» слева, инструменты справа (плотность, «Columns», «Export», массовые операции);
+ * ряд фильтров — Search шире остальных, «More filters» — меню полей у нижнего края ряда; слот строки выбора — оба вида в одной клетке сетки
+ */
+.offers-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-1); }
+.offers-head h2 { margin: 0; }
+.offers-tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.offers-tools .density { margin: 0; }
+.export-menu-wrap { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.export-menu .menu { min-width: 260px; }
+.export-menu .export-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-2); }
+.export-menu .export-row-label { font-size: var(--font-size-sm); }
+.export-menu .export-note { padding: var(--space-1) var(--space-2); }
+/* Поиск шире остальных — только когда ряд идёт строкой (от 768 px); на телефоне ряд — столбцом, и рост по оси столбца растянул бы поле */
+@media (width >= 48rem) { form.offers-filters > .field:first-child { flex: 1 1 18rem; max-width: none; } }
+form.offers-filters > details.more-filters { align-self: flex-end; }
+form.offers-filters > details.more-filters > summary { min-height: var(--control-h); display: inline-flex; align-items: center; }
+/* Ширина меню — по самому длинному значению его полей (шаг 197, #17: значение фильтра не обрезается), не шире экрана */
+details.more-filters .menu { left: 0; right: auto; width: max-content; min-width: 260px; max-width: calc(100vw - 2 * var(--space-4)); gap: var(--space-3); padding: var(--space-3); }
+details.more-filters .menu > .field { min-width: 0; }
+details.more-filters .menu select { width: 100%; }
+.selection-slot { display: grid; }
+.selection-slot > .offers-selection { grid-area: 1 / 1; }
+.selection-slot.is-idle > .selection-active, .selection-slot:not(.is-idle) > .selection-idle { visibility: hidden; }
+.selection-idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); align-self: start; }
+.selection-idle .selection-hint { margin: 0; color: var(--text-2); }
+/* Активный вид — счётчик своей строкой, кнопки — следующей: высота вида не зависит от длины текста счётчика («Nothing selected» против
+   «1 selected · 0 outside current view»), иначе первая галочка переносила кнопки и сдвигала таблицу; бейджи фильтров и предел — ниже кнопок */
+.selection-active { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.selection-active > .selection-bar { display: contents; }
+.selection-active .selection-count { flex-basis: 100%; }
+.selection-active > .buttons { order: 1; }
+.selection-active .selection-badges, .selection-active .selection-bar > .notice { order: 2; flex-basis: 100%; margin: 0; }
+.selection-idle > .buttons { display: flex; gap: var(--space-2); }
 /* шаг 89: колонка «Channel says» (снят с публикации Walmart) — длинная пилюля и пояснение переносятся, стратегия тоже: таблица
    с этой колонкой помещается в рамку при 1440, а без неё вид прежний */
 /* шаг 162 (#27): Health (прежняя колонка заметок канала) — пометки переносятся, а не растягивают таблицу на 1440 */
@@ -1202,7 +1236,7 @@ p.notice.live-blocked { margin: 0; }
   /* окно подтверждения — с полями экрана */
   .confirm { width: calc(100vw - 2 * var(--space-4)); }
   /* элементы касания — не ниже 44px (Primer: минимальная цель касания грубого указателя) */
-  button, select, input:not([type='checkbox']):not([type='radio']):not([type='file']), details.column-picker > summary { min-height: var(--touch-target); }
+  button, select, input:not([type='checkbox']):not([type='radio']):not([type='file']), details.column-picker > summary, form.offers-filters > details.more-filters > summary { min-height: var(--touch-target); }
   details.column-picker > summary { display: inline-flex; align-items: center; }
   button.link { min-height: var(--touch-target); display: inline-flex; align-items: center; }
   .nav-group a, .sidebar .workspace a, a.row-link, a.button-link, .tabs a, p.back a { min-height: var(--touch-target); display: inline-flex; align-items: center; }

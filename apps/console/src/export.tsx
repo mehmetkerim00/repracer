@@ -78,3 +78,58 @@ export function ExportControl({ worldId, screen, query, empty = false, label, no
     </>
   );
 }
+
+/**
+ * Шаг R3a (трек R, эталон Offers): одно меню «Export ▾» в ряду заголовка экрана, когда выгрузок у экрана несколько (Offers: предложения и
+ * конкуренты). Каждая — строкой меню со своими форматами (`data-export` — экран выгрузки), строка «заголовки — по-английски» — одна. Задание,
+ * параметры и права — те же, что у поля `ExportControl` (шаг 104): меняется только место
+ */
+export function ExportMenu({ worldId, items, empty = false }: {
+  worldId: string; items: ReadonlyArray<{ screen: ExportScreen; label: string; query: Readonly<Record<string, string>> }>; empty?: boolean;
+}) {
+  const m = useMessages();
+  const x = m.ui.export;
+  const allowed = useContext(ExportContext);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const start = async (screen: ExportScreen, format: ExportFormat, query: Readonly<Record<string, string>>) => {
+    if (menu.current) menu.current.open = false;
+    setError(null);
+    setJobId(null);
+    setBusy(true);
+    try {
+      const created = await requestJson<JobCreatedResponse>(worldPath(worldId, 'exports'), { method: 'POST', body: { screen, format, query }, locale: m.locale });
+      setJobId(created.jobId);
+    } catch (e) {
+      setError(errorText(e, m));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const why = !allowed ? x.guest : empty ? x.empty : undefined;
+  return (
+    <span className="export-menu-wrap">
+      <details className="column-picker export-menu" ref={menu}>
+        <summary>{x.button}</summary>
+        <div className="menu">
+          {items.map((item) => (
+            <div key={item.screen} className="export-row">
+              <span className="export-row-label">{item.label}</span>
+              <div className="buttons export-formats" data-export={item.screen}>
+                {EXPORT_FORMATS.map((f) => (
+                  <button key={f} type="button" disabled={why !== undefined || busy} title={why} aria-label={`${x.button} ${item.label} ${x[f]}`}
+                    onClick={() => void start(item.screen, f, item.query)}>{x[f]}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <p className={`export-note${allowed ? '' : ' export-blocked'}`}>{allowed ? x.headerNote : x.guest}</p>
+        </div>
+      </details>
+      {error ? <div className="export-progress"><ErrorBox message={error} /></div> : null}
+      {jobId ? <div className="export-progress"><JobProgress worldId={worldId} jobId={jobId} /></div> : null}
+    </span>
+  );
+}

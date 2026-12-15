@@ -2137,6 +2137,16 @@ async function languagesOffered(b: Browser): Promise<string[]> {
   return names;
 }
 
+/**
+ * Шаг R3a (трек R): у строки выбора Offers два вида в одной клетке слота, скрытый — `visibility: hidden`. Текст ВИДИМОГО вида: подсказка
+ * «ничего не выбрано» (`OFFERS_IDLE`) или счётчик выбора; кнопка строки выбора — только видимая
+ */
+const OFFERS_SELECTION_TEXT = `(() => { const box = [...document.querySelectorAll('.offers-selection')].find((x) => x.checkVisibility({ visibilityProperty: true }));
+  return box?.classList.contains('selection-idle') ? 'idle: ' + (box.querySelector('.selection-hint')?.textContent.trim() ?? '') : (box?.querySelector('.selection-count')?.textContent.trim() ?? ''); })()`;
+const OFFERS_IDLE = `idle: ${en.ui.selection.hint}`;
+const visibleButton = (scope: string, label: string) => `(() => { const x = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})]
+  .find((x) => x.textContent.trim() === ${JSON.stringify(label)} && x.checkVisibility({ visibilityProperty: true })); if (!x || x.disabled) return false; x.click(); return true; })()`;
+
 async function waitFor(b: Browser, expression: string, what: string, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!(await b.evaluate<boolean>(expression))) {
@@ -2336,11 +2346,13 @@ test('step 104 (D) [Р-229]: «Export» with CSV and XLSX on every screen with d
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
     await settled(b, route);
   };
+  // Шаг R3a (трек R): на Offers выгрузки — одним меню «Export ▾» в ряду заголовка, без поля ряда фильтров; подпись — кнопка меню
   const control = (screen: string) => `(() => { const g = document.querySelector('[data-export="${screen}"]'); if (!g) return null; const field = g.closest('.field');
+    const menu = field ? null : g.closest('details.export-menu');
     const buttons = [...g.querySelectorAll('button')];
-    return { label: field?.querySelector('.field-label')?.textContent.trim() ?? '', buttons: buttons.map((x) => x.textContent.trim()),
+    return { label: (field ? field.querySelector('.field-label') : menu?.querySelector(':scope > summary'))?.textContent.trim() ?? '', buttons: buttons.map((x) => x.textContent.trim()),
       disabledWhy: buttons.every((x) => x.disabled) ? buttons[0].title : buttons.some((x) => x.disabled) ? 'MIXED' : null,
-      note: (field?.parentElement?.querySelector('.export-note')?.textContent ?? '').trim() }; })()`;
+      note: ((field ? field.parentElement : menu)?.querySelector('.export-note')?.textContent ?? '').trim() }; })()`;
   for (const m of [en, de, es, fr]) {
     if (m !== en) await chooseLanguage(b, en.ui.app.languages[m.locale]);
     for (const [route, screen] of EXPORT_AT) {
@@ -2410,14 +2422,17 @@ test('step 105 (D) [Р-230]: Offers — filter row with two exports, Buy Box col
   };
   await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
   await go('products');
-  const fieldLabels = `[...document.querySelectorAll('form.export-bar .field-label')].map((l) => l.textContent.trim())`;
+  const fieldLabels = `[...document.querySelectorAll('form.offers-filters .field-label')].map((l) => l.textContent.trim())`;
+  const exportMenu = `[...document.querySelectorAll('.offers-tools details.export-menu [data-export]')].map((x) => x.dataset.export)`;
   const headers = `[...document.querySelectorAll('table.products thead th')].map((h) => h.textContent.trim())`;
   for (const m of [en, de, es, fr]) {
     if (m !== en) await chooseLanguage(b, en.ui.app.languages[m.locale]);
     await go('products');
     const p = m.ui.products;
     // Шаг 146 (#34): поле «Needs attention» — после «Repricing»; шаг 170 (#35): «Setup» — после него; шаг 171 (#34): «Money» — после «Setup»
-    assert.deepEqual(await b.evaluate<string[]>(fieldLabels), [p.filters.storefront, p.filters.pricing, p.filters.attention, p.filters.setup, p.filters.money, p.filters.holder, p.filters.search, m.ui.export.button, m.ui.export.competitors], `${m.locale}: the filter row`);
+    // Шаг R3a (трек R, эталон Offers): Search, Storefront, Needs attention на виду, остальные — в «More filters»; обе выгрузки — одним меню
+    assert.deepEqual(await b.evaluate<string[]>(fieldLabels), [p.filters.search, p.filters.storefront, p.filters.attention, p.filters.pricing, p.filters.setup, p.filters.money, p.filters.holder], `${m.locale}: the filter row`);
+    assert.deepEqual(await b.evaluate<string[]>(exportMenu), ['offers', 'offer-competitors'], `${m.locale}: both exports in the «Export» menu`);
     // Колонки Buy Box выключены по умолчанию и есть в выборе Columns
     const shown = await b.evaluate<string[]>(headers);
     // Шаг 148 (#27): один сигнал конкуренции по умолчанию — держатель Buy Box; остальные колонки Buy Box и Maximum price — за «Columns»
@@ -2448,10 +2463,10 @@ test('step 105 (D) [Р-230]: Offers — filter row with two exports, Buy Box col
   await b.evaluate(`(document.querySelectorAll('table.products thead th[aria-sort] button')[1].click(), true)`);
   await waitFor(b, `${sortState}[1] === 'descending'`, 'price sorted descending');
   // Фильтр держателя «нет данных конкурентов» — строка «Showing N of M offers» (шаг 175; было «N of M offers match the filter»)
-  await b.evaluate(`(() => { const s = [...document.querySelectorAll('form.export-bar select')].find((x) => [...x.options].some((o) => o.value === 'NO_DATA'));
+  await b.evaluate(`(() => { const s = [...document.querySelectorAll('form.offers-filters select')].find((x) => [...x.options].some((o) => o.value === 'NO_DATA'));
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'NO_DATA'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await waitFor(b, `/^Showing \\d+ of \\d+ offers$/.test(document.querySelector('.section-sub')?.textContent ?? '')`, 'the page says how many offers it shows');
-  await b.evaluate(`(() => { const s = [...document.querySelectorAll('form.export-bar select')].find((x) => [...x.options].some((o) => o.value === 'NO_DATA'));
+  await b.evaluate(`(() => { const s = [...document.querySelectorAll('form.offers-filters select')].find((x) => [...x.options].some((o) => o.value === 'NO_DATA'));
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ''); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await settled(b, 'filter cleared');
   for (const scheme of ['light', 'dark'] as const) {
@@ -2996,7 +3011,8 @@ test('step 146 (#34): the status line heads every workspace screen in four langu
       await waitFor(b, `document.querySelector('.section-sub') !== null`, `${target.href}: Offers names the filtered count`);
       const matched = await b.evaluate<string>(`document.querySelector('.section-sub').textContent.trim()`);
       assert.equal(matched, en.ui.products.filters.matched(target.n, Number(/of (\d+)/.exec(matched)?.[1] ?? NaN)), `${target.href}: Offers shows the same number as the status line`);
-      assert.notEqual(await b.evaluate<string>(`document.querySelectorAll('.filters select')[2].value`), '', `${target.href}: the «Needs attention» field shows the filter`);
+      // Шаг R3a: поле — по подписи, а не по месту (Search встал первым, часть полей — в «More filters»)
+      assert.notEqual(await b.evaluate<string>(`[...document.querySelectorAll('.filters .field')].find((x) => x.querySelector('.field-label')?.textContent.trim() === ${JSON.stringify(en.ui.products.filters.attention)})?.querySelector('select')?.value ?? ''`), '', `${target.href}: the «Needs attention» field shows the filter`);
     }
     // Телефон (шаг R1b, спека 1.3): строка свёрнута в одну сводку 44 px; нажатие раскрывает записи столбцом; без бокового прокрута
     await b.setViewport(375, 812);
@@ -6202,17 +6218,19 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
     await b.evaluate(`(sessionStorage.setItem(${key('offers.page')}, JSON.stringify({ offset: 0, limit: 5 })), sessionStorage.removeItem(${key('offers.filter')}), true)`);
     await go('products');
     await waitFor(b, `document.querySelectorAll('table.products tbody tr td.pick input.row-check').length === 5`, 'five offers on the first page');
-    const count = () => b.evaluate<string>(`document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? ''`);
-    const waitCount = (text: string, what: string) => waitFor(b, `(document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? '') === ${JSON.stringify(text)}`, what, 10_000);
+    const count = () => b.evaluate<string>(OFFERS_SELECTION_TEXT);
+    const waitCount = (text: string, what: string) => waitFor(b, `${OFFERS_SELECTION_TEXT} === ${JSON.stringify(text)}`, what, 10_000);
     const ticks = () => b.evaluate<boolean[]>(`[...document.querySelectorAll('table.products tbody tr td.pick input.row-check')].map((x) => x.checked)`);
     const tick = (i: number) => b.evaluate(`(document.querySelectorAll('table.products tbody tr td.pick input.row-check')[${i}].click(), true)`);
-    const buttons = () => b.evaluate<boolean[]>(`[...document.querySelectorAll('.offers-selection > .buttons button')].map((x) => x.disabled)`);
-    const press = (label: string) => b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('.offers-selection button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!x || x.disabled) return false; x.click(); return true; })()`);
+    // Шаг R3a: кнопки переходов — у активного вида строки выбора; пока ничего не выбрано, его нет на экране
+    const buttons = () => b.evaluate<boolean[]>(`[...document.querySelectorAll('.selection-active > .buttons button')].filter((x) => x.checkVisibility({ visibilityProperty: true })).map((x) => x.disabled)`);
+    const press = (label: string) => b.evaluate<boolean>(visibleButton('.offers-selection', label));
     const pagerNext = () => b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.ui.feed.next)}); if (!x || x.disabled) return false; x.click(); return true; })()`);
 
     // E1.20: галочка, снятие, счётчик; кнопки переходов — только при выбранном
-    check(await count() === t.counter(0, 0), `nothing selected at first — «${await count()}»`);
-    check((await buttons()).every((d) => d), 'the bounds and strategy buttons wait for a selection');
+    // Шаг R3a (трек R): ничего не выбрано — подсказка и «Select all N» вместо строки выбора; кнопок переходов нет
+    check(await count() === OFFERS_IDLE, `nothing selected at first — the hint — «${await count()}»`);
+    check((await buttons()).length === 0, 'the bounds and strategy buttons appear with a selection');
     await tick(0); await tick(1);
     await waitCount(t.counter(2, 0), 'two ticked');
     check((await ticks()).slice(0, 2).every(Boolean), 'the two rows show ticked');
@@ -6221,8 +6239,8 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
     await waitCount(t.counter(1, 0), 'one unticked');
     check(JSON.stringify((await ticks()).slice(0, 2)) === '[false,true]', 'the unticked row shows unticked');
     await tick(1);
-    await waitCount(t.counter(0, 0), 'all unticked');
-    check((await buttons()).every((d) => d), 'nothing selected — the buttons wait again');
+    await waitCount(OFFERS_IDLE, 'all unticked — the hint is back');
+    check((await buttons()).length === 0, 'nothing selected — the buttons go again');
 
     // E1.21: «Select all matching» — весь каталог, а не страница; отмеченное видно на следующих страницах; снятие там — минус одно
     // Без фильтра кнопка называет весь каталог («Select all 16 offers»), с фильтром — подходящие («Select all N matching»)
@@ -6260,7 +6278,7 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
     check(reviewed === 15, `the review lists every selected offer — ${reviewed}`);
     check(await press(t.reviewBack), '«Show all offers»');
     check(await press(t.clear), '«Clear selection»');
-    await waitCount(t.counter(0, 0), 'cleared');
+    await waitCount(OFFERS_IDLE, 'cleared');
 
     // E1.24: видимые колонки — выбор браузера: «Maximum price» включена, уход на другой экран и возврат — она на месте; выключена — её нет
     const col = en.ui.products.columns.ceiling;
@@ -6331,9 +6349,11 @@ test('step 210: while the selection answer is on its way, a row whose tick depen
     const boxes = (scope: string) => `[...document.querySelectorAll(${JSON.stringify(`${scope} tbody tr td.pick input.row-check`)})]`;
     const state = (scope: string) => b.evaluate<Array<{ label: string; checked: boolean; busy: boolean; disabled: boolean }>>(`${boxes(scope)}.map((x) => ({
       label: x.getAttribute('aria-label'), checked: x.checked, busy: x.getAttribute('aria-busy') === 'true', disabled: x.disabled }))`);
-    const count = (bar: string) => b.evaluate<string>(`document.querySelector(${JSON.stringify(`${bar} .selection-count`)})?.textContent.trim() ?? ''`);
-    const waitCount = (bar: string, text: string, what: string) => waitFor(b, `(document.querySelector(${JSON.stringify(`${bar} .selection-count`)})?.textContent.trim() ?? '') === ${JSON.stringify(text)}`, what, 10_000);
-    const press = (scope: string, label: string) => b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!x || x.disabled) return false; x.click(); return true; })()`);
+    // Шаг R3a: у Offers — текст видимого вида строки выбора
+    const countOf = (bar: string) => (bar === '.offers-selection' ? OFFERS_SELECTION_TEXT : `(document.querySelector(${JSON.stringify(`${bar} .selection-count`)})?.textContent.trim() ?? '')`);
+    const count = (bar: string) => b.evaluate<string>(countOf(bar));
+    const waitCount = (bar: string, text: string, what: string) => waitFor(b, `${countOf(bar)} === ${JSON.stringify(text)}`, what, 10_000);
+    const press = (scope: string, label: string) => b.evaluate<boolean>(visibleButton(scope, label));
     const settledRows = (scope: string, n: number) => `(() => { const x = ${boxes(scope)}; return x.length === ${n} && x.every((c) => c.checked && c.getAttribute('aria-busy') !== 'true' && !c.disabled); })()`;
     // Правило одно: строка, чью галочку решает ответ сервера, пока ответа нет — «занята» (aria-busy) и не кликается; выбранная строка
     // никогда не показана снятой и доступной для клика
@@ -6372,7 +6392,7 @@ test('step 210: while the selection answer is on its way, a row whose tick depen
     await waitCount('.offers-selection', t.counter(14, 0), 'two unticked');
     slowSummary = false;
     check(await press('.offers-selection', t.clear), '«Clear selection»');
-    await waitCount('.offers-selection', t.counter(0, 0), 'cleared');
+    await waitCount('.offers-selection', OFFERS_IDLE, 'cleared');
 
     // Costs & floors (правка границ): «Select all matching» — до ответа строки ждут, а не показаны снятыми
     await go('costs');
@@ -7074,6 +7094,87 @@ test('step R1d (track R, colours): Demo is a neutral pill; a status counter at z
   } finally {
     worldsPatch = null;
     await b.setColorScheme(null);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/*
+ * Шаг R3a (трек R, спека «R3 Offers», эталон Offers): над таблицей — заголовок и справа плотность, «Columns ▾», одно меню «Export ▾»;
+ * один ряд фильтров — Search, Storefront, Needs attention, «More filters» (остальные поля там, их число — в подписи); строка выбора — только
+ * когда что-то выбрано, до того — подсказка и «Select all N» [Р-140], место строки одной высоты — таблица не сдвигается
+ */
+test('step R3a (track R, Offers header): title row with density, Columns and one Export menu; Search · Storefront · Needs attention · More filters; the selection line only after a tick, the table does not move', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const p = en.ui.products;
+  const f = p.filters;
+  const t = en.ui.selection;
+  currentApi = colorsApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(sessionStorage.clear(), localStorage.removeItem('repracer.products.view'), location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+    await settled(b, 'Offers');
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr td.pick input.row-check').length > 1`, 'Offers rows with ticks');
+    const head = await b.evaluate<{ title: string; same: boolean; density: boolean; columns: string; exportMenus: number; exports: string[]; exportFields: number }>(`(() => {
+      const h2 = document.querySelector('.world-content h2'); const tools = document.querySelector('.offers-tools');
+      const a = h2?.getBoundingClientRect(); const c = tools?.getBoundingClientRect();
+      return { title: h2?.textContent.trim() ?? '', same: !!a && !!c && Math.abs((a.top + a.bottom) / 2 - (c.top + c.bottom) / 2) < a.height,
+        density: !!tools?.querySelector('.density'), columns: tools?.querySelector('details.column-picker:not(.export-menu) > summary')?.textContent.trim() ?? '',
+        exportMenus: document.querySelectorAll('.world-content details.export-menu').length,
+        exports: [...(tools?.querySelectorAll('details.export-menu [data-export]') ?? [])].map((x) => x.dataset.export),
+        exportFields: [...document.querySelectorAll('.world-content .field-label')].filter((l) => l.textContent.trim() === ${JSON.stringify(en.ui.export.competitors)}).length };
+    })()`);
+    check(head.title === p.title && head.same, `the title and the tools on one row — ${JSON.stringify(head)}`);
+    check(head.density && head.columns === p.viewOptions.columns, `density and «Columns» in the title row — ${JSON.stringify(head)}`);
+    check(head.exportMenus === 1 && JSON.stringify(head.exports) === JSON.stringify(['offers', 'offer-competitors']) && head.exportFields === 0, `one «Export» menu with both exports — ${JSON.stringify(head)}`);
+    const row = await b.evaluate<{ shown: string[]; more: string; inside: string[] }>(`(() => {
+      const form = document.querySelector('.world-content form.filters'); const more = form?.querySelector('details.more-filters');
+      return { shown: [...(form?.querySelectorAll('.field-label') ?? [])].filter((l) => !more?.contains(l)).map((l) => l.textContent.trim()),
+        more: more?.querySelector(':scope > summary')?.textContent.trim() ?? '',
+        inside: [...(more?.querySelectorAll('.field-label') ?? [])].map((l) => l.textContent.trim()) };
+    })()`);
+    check(JSON.stringify(row.shown) === JSON.stringify([f.search, f.storefront, f.attention]), `the filter row: Search, Storefront, Needs attention — ${row.shown.join(' | ')}`);
+    check(row.more === p.moreFilters(0) && JSON.stringify(row.inside) === JSON.stringify([f.pricing, f.setup, f.money, f.holder]), `«More filters» holds the rest — ${row.more}: ${row.inside.join(' | ')}`);
+    // Заданный в «More filters» фильтр не прячется: подпись называет их число
+    if (row.more) {
+      await b.evaluate(`(() => { const d = document.querySelector('details.more-filters'); d.open = true; const sel = [...d.querySelectorAll('select')][1];
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, [...sel.options].filter((o) => o.value)[0].value); sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      await waitFor(b, `document.querySelector('details.more-filters > summary')?.textContent.trim() === ${JSON.stringify(p.moreFilters(1))}`, '«More filters · 1»');
+      await b.evaluate(`(() => { const sel = [...document.querySelectorAll('details.more-filters select')][1];
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, ''); sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      await waitFor(b, `document.querySelector('details.more-filters > summary')?.textContent.trim() === ${JSON.stringify(p.moreFilters(0))}`, 'the filter cleared');
+      await waitFor(b, `document.querySelectorAll('table.products tbody tr td.pick input.row-check').length > 1`, 'Offers rows again');
+    }
+    // Строка выбора — только после галочки; до того — подсказка и «Select all N»; верх таблицы на месте
+    const sel = () => b.evaluate<{ count: string | null; hint: string; selectAll: boolean; top: number }>(`(() => {
+      // Видимый вид строки выбора (у слота R3a два вида в одной клетке, скрытый — visibility: hidden)
+      const box = [...document.querySelectorAll('.offers-selection')].find((x) => x.checkVisibility({ visibilityProperty: true })); const count = box?.querySelector('.selection-count');
+      return { count: count ? count.textContent.trim() : null, hint: box?.querySelector('.selection-hint')?.textContent.trim() ?? '',
+        selectAll: [...(box?.querySelectorAll('button') ?? [])].some((x) => x.textContent.trim() === ${JSON.stringify(t.selectAll(16))} && !x.disabled),
+        top: Math.round(document.querySelector('table.products').getBoundingClientRect().top + scrollY) };
+    })()`);
+    const idle = await sel();
+    check(idle.count === null && idle.hint === t.hint && idle.selectAll, `nothing selected: the hint and «${t.selectAll(16)}», no counter — ${JSON.stringify(idle)}`);
+    await b.evaluate(`(document.querySelectorAll('table.products tbody tr td.pick input.row-check')[0].click(), true)`);
+    await waitFor(b, `(document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? '') === ${JSON.stringify(t.counter(1, 0))}`, 'one ticked', 10_000);
+    const picked = await sel();
+    check(Math.abs(picked.top - idle.top) <= 1, `the table does not move when the selection line appears — ${idle.top} → ${picked.top}`);
+    await b.evaluate(`(document.querySelectorAll('table.products tbody tr td.pick input.row-check')[0].click(), true)`);
+    await waitFor(b, `!document.querySelectorAll('table.products tbody tr td.pick input.row-check')[0].checked`, 'unticked', 10_000);
+    await new Promise((r) => setTimeout(r, 500));
+    const back = await sel();
+    check(back.count === null && back.hint === t.hint, `untick: the hint is back — ${JSON.stringify(back)}`);
+    check(Math.abs(back.top - idle.top) <= 1, `the table does not move when the selection line goes — ${idle.top} → ${back.top}`);
+    assert.deepEqual(problems, [], problems.join('\n'));
+  } finally {
+    await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
