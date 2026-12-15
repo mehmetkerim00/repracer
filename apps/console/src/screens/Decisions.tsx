@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import type { DecisionListItem, DecisionTrace, StepStatus } from '@repracer/console-model';
+import type { DecisionListItem, DecisionTrace, StepStatus, Tone } from '@repracer/console-model';
 import { useResource, worldPath } from '../api.ts';
 import { Badge, commonZone, Gaps, href, Load, NotFound, ReasonLine, receiptBack, useMessages, When, WhenHead, UnitName } from '../components.tsx';
-import { Icon } from '../icons.tsx';
+import { Icon, Octicon } from '../icons.tsx';
 import { CompetitorTable } from './Competition.tsx';
 import { ColHead, EmptyInFrame, TableFrame, type TableScreen } from '../table-frame.tsx';
 
 const STATUS_TONE: Readonly<Record<StepStatus, string>> = { OK: 'ok', STOP: 'stop', WARN: 'warn', SKIPPED: 'off', UNKNOWN: 'unknown' };
 /** Шаг 81: знак исхода в карточке итога — по тону решения */
-const VERDICT_ICON: Readonly<Record<string, string>> = { ok: 'check', warn: 'shieldCheck', stop: 'x', off: 'equal', unknown: 'help', progress: 'activity' };
+// Снимки после R1a: знак — у каждого тона (`Record<Tone, …>` — новый тон без знака не соберётся); тень — глаз Octicons, как пилюля тени
+const VERDICT_ICON: Readonly<Record<Tone, string>> = { ok: 'check', warn: 'shieldCheck', stop: 'x', off: 'equal', unknown: 'help', progress: 'activity', shadow: 'eye' };
 
 export function DecisionsView({ worldId, items, frame }: { worldId: string; items: readonly DecisionListItem[]; frame?: TableScreen }) {
   const m = useMessages();
@@ -75,7 +76,7 @@ export function TraceView({ trace, embedded = false }: { trace: DecisionTrace; e
         цены теми же сводками, что у станций. Распродажа (шаг 102) — своей строкой, как была
       */}
       <section className={`verdict verdict-${trace.tone}`}>
-        <span className="verdict-icon"><Icon name={VERDICT_ICON[trace.tone] ?? 'help'} size={22} /></span>
+        <span className="verdict-icon">{trace.tone === 'shadow' ? <Octicon name="eye" size={22} /> : <Icon name={VERDICT_ICON[trace.tone] ?? 'help'} size={22} />}</span>
         <div className="verdict-body">
           {trace.headlinePrice ? <div className="verdict-price">{trace.headlinePrice}</div> : null}
           {/* Шаг 137 (BUG-03): статус решения — тем же словом, что строка Protections и журнала решений */}
