@@ -6562,6 +6562,23 @@ test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, m
           if (view && !got.shown.includes('bbPrice')) problems.push(`${label}: the Buy Box price column is not shown (${got.shown})`);
           for (const o of got.out) problems.push(`${width}, ${label}, scrolled to the ${at}: ${o}`);
         }
+        // Граница группы — на экране, а не только в стиле: пиксель у края (снаружи и внутри) отличается от фона группы и тогда, когда
+        // слева от края лежит затухание (непрозрачный конец затухания закрывал наружную тень ячейки — граница пропадала ровно при разрезе)
+        await b.evaluate(`(() => { const w = document.querySelector('table.products').closest('.table-wrap'); w.scrollLeft = 0; w.dispatchEvent(new Event('scroll')); return new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(() => d(true)))); })()`);
+        await b.mouseMove(1, 1);
+        const edges = await b.evaluate<{ x: number; y: number; bg: string; fade: string }[]>(`[...document.querySelectorAll('table.products tbody tr')].filter((tr) => tr.getBoundingClientRect().top + 6 < innerHeight).slice(0, 3).map((tr) => {
+          const pin = tr.querySelector('td.pin-start'); const r = pin.getBoundingClientRect();
+          return { x: Math.round(r.left), y: Math.round(r.top) + 4, bg: getComputedStyle(pin).backgroundColor, fade: getComputedStyle(document.querySelector('table.products')).getPropertyValue('--pin-fade') };
+        })`);
+        for (const e of edges) {
+          const bg = (/rgba?\(([^)]*)\)/.exec(e.bg)?.[1] ?? '').split(',').slice(0, 3).map(Number);
+          let best = 0;
+          for (const x of [e.x - 1, e.x]) {
+            const px = await b.pixel(x, e.y);
+            best = Math.max(best, px.reduce((sum, v, k) => sum + Math.abs(v - bg[k]!), 0));
+          }
+          if (best < 20) problems.push(`${width}, ${label}: the edge of the pinned group is not visible at x ${e.x}, y ${e.y} — the pixels match the group background ${e.bg} (fade ${e.fade || 'none'})`);
+        }
       }
       await b.setViewport(1440, 900);
     }

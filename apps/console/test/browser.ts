@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { inflateSync } from 'node:zlib';
 import { join } from 'node:path';
 
 /**
@@ -40,6 +41,11 @@ export interface Browser {
   mouseDrag(fromX: number, fromY: number, toX: number, toY: number): Promise<void>;
   /** Шаг 109: снимок видимой части окна в JPEG — для доказательств шага (смоук пишет их, только когда задан каталог снимков) */
   screenshot(): Promise<Buffer>;
+  /**
+   * Шаг 213.2: цвет одного нарисованного пикселя окна [r, g, b] — то, что видит глаз, а не вычисленный стиль (линия, закрытая чужим
+   * слоем, в стиле есть, на экране — нет). Снимок PNG 1×1 по протоколу; у одной точки фильтры PNG не меняют значения
+   */
+  pixel(x: number, y: number): Promise<[number, number, number]>;
   /** Шаг 184.1: стереть куки браузера — выбор языка (`repracer_locale`) не переходит из теста в тест */
   clearCookies(): Promise<void>;
   /** Исключения страницы и вызовы console.error с начала работы */
@@ -129,6 +135,26 @@ export async function launchBrowser(): Promise<Browser> {
     async screenshot() {
       const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
       return Buffer.from(String((r.result as { data?: string } | undefined)?.data ?? ''), 'base64');
+    },
+    async pixel(x, y) {
+      const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: Math.floor(x), y: Math.floor(y), width: 1, height: 1, scale: 1 } });
+      const png = Buffer.from(String((r.result as { data?: string } | undefined)?.data ?? ''), 'base64');
+      const idat: Buffer[] = [];
+      let channels = 0;
+      for (let off = 8; off + 8 <= png.length;) {
+        const len = png.readUInt32BE(off);
+        const type = png.toString('ascii', off + 4, off + 8);
+        const data = png.subarray(off + 8, off + 8 + len);
+        if (type === 'IHDR') {
+          if (data.readUInt32BE(0) !== 1 || data.readUInt32BE(4) !== 1 || data[8] !== 8) throw new Error('pixel: expected an 8-bit 1×1 PNG');
+          channels = data[9] === 6 ? 4 : data[9] === 2 ? 3 : 0;
+        }
+        if (type === 'IDAT') idat.push(data);
+        off += 12 + len;
+      }
+      if (!channels) throw new Error('pixel: unexpected PNG colour type');
+      const raw = inflateSync(Buffer.concat(idat));
+      return [raw[1]!, raw[2]!, raw[3]!];
     },
     text,
     async waitText(needle, timeoutMs = 60_000) {

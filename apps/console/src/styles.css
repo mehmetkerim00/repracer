@@ -575,7 +575,8 @@ table.products td.health .badge { white-space: normal; max-width: 100%; border-r
   table.products.sticky-end th[data-col=health] { z-index: 3; }
   /* Шаг 213.2 (решение владельца): закреплённая группа (Health и Actions, без Health — Actions) — непрозрачный фон строки, заметная граница
      и затухание слева: колонка, которую край группы режет, видна только под затуханием — обрезанное число не читается как целое */
-  table.products.sticky-end .pin-start { --pin-bg: var(--surface); background: var(--pin-bg); box-shadow: -1px 0 0 var(--border); }
+  /* Граница — внутри ячейки (inset): наружную тень закрывал непрозрачный конец затухания, и линии не было ровно при разрезе колонки */
+  table.products.sticky-end .pin-start { --pin-bg: var(--surface); background: var(--pin-bg); box-shadow: inset 1px 0 0 var(--border); }
   table.products.sticky-end th.pin-start { --pin-bg: var(--surface-muted); }
   table.products.sticky-end tbody tr:hover td.pin-start { --pin-bg: var(--surface-muted); }
   table.products.sticky-end tbody tr.attention > td.pin-start { --pin-bg: var(--attention-row-bg); }
