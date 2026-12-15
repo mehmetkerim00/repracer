@@ -1386,6 +1386,8 @@ export const de: Messages = {
       competitorBadge: 'Wettbewerbsdaten',
       floorHint: 'der höchste Wert aus Mindestpreis, Mindestmargen-Untergrenze und Gewinnschwelle',
       why: 'Warum dieser Preis', bounds: 'Grenzen und Untergrenze', noDecisions: 'Noch keine Entscheidungen', moreActions: 'Weitere Aktionen für dieses Angebot', enable: 'Aktivieren',
+      /** Шаг R3c (трек R): главное действие строки без себестоимости — ввод на странице пола (шаг 187) */
+      addCost: 'Kosten erfassen',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
       noUnitCost: 'Keine Stückkosten',

@@ -1440,6 +1440,8 @@ export const fr: Messages = {
       competitorBadge: 'données de la concurrence',
       floorHint: 'le plus élevé entre votre prix minimum, votre plancher de marge et votre seuil de rentabilité',
       why: 'Pourquoi ce prix', bounds: 'Limites et plancher', noDecisions: 'Pas encore de décision', moreActions: 'Autres actions pour cette offre', enable: 'Activer',
+      /** Шаг R3c (трек R): главное действие строки без себестоимости — ввод на странице пола (шаг 187) */
+      addCost: 'Ajouter le coût',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
       noUnitCost: 'Pas de coût unitaire',
