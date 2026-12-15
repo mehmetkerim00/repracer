@@ -7178,3 +7178,82 @@ test('step R3a (track R, Offers header): title row with density, Columns and one
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/*
+ * Шаг R3b (трек R, спека «R3 Offers»): каждая строка Offers — одна линия; длинное название и держатель Buy Box — «…» и полный текст
+ * подсказкой при наведении и фокусе; статус — пилюлей, пояснение — подсказкой; пол — суммой, источник — подсказкой; заголовки — одной
+ * строкой; деньги не обрезаются никогда. Колонку действий делает R3c — её здесь не меряем
+ */
+test('step R3b (track R, Offers rows): every cell one line, headers one line, money never cut; long names end with … and show in full on focus; status and floor explain themselves on focus', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = colorsApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  // Число линий текста в элементе: различные верхние края прямоугольников текста (подсказки и закрытые «Details» не в счёт)
+  const LINES = `((el) => { const tops = []; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (!n.textContent.trim() || n.parentElement.closest('.tip, details:not([open]) > :not(summary)')) continue;
+      const r = document.createRange(); r.selectNodeContents(n); for (const x of r.getClientRects()) { if (x.width > 0 && !tops.some((t) => Math.abs(t - x.top) < 6)) tops.push(x.top); } }
+    return tops.length; })`;
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const density of ['COMPACT', 'STANDARD', 'COMFORTABLE'] as const) {
+        await b.evaluate(`(sessionStorage.clear(), localStorage.setItem('repracer.products.view', JSON.stringify({ density: ${JSON.stringify(density)} })), location.hash = '#/workspaces', true)`);
+        await settled(b, 'workspaces');
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+        await settled(b, 'Offers');
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 1`, 'Offers rows');
+        const seen = await b.evaluate<{ cells: string[]; heads: string[]; money: string[] }>(`(() => {
+          const lines = ${LINES};
+          const heads = [...document.querySelectorAll('table.products thead th')].map((th) => ({ t: th.textContent.trim(), n: lines(th) })).filter((h) => h.t && h.n > 1).map((h) => h.t + ': ' + h.n);
+          const cols = [...document.querySelectorAll('table.products thead th')].map((th) => th.textContent.trim());
+          const cells = [];
+          for (const tr of document.querySelectorAll('table.products tbody tr')) {
+            [...tr.cells].forEach((td, i) => { if (td.classList.contains('pick') || td.classList.contains('actions')) return; const n = lines(td); if (n > 1) cells.push((cols[i] || '#' + i) + ' «' + td.innerText.replace(/\\s+/g, ' ').trim().slice(0, 40) + '»: ' + n + ' lines'); });
+          }
+          const money = [...document.querySelectorAll('table.products tbody td.num')].filter((td) => td.scrollWidth > td.clientWidth + 1 || /…/.test(td.innerText) || getComputedStyle(td).textOverflow === 'ellipsis').map((td) => td.innerText.trim());
+          return { cells: [...new Set(cells)].slice(0, 8), heads, money };
+        })()`);
+        check(seen.cells.length === 0, `${scheme} ${density}: every cell one line — ${seen.cells.join(' | ')}`);
+        check(seen.heads.length === 0, `${scheme} ${density}: headers one line — ${seen.heads.join(' | ')}`);
+        check(seen.money.length === 0, `${scheme} ${density}: money is never cut — ${seen.money.join(' | ')}`);
+      }
+    }
+    await b.setColorScheme('light');
+    await b.emulateFocus(true);
+    // Название: «…» стилем, полный текст — подсказкой по фокусу; статус и пол — пояснение подсказкой по фокусу
+    const tips = await b.evaluate<{ name: { ellipsis: boolean; tip: string; full: string; shown: boolean } | null; status: { tip: string; shown: boolean } | null; floor: { tip: string; shown: boolean } | null }>(`(() => {
+      const row = document.querySelector('table.products tbody tr');
+      const shownOf = (host) => { host.focus(); const tip = host.querySelector(':scope > .tip'); const s = tip && getComputedStyle(tip); const ok = !!s && s.opacity === '1' && s.clipPath === 'none'; host.blur(); return ok; };
+      const nameHost = row.querySelector('td.offer .tip-host'); const clip = nameHost?.querySelector('.clip');
+      const statusHost = row.querySelector('td.status-cell .tip-host'); const floorHost = row.querySelector('td.floor .tip-host');
+      return {
+        name: nameHost ? { ellipsis: !!clip && getComputedStyle(clip).textOverflow === 'ellipsis' && getComputedStyle(clip).whiteSpace === 'nowrap', tip: nameHost.querySelector('.tip')?.textContent.trim() ?? '', full: row.querySelector('td.offer .unit-title')?.textContent.trim() ?? '', shown: shownOf(nameHost) } : null,
+        status: statusHost ? { tip: statusHost.querySelector('.tip')?.textContent.trim() ?? '', shown: shownOf(statusHost) } : null,
+        floor: floorHost ? { tip: floorHost.querySelector('.tip')?.textContent.trim() ?? '', shown: shownOf(floorHost) } : null,
+      };
+    })()`);
+    check(!!tips.name && tips.name.ellipsis && tips.name.full.length > 0 && tips.name.tip.includes(tips.name.full) && tips.name.shown, `the offer name ends with … and shows in full on focus — ${JSON.stringify(tips.name)}`);
+    check(!!tips.status && tips.status.tip.length > 0 && tips.status.shown, `the status pill explains itself on focus — ${JSON.stringify(tips.status)}`);
+    check(!!tips.floor && tips.floor.tip.length > 0 && tips.floor.shown, `the floor amount explains its source on focus — ${JSON.stringify(tips.floor)}`);
+    // Наведение — настоящим курсором: подсказка названия видна, пока курсор над ячейкой
+    const at = await b.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector('table.products tbody tr td.offer .tip-host').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; })()`);
+    await b.mouseMove(at.x, at.y);
+    check(await b.evaluate<boolean>(`getComputedStyle(document.querySelector('table.products tbody tr td.offer .tip-host > .tip')).opacity === '1'`), 'the offer name shows in full on hover');
+    await b.mouseMove(1, 1);
+    assert.deepEqual(problems, [], problems.join('\n'));
+  } finally {
+    await b.emulateFocus(false);
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});

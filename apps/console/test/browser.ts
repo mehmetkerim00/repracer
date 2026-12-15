@@ -37,6 +37,8 @@ export interface Browser {
   setColorScheme(scheme: 'light' | 'dark' | null): Promise<void>;
   /** Шаг 100 (B): настоящее движение мыши в точку окна — состояние :hover, которого синтетическое событие страницы не даёт */
   mouseMove(x: number, y: number): Promise<void>;
+  /** Шаг R3b: окно считается в фокусе (безголовый Chrome без этого не ставит `:focus` элементу, получившему `focus()`) */
+  emulateFocus(enabled: boolean): Promise<void>;
   /** Шаг 183: настоящее перетаскивание левой кнопкой мыши из точки в точку окна — события указателя, а не синтетика страницы */
   mouseDrag(fromX: number, fromY: number, toX: number, toY: number): Promise<void>;
   /** Шаг 109: снимок видимой части окна в JPEG — для доказательств шага (смоук пишет их, только когда задан каталог снимков) */
@@ -122,6 +124,7 @@ export async function launchBrowser(): Promise<Browser> {
     async open(url) { await send('Page.navigate', { url }); },
     async setViewport(width, height) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); },
     async mouseMove(x, y) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); },
+    async emulateFocus(enabled) { await send('Emulation.setFocusEmulationEnabled', { enabled }); },
     async mouseDrag(fromX, fromY, toX, toY) {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: fromX, y: fromY });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: fromX, y: fromY, button: 'left', buttons: 1, clickCount: 1 });

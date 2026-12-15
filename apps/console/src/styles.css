@@ -1759,3 +1759,33 @@ table.products:is(.density-compact, .density-standard) td.status-cell .cell { mi
 /* Standard: пилюля Health — одной строкой (поле не уже 10rem), «Details» — под ней; «No unit cost» у маржи переносится */
 table.products.density-standard td.health { min-width: 10rem; }
 table.products.density-standard td.margin.empty-value { white-space: normal; min-width: 4rem; }
+/*
+ * Шаг R3b (трек R, спека «R3 Offers»): строка Offers — одна линия в любой плотности (плотность — отступы); длинное название и держатель
+ * Buy Box — «…», полный текст — подсказкой; деньги — без переноса и без «…». Подсказка ячейки (`Tip`) — при наведении и фокусе
+ */
+.tip-host { position: relative; display: inline-flex; align-items: center; max-width: 100%; vertical-align: middle; border-radius: var(--radius-sm); }
+.tip-host:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.tip {
+  position: absolute; left: 0; top: calc(100% + var(--space-1)); z-index: 30; width: max-content; max-width: 20rem; padding: var(--space-1) var(--space-2);
+  background: var(--surface); color: var(--text); border: var(--border-width) solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  font-family: var(--font); font-size: var(--font-size-sm); font-weight: var(--weight-normal); line-height: var(--line-height); white-space: normal; text-align: left;
+  opacity: 0; clip-path: inset(50%); pointer-events: none;
+}
+.tip-host:is(:hover, :focus) > .tip { opacity: 1; clip-path: none; }
+td.num .tip { left: auto; right: 0; }
+/* Закреплённые ячейки — свой слой (sticky с z-index): ячейка с открытой подсказкой — над соседними строками */
+table.products td:has(.tip-host:is(:hover, :focus)) { z-index: 3; }
+table.products td:not(.offer, .health, .actions, .pick):has(.tip-host:is(:hover, :focus)) { position: relative; }
+table.products thead th { white-space: nowrap; }
+table.products td:is(.offer, .status-cell, .num, .health, .strategy, .bb-holder, .margin) { white-space: nowrap; }
+table.products.density-standard td.margin.empty-value { white-space: nowrap; }
+table.products .offer-line { display: flex; align-items: center; gap: var(--space-2); max-width: 24rem; }
+table.products .offer-line .unit-name { min-width: 0; }
+table.products .clip { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.products .offer-line > .product-ref { margin-top: 0; flex: none; }
+table.products td.bb-holder .clip { max-width: 12rem; }
+table.products td.status-cell .tip-host + .tip-host { margin: 0 0 0 var(--space-1); }
+table.products td.status-cell .tip.cell-detail, table.products td.floor .tip.floor-parts { display: block; margin: 0; min-width: 0; color: var(--text); }
+table.products td.health .badge { white-space: nowrap; max-width: none; }
+table.products details.health-details:not([open]) { display: inline-block; vertical-align: middle; margin: 0 0 0 var(--space-1); }
+table.products details.health-details[open] { white-space: normal; }
