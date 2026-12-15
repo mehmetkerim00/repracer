@@ -303,7 +303,7 @@ test('step 171 (#34): Overview — the database causes equal the rule over the s
   for (const live of worlds) {
     if (!live.store.consoleCatalogFacts) continue;
     const api = (path: string) => `/api/worlds/${encodeURIComponent(live.id)}/${path}`;
-    const view = (await both(api('overview'))) as OverviewView;
+    const view = (await both(api('overview?period=24h'))) as OverviewView;
     seen.worlds += 1;
     // Правило над строками журнала: все решения буфера, предыдущее — по (момент, номер) предложения
     const since = new Date(Date.parse(live.clock.iso()) - 24 * 3_600_000).toISOString();
@@ -326,11 +326,11 @@ test('step 171 (#34): Overview — the database causes equal the rule over the s
       assert.equal(page.page.total, g.decisions, `${live.id} ${g.cause}: the group is the journal of that cause`);
       seen.groups += 1; seen.causes.add(g.cause);
     }
-    // Шаг 214 (D-07): распродажа — под «Worth knowing», число и выборка те же. Шаг 216 (изменённое ожидание): цена ниже безубыточности —
-    // причина строки состояния, её ссылка — выборка «Needs attention»; каждая строка карточки — выборка, куда ведёт
-    for (const line of [...view.action.items, ...view.action.worth]) {
+    // Шаг 214 (D-07): распродажа — под «Worth knowing», число и выборка те же. Шаг 216: цена ниже безубыточности — причина строки состояния,
+    // её ссылка — выборка «Needs attention». Шаг R2: строки — «Needs you» и «Worth knowing»; каждая строка с числом — выборка, куда ведёт
+    for (const line of [...view.needs.items, ...view.worth]) {
       const query = line.target[1] === 'filter' ? line.target[2]! : line.target[1] === 'attention' ? `attention=${line.target[2]}` : null;
-      if (query === null) continue;
+      if (query === null || line.count === null) continue;
       const page = (await both(api(`products?offset=0&limit=1&${query}`))) as ProductListView;
       assert.equal(page.page.total, line.count, `${live.id}: ${query} is the Offers selection it links to`);
       if (/money=|BELOW_BREAK_EVEN/.test(query)) seen.money += 1;

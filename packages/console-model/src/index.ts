@@ -63,5 +63,5 @@ export { AGEING_SECONDS, ATTENTION_FILTERS, ATTENTION_REASONS, attentionCounts, 
   type AttentionCounts, type AttentionFilter, type AttentionReason, type FreshnessLevel, type FreshnessRow, type StatusLineInput, type StatusLineView, type StatusMode } from './status-line.ts';
 export { unchangedView, type UnchangedState, type UnchangedView } from './unchanged.ts';
 export { readinessFactsOf, readinessView, setupGaps, type AccountReadiness, type ReadinessAccountInput, type ReadinessClass, type ReadinessCode, type ReadinessInput, type ReadinessItem, type ReadinessLink, type ReadinessView } from './readiness.ts';
-export { moneyCounts, moneyExceptions, overviewView, type OverviewCauseGroup, type OverviewInput, type OverviewLayout, type OverviewLine, type OverviewView } from './overview.ts';
+export { moneyCounts, moneyExceptions, overviewView, OVERVIEW_PERIODS, type OverviewCauseGroup, type OverviewInput, type OverviewItem, type OverviewKpi, type OverviewLayout, type OverviewLine, type OverviewPeriod, type OverviewView } from './overview.ts';
 export { canPickMore, FILTER_KEYS, filterParamsOf, MAX_MATCHES, MAX_PICKED, NO_SELECTION, parseOfferSelection, removeMatch, sameFilter, selectAllMatching, selectionEmpty, toggleOffer, type OfferFilterParams, type OfferSelection } from './selection.ts';

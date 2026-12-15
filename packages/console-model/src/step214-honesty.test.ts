@@ -26,21 +26,24 @@ const statusInput = (over: Partial<StatusLineInput> = {}): StatusLineInput => ({
 });
 const overviewInput = (money: { CLEARANCE: number; BELOW_BREAK_EVEN: number }): OverviewInput => ({
   worldId: 'w', period: { preset: '24h' }, status: statusLineView(statusInput(), en), causes: [], dangerous: 0, money,
+  // Шаг R2 (трек R): Overview по эталону — окно периода, KPI и чеклист; здесь не нужны, пустыми
+  now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' }, visit: null, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null,
 });
 
 test('step 214 (D-07): the status line says nothing needs attention — «What needs action?» does not list clearance; clearance is under «Worth knowing»', () => {
   const st = statusLineView(statusInput(), en);
   assert.equal(st.attention.text, en.ui.statusLine.nothing, 'the status line: nothing needs attention');
   const v = overviewView(overviewInput({ CLEARANCE: 1, BELOW_BREAK_EVEN: 0 }), en);
-  assert.deepEqual(v.action.items.map((x) => x.text), [], 'clearance is on purpose — not an action');
-  assert.equal(v.action.empty, en.ui.overview.noAction, 'the card says what the status line says');
-  assert.deepEqual(v.action.worth.map((x) => [x.text, x.target]), [[en.ui.overview.money.CLEARANCE(1), ['products', 'filter', 'money=CLEARANCE']]],
+  // Шаг R2 (изменённое ожидание, имена эталона): «What needs action?» — «Needs you», «Worth knowing» — свой список модели
+  assert.deepEqual(v.needs.items.map((x) => x.text), [], 'clearance is on purpose — not an action');
+  assert.equal(v.needs.empty, en.ui.overview.needsEmpty, 'the card says what the status line says');
+  assert.deepEqual(v.worth.map((x) => [x.text, x.target]), [[en.ui.overview.money.CLEARANCE(1), ['products', 'filter', 'money=CLEARANCE']]],
     'clearance stays visible, with its count and link, under «Worth knowing»');
   // Контроль: цена ниже безубыточности — действие, остаётся в «What needs action?»
   // Шаг 216 (изменённое ожидание, решение владельца): цена ниже безубыточности — причина строки состояния; карточка говорит её словами строки
   const below = overviewView({ ...overviewInput({ CLEARANCE: 0, BELOW_BREAK_EVEN: 2 }),
     status: statusLineView(statusInput({ attention: { any: 2, byReason: { ...NONE.byReason, BELOW_BREAK_EVEN: 2 } } }), en) }, en);
-  assert.deepEqual([below.action.items.map((x) => x.text), below.action.worth.length], [[`2 ${en.ui.statusLine.reasonNames.BELOW_BREAK_EVEN}`], 0]);
+  assert.deepEqual([below.needs.items.map((x) => x.text), below.worth.length], [[`2 ${en.ui.statusLine.reasonNames.BELOW_BREAK_EVEN}`], 0]);
   for (const l of LOCALES) {
     const m = messagesFor(l);
     assert.ok(m.ui.overview.worthTitle.length > 0, `${l}: the «Worth knowing» title`);

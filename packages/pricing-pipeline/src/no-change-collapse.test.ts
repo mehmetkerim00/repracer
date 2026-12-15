@@ -101,6 +101,13 @@ test('step 116 [Р-241]: a repeated reason writes one row and counts; the compet
   // Счётчик предложения считает оценки, как плитки: две строки, 4 повтора в строке и 2 в живой — 8 оценок (красный прогон суток демо: 29 вместо 720)
   const [stats] = await h.store.scopeDecisionStats('t', ['ws-1']);
   assert.deepEqual([stats!.latestDecisionId, stats!.decisions], [h.store.decisions.at(-1)!.decisionId, 8], 'the offer counts evaluations; the latest row is still the row');
+  // Шаг R2 (трек R): карточка «Price checks» Overview — тем же правилом: строки, их повторы и повторы открытой строки; окно без открытых
+  // повторов их не считает; график — строки с их повторами
+  const all = await h.store.priceChecks('t', '2000-01-01T00:00:00.000Z' as never, '2100-01-01T00:00:00.000Z' as never);
+  assert.equal(all.checks, 8, 'the window holds the eight checks of the offer');
+  assert.equal(all.byHour.reduce((n, x) => n + x.checks, 0), 6, 'the chart: two rows and the four repeats the second row carries');
+  const early = await h.store.priceChecks('t', '2000-01-01T00:00:00.000Z' as never, at(5) as never);
+  assert.equal(early.checks, 1, 'before the open repeats: only the first row');
 });
 
 test('step 116 [Р-241]: the daily pulse writes a row even when nothing changed; a bound change and a price change write at once and reset the state', async () => {

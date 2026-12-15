@@ -176,3 +176,25 @@ test('step 116 [Р-241, Р-219]: the raise timer counts from the last check, not
   assert.ok(!(await due(20)).includes(live.ids.dbId('ws-4')), 'checked ten minutes ago: the period has not passed since the check');
   assert.ok((await due(26)).includes(live.ids.dbId('ws-4')), 'positive control: a period after the last check the timer is due');
 });
+
+/**
+ * Шаг R2 (трек R): карточка «Price checks» Overview — проверки цены окна с повторами [Р-241] тем же выражением, что плитка тени,
+ * но и в тени, и в бою. За всё окно — ровно сумма проверок по предложениям (`scopeDecisionStats`); у тенанта, где всё в тени, —
+ * ровно плитка тени; график — строки с их повторами по часам, как график тени
+ */
+test('step R2: price checks of a window — repeats included, shadow and live; equal to the offers’ checks and, in shadow, to the shadow tile', async () => {
+  const from = iso(START - 2 * HOUR) as never, to = iso(Date.now()) as never;
+  for (const [w, scopes] of [[shadow, ['ws-1']], [live, ['ws-3', 'ws-4']]] as const) {
+    const checks = await store.priceChecks(w.tenantId, from, to);
+    const stats = await store.scopeDecisionStats(w.tenantId, scopes.map((s) => w.ids.dbId(s)));
+    assert.ok(checks.checks > 0, 'the world has checks');
+    assert.equal(checks.checks, stats.reduce((n, s) => n + s.decisions, 0), 'the window holds every check of every offer');
+    const rows = Number((await observer.query(`SELECT count(*) + coalesce(sum(repeats_before), 0) AS n FROM channel_data.price_decision WHERE tenant_id = $1`, [w.tenantId])).rows[0].n);
+    assert.equal(checks.byHour.reduce((n, h) => n + h.checks, 0), rows, 'the chart counts rows with the repeats they carry');
+  }
+  const window = { offset: 0, limit: 1, since: from, until: to };
+  const page = await new PgShadowStore({ adminPool: admin }).shadowPage(shadow.tenantId, iso(Date.now()) as never, window as never);
+  const checks = await store.priceChecks(shadow.tenantId, from, to);
+  assert.equal(checks.checks, page.summary.decisions, 'all in shadow: the same number as the shadow tile');
+  assert.deepEqual(checks.byHour.map((h) => [h.hour, h.checks]), page.decisionsByHour.map((h) => [h.hour, h.decisions]), 'and the same chart');
+});

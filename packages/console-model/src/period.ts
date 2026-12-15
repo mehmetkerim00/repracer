@@ -123,7 +123,7 @@ export function periodRange(p: Period, now: string, timeZone: string | null | un
 }
 
 /** Сутки окна по поясу — для графика по дням: не меньше одних */
-export function periodDays(range: PeriodRange, timeZone: string | null | undefined): number {
+export function periodDays(range: Pick<PeriodRange, 'since' | 'until'>, timeZone: string | null | undefined): number {
   const tz = timeZone ?? 'UTC';
   const first = zonedDate(Date.parse(range.since), tz);
   const last = zonedDate(Math.max(Date.parse(range.since), Date.parse(range.until) - 1), tz);

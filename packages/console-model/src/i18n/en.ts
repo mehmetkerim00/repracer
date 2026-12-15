@@ -498,7 +498,7 @@ export const en = {
       navGroups: { start: 'Start', overview: 'Overview', pricing: 'Pricing', stock: 'Inventory', account: 'Workspace' },
       // Шаг 79: подзаголовок страницы — одно предложение у экранов без своего вступления
       subtitles: {
-        overview: 'Three questions about your workspace — answered from what we stored, nothing is guessed.',
+        overview: 'Your prices at a glance — every number opens the list it was counted from.',
         shadow: 'What the engine would do on your channels — before anything is sent to your stores.',
         compliance: 'Evidence of your prior prices for discounts on EU storefronts (Omnibus).',
         products: 'Every offer with its price, bounds and strategy — one row per offer.',
@@ -547,7 +547,7 @@ export const en = {
       resizeColumn: (name: string) => `Resize the column “${name}”`, resetColumns: 'Reset column widths',
       metrics: { offers: 'Offers', decisions: 'Price checks 24h',
         // Шаг 193 (п. 2): число — проверки цены с повторами [Р-241]; Overview считает строки журнала решений
-        checksHint: 'Every price check of the last 24 hours, repeats included. Overview counts decisions in the price journal, so its number is smaller.' },
+        checksHint: 'Every price check of the last 24 hours, repeats included — the same count as Price checks on Overview for 24 hours.' },
       diverged: (n: number) => `scenario differs from its expectations: ${n}`,
       activeStops: (n: number) => `stops ${n}`,
       activeHalts: (n: number) => `halts ${n}`,
@@ -1560,12 +1560,25 @@ export const en = {
     /** Шаг 97 [Р-218…Р-221]: страница Competition предложения — не пункт меню, ссылка из Offers */
     // Шаг 171 (#34, ярус 2): Daily Overview — четыре вопроса из сохранённого, без генерации текста
     overview: {
-      questions: { changed: 'What changed and why?', risk: 'Where is the risk?', action: 'What needs action?' },
-      window: (period: string) => `Counted ${period}.`,
-      window24: (when: string) => `Last 24 hours · from ${when}`,
-      windowNote: 'We have no earlier visit of yours here yet, so this is the last 24 hours.',
-      windowSinceNote: 'Since your last visit — a visit is opening Overview at least 30 minutes after the one before.',
-      liveNote: 'The live view of Overview comes with your first live account; until then these are the same four questions.',
+      // Шаг R2 (трек R, эталон Overview): заголовок с периодом и визитом, четыре карточки-KPI, «Needs you», «Worth knowing», «What changed and why»
+      periods: { today: 'Today', '24h': '24 hours', '7d': '7 days' }, periodLabel: 'Period',
+      windowFrom: (label: string, when: string) => `${label} · from ${when}`,
+      visit: (n: number) => `since your last visit: ${n} new ${n === 1 ? 'decision' : 'decisions'}`,
+      kpi: {
+        checks: 'Price checks', checksNote: 'every check the engine ran, repeats included',
+        held: 'Would have changed', heldNote: 'prices · not sent, shadow mode',
+        sent: 'Prices sent', sentNote: 'applied in your store',
+        floor: 'Your floor blocked', floorValue: (n: number, value: string) => `${value} ${n === 1 ? 'cut' : 'cuts'}`,
+        floorNote: (skus: number, amounts: string) => `on ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} · ${amounts} total gap, not profit`, floorNone: 'no price cut reached your floor',
+        stops: 'Active stops', stopsNone: 'pricing runs normally', stopsSome: 'see what is stopped',
+      },
+      needsTitle: 'Needs you', needsEmpty: 'Nothing needs you right now.', worthTitle: 'Worth knowing',
+      buttons: { addCost: 'Add cost', review: 'Review', reviewPrices: 'Review prices', answer: 'Answer', connect: 'Connect', view: 'View' },
+      goLive: (n: number) => `Go live: ${n} ${n === 1 ? 'step' : 'steps'} left, on our side`,
+      changedTitle: 'What changed and why',
+      chartTitle: 'Price checks per day',
+      chartNote: 'Bars count checks by the day they were decided. The “Price checks” card also counts repeats that are still running, so it can be higher.',
+      riskTitle: 'Risky proposals or stale data', riskNone: 'none',
       changedShadow: (period: string) => `Decisions ${period}, by cause — calculated in shadow mode; nothing was sent to your store.`,
       changedLive: (period: string) => `Decisions ${period}, by cause.`,
       counted: (decisions: number, offers: number) => `${decisions} ${decisions === 1 ? 'decision' : 'decisions'} on ${offers} ${offers === 1 ? 'offer' : 'offers'}`,
@@ -1575,13 +1588,10 @@ export const en = {
         dangerous: (n: number) => `${n === 1 ? '1 dangerous proposal was' : `${n} dangerous proposals were`} stopped by your bounds (more than 10% beyond a bound)`,
         stale: (text: string) => `Competitor data is stale — ${text}`,
       },
-      noRisk: (period: string) => `Nothing risky ${period}: no dangerous proposal, and competitor data is not stale.`,
       money: {
         CLEARANCE: (n: number) => `${n === 1 ? '1 offer is' : `${n} offers are`} in clearance — selling below break-even on purpose`,
         BELOW_BREAK_EVEN: (n: number) => `${n === 1 ? '1 offer is' : `${n} offers are`} priced below break-even`,
       },
-      noAction: 'Nothing needs your action.',
-      worthTitle: 'Worth knowing',
     },
     // Шаг 170 (#35): чеклист готовности к бою — «нельзя» (перевод откажет) и «не стоит» (советуем), у каждого пункта — своя выборка
     readiness: {

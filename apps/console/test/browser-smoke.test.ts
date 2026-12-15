@@ -3326,10 +3326,6 @@ const LONG_HELP = `(() => {
 })()`;
 
 /**
- * Шаг 172 (#34): «Since your last visit» — первое открытие Overview говорит, что прежнего визита нет (последние 24 часа); через два часа часов мира —
- * окно «since …» от прежнего визита, заметка о визите, и ссылка группы несёт тот же момент
- */
-/**
  * Шаг 175 (QA-A Testing 2.0, этап 4): быстрые правки UX. Offers — компактные строки без выбора плотности, идентификатор в канале виден.
  * Costs & floors — заданный минимум и действующий пол разными колонками; в списке выбора — цвет и идентификатор. Массовая правка: Preview
  * неактивна, пока не выбрано, что менять; Apply неактивна, когда правка ничего не меняет, — обе говорят почему
@@ -4108,7 +4104,11 @@ test('step 174 (BUG-01, BUG-02, BUG-05): Costs & floors — min above max is one
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
-test('step 172 (#34): Overview — the first open is the last 24 hours and says why; two hours later the window starts at the visit before', async () => {
+/**
+ * Шаг 172 (#34), с шага R2 — второй строкой эталона: без прежнего визита строки визита нет; через два часа часов мира — «since your last visit:
+ * N new decisions», ссылкой в журнал решений от прежнего визита, и в журнале ровно N
+ */
+test('step 172 (#34): Overview — no visit line on the first open; two hours later «since your last visit: N new decisions» opens the journal from that visit with N', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -4120,35 +4120,37 @@ test('step 172 (#34): Overview — the first open is the last 24 hours and says 
   await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
   await settled(b, 'first screen');
   const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
-  const t = en.ui.overview;
   const open = async (what: string) => {
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/inventory`)}, true)`);
     await settled(b, `${what}: away`);
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
     await settled(b, what);
-    // Шаг R1b (спека 1.3): «Is everything working?» — строка состояния, карточек три
-    await waitFor(b, `document.querySelectorAll('.overview-card').length === 3`, what);
-    return b.evaluate<{ badge: string; note: string; link: string }>(`({ badge: document.querySelector('.overview-window .badge')?.textContent.trim() ?? '',
-      note: document.querySelector('.overview-window .muted')?.textContent.trim() ?? '', link: document.querySelector('.overview-causes li a')?.getAttribute('href') ?? '' })`);
+    await waitFor(b, `document.querySelectorAll('a.overview-kpi').length === 4`, what);
+    return b.evaluate<{ window: string; visit: string; href: string }>(`({ window: document.querySelector('.overview-window')?.textContent.trim() ?? '',
+      visit: document.querySelector('.overview-window a')?.textContent.trim() ?? '', href: document.querySelector('.overview-window a')?.getAttribute('href') ?? '' })`);
   };
   const first = await open('first open');
-  // Смоук-мир — общий у тестов файла: прежний визит мог остаться от другого теста; тогда заметка уже о визите
-  // Шаг R1c (спека 1.4, п. 1): без прежнего визита заметки нет — строка окна сама называет начало: «Last 24 hours · from …»
-  if (first.note !== t.windowSinceNote) assert.match(first.badge, /^Last 24 hours · from /, 'no earlier visit — the last 24 hours, from when');
+  // Шаг R2 (эталон): окно — выбранный период; визит — второй частью строки, ссылкой. Смоук-мир — общий у тестов файла: прежний визит мог
+  // остаться от другого теста — тогда строка визита уже есть
+  assert.match(first.window, /^Last (7 days|24 hours) · from /, first.window);
   smokeLive.clock.advance(2 * 3_600_000);
   const later = await open('two hours later');
-  assert.equal(later.note, t.windowSinceNote, 'the window is since the last visit');
-  assert.match(later.badge, /^Counted since /, later.badge);
-  if (later.link) assert.ok(decodeURIComponent(later.link).includes('/since='), `the cause link carries the moment: ${later.link}`);
+  const n = Number(/^since your last visit: (\d+) new decisions?$/.exec(later.visit)?.[1]);
+  assert.ok(Number.isInteger(n), `the visit line: «${later.visit}»`);
+  assert.ok(decodeURIComponent(later.href).includes('/feed/decisions/since='), `the visit line opens the journal from the visit: ${later.href}`);
+  await b.evaluate(`(document.querySelector('.overview-window a').click(), true)`);
+  await waitFor(b, `location.hash.includes('/feed/decisions/') && !!document.querySelector('.world-content select')`, 'the visit line opens the decision journal');
+  await settled(b, 'journal since the visit');
+  const pager = await b.evaluate<string>(`document.querySelector('.world-content .buttons .small')?.textContent.trim() ?? ''`);
+  if (n > 0) assert.ok(pager.endsWith(` ${n}`), `the journal holds ${n} decisions: «${pager}»`);
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
 /**
- * Шаг 171 (#34, ярус 2; Р-254): Daily Overview — первый пункт меню, заголовок = пункт меню; карточки-вопросы (с R1b — три; две колонки на 1440, одна
- * на 375); группа причины открывает журнал решений с фильтром этой причины и тем же окном, и в журнале ровно столько решений, сколько в
- * карточке; обе темы, без бокового прокрута
+ * Шаг 171 (#34, ярус 2; Р-254): Daily Overview — первый пункт меню, заголовок = пункт меню; строка причины открывает журнал решений с фильтром
+ * этой причины и тем же окном, и в журнале ровно столько решений, сколько в строке. Раскладка и темы — смоук шага R2
  */
-test('step 171 (#34): Overview — the first menu item; three question cards (R1b: «Is everything working?» is the status line); a cause group opens the decision journal of that cause with the same number', async () => {
+test('step 171 (#34): Overview — the first menu item; a cause row opens the decision journal of that cause and period with the same number', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -4160,55 +4162,25 @@ test('step 171 (#34): Overview — the first menu item; three question cards (R1
   await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
   await settled(b, 'first screen');
   const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
-  const t = en.ui.overview;
   const first = await b.evaluate<{ text: string; href: string }>(`(() => { const a = document.querySelector('.nav-group a'); return { text: a.textContent.trim(), href: a.getAttribute('href') }; })()`);
   assert.deepEqual([first.text, first.href.split('/')[3]], [en.ui.app.screens.overview, 'overview'], 'Overview is the first menu item');
-  try {
-    for (const scheme of ['light', 'dark'] as const) {
-      await b.setColorScheme(scheme);
-      for (const width of [1440, 375]) {
-        await b.setViewport(width, 900);
-        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
-        await settled(b, `${scheme} ${width}: overview`);
-        // Шаг R1b (спека 1.3): карточки «Is everything working?» нет — статус страницы один, строка состояния
-        await waitFor(b, `document.querySelectorAll('.overview-card').length === 3`, `${scheme} ${width}: three cards`);
-        // Находка снимков шага 171: отступ соседних карточек сдвигал правую карточку ряда на 12 px — у карточек одного ряда одна линия верха
-        const seen = await b.evaluate<{ heading: string; questions: string[]; columns: number; rows: number; lines: number }>(`(() => {
-          const cards = [...document.querySelectorAll('.overview-card')];
-          return { heading: document.querySelector('.world-content h2').textContent.trim(), questions: cards.map((c) => c.querySelector('h3').textContent.trim()),
-            columns: new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size, rows: new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top))).size,
-            lines: document.querySelectorAll('.overview-card li a').length }; })()`);
-        assert.equal(seen.rows, width === 1440 ? 2 : 3, `${scheme} ${width}: cards of one row share their top`);
-        assert.equal(seen.heading, en.ui.app.screens.overview, `${scheme} ${width}: the heading is the menu item`);
-        assert.deepEqual(seen.questions, [t.questions.changed, t.questions.risk, t.questions.action], `${scheme} ${width}: three questions`);
-        assert.equal(seen.columns, width === 1440 ? 2 : 1, `${scheme} ${width}: columns`);
-        assert.ok(seen.lines > 0, `${scheme} ${width}: every line leads to its selection`);
-        assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), `${scheme} ${width}: no sideways scroll`);
-        assert.deepEqual(await b.evaluate<string[]>(OUT_OF_BOX), [], `${scheme} ${width}: nothing sticks out`);
-      }
-    }
-    await b.setColorScheme('light');
-    await b.setViewport(1440, 900);
-    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
-    await settled(b, 'overview');
-    await waitFor(b, `document.querySelectorAll('.overview-card').length === 3`, 'three cards');
-    const group = await b.evaluate<{ cause: string; text: string; href: string } | null>(`(() => { const li = document.querySelector('.overview-causes li');
-      return li ? { cause: li.dataset.cause, text: li.textContent.trim(), href: li.querySelector('a').getAttribute('href') } : null; })()`);
-    assert.ok(group, 'the smoke world has decisions in the last 24 hours');
-    const decisions = Number(/· (\d+) decision/.exec(group.text)?.[1]);
-    await b.evaluate(`(document.querySelector('.overview-causes li a').click(), true)`);
-    await waitFor(b, `location.hash.includes('/feed/decisions/') && !!document.querySelector('.world-content select')`, 'the group opens the decision journal');
-    await settled(b, 'journal of the cause');
-    const journal = await b.evaluate<{ hash: string; cause: string; pager: string }>(`({ hash: location.hash, cause: [...document.querySelectorAll('.world-content select')].map((s) => s.value).find((v) => v === ${JSON.stringify(group.cause)}) ?? '',
-      pager: document.querySelector('.world-content .buttons .small')?.textContent.trim() ?? '' })`);
-    assert.equal(journal.cause, group.cause, `the journal is filtered by the cause: ${journal.hash}`);
-    // Окно — то же, что у карточки: 24 часа или «с прошлого визита» (шаг 172), если смоук-мир уже видел Overview
-    assert.equal(decodeURIComponent(journal.hash), decodeURIComponent(group.href), 'the same window');
-    assert.ok(journal.pager.endsWith(` ${decisions}`), `the journal holds ${decisions} decisions: «${journal.pager}»`);
-  } finally {
-    await b.setColorScheme(null);
-    await b.setViewport(1440, 900);
-  }
+  await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
+  await settled(b, 'overview');
+  await waitFor(b, `document.querySelectorAll('a.overview-kpi').length === 4`, 'four cards');
+  assert.equal(await b.evaluate<string>(`document.querySelector('.world-content h2').textContent.trim()`), en.ui.app.screens.overview, 'the heading is the menu item');
+  const group = await b.evaluate<{ cause: string; count: string; href: string } | null>(`(() => { const li = document.querySelector('.overview-causes li');
+    return li ? { cause: li.dataset.cause, count: li.querySelector('.overview-row-count').textContent.trim(), href: li.querySelector('a').getAttribute('href') } : null; })()`);
+  assert.ok(group, 'the smoke world has decisions in the period');
+  const decisions = Number(/^(\d+) decisions? on /.exec(group.count)?.[1]);
+  assert.ok(Number.isInteger(decisions), `the row names its decisions: «${group.count}»`);
+  await b.evaluate(`(document.querySelector('.overview-causes li a').click(), true)`);
+  await waitFor(b, `location.hash.includes('/feed/decisions/') && !!document.querySelector('.world-content select')`, 'the row opens the decision journal');
+  await settled(b, 'journal of the cause');
+  const journal = await b.evaluate<{ hash: string; cause: string; pager: string }>(`({ hash: location.hash, cause: [...document.querySelectorAll('.world-content select')].map((s) => s.value).find((v) => v === ${JSON.stringify(group.cause)}) ?? '',
+    pager: document.querySelector('.world-content .buttons .small')?.textContent.trim() ?? '' })`);
+  assert.equal(journal.cause, group.cause, `the journal is filtered by the cause: ${journal.hash}`);
+  assert.equal(decodeURIComponent(journal.hash), decodeURIComponent(group.href), 'the same window');
+  assert.ok(journal.pager.endsWith(` ${decisions}`), `the journal holds ${decisions} decisions: «${journal.pager}»`);
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
@@ -7034,6 +7006,125 @@ test('step R1c (track R, spec 1.4): the English-headers line lives in the Export
     assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
   } finally {
     await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R2 (трек R, эталон Overview): заголовок с периодом Today / 24 hours / 7 days (по умолчанию 7 days, выбор помнит вкладка), строка окна;
+ * четыре KPI-карточки — ссылки, и вторая карточка открывает журнал цен с той же группой и тем же числом; «Needs you» — у каждого пункта одна
+ * кнопка; «What changed and why» — график по дням только у 7 days, строки причин — ссылки; на 1440 KPI одним рядом и две панели, на 375 —
+ * одна колонка; деньги и числа не обрезаны; обе темы. Ожидание — из эталона, а не из модели: на коде R1c тест красный
+ */
+test('step R2 (track R, Overview reference): period switch, four KPI cards that link to the same number, «Needs you» with a button per item, «What changed and why» with the 7-day chart', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await settled(b, 'first screen');
+  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+  // Подписи — из эталона (спека R2), а не из словаря: на коде R1c словаря R2 нет, и тест краснеет утверждением
+  const t = { needsTitle: 'Needs you', needsEmpty: 'Nothing needs you right now.', riskTitle: 'Risky proposals or stale data' };
+  const go = async (route: string) => {
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
+    await settled(b, route);
+  };
+  const read = () => b.evaluate<{ periods: Array<{ text: string; pressed: boolean }>; window: string; kpis: Array<{ key: string; label: string; value: string; href: string; cut: boolean }>;
+    needs: { title: string; items: Array<{ text: string; buttons: number }>; empty: string }; chart: boolean; causes: Array<{ href: string; count: string }>; risk: string }>(`(() => {
+    const cut = (el) => !!el && (el.scrollWidth > el.clientWidth + 1 || getComputedStyle(el).textOverflow === 'ellipsis');
+    const needs = document.querySelector('[data-section=needs]');
+    return {
+      periods: [...document.querySelectorAll('.overview-periods button')].map((x) => ({ text: x.textContent.trim(), pressed: x.getAttribute('aria-pressed') === 'true' })),
+      window: document.querySelector('.overview-window')?.textContent.trim() ?? '',
+      kpis: [...document.querySelectorAll('a.overview-kpi')].map((a) => ({ key: a.dataset.kpi, label: a.querySelector('.stat-label')?.textContent.trim() ?? '',
+        value: a.querySelector('.stat-value')?.textContent.trim() ?? '', href: a.getAttribute('href') ?? '', cut: cut(a.querySelector('.stat-value')) || cut(a.querySelector('.stat-sub')) })),
+      needs: { title: needs?.querySelector('h3')?.textContent.trim() ?? '', empty: needs?.querySelector(':scope > p.empty')?.textContent.trim() ?? '',
+        items: [...(needs?.querySelectorAll(':scope > .overview-items > li') ?? [])].map((li) => ({ text: li.querySelector('.overview-item-text')?.textContent.trim() ?? '', buttons: li.querySelectorAll('a').length })) },
+      chart: !!document.querySelector('[data-section=changed] .day-chart'),
+      causes: [...document.querySelectorAll('[data-section=changed] a.overview-row')].map((a) => ({ href: a.getAttribute('href') ?? '', count: a.querySelector('.overview-row-count')?.textContent.trim() ?? '' })),
+      risk: document.querySelector('[data-section=risk]')?.textContent.trim() ?? '',
+    }; })()`);
+  const found: Record<string, unknown> = {};
+  try {
+    await b.evaluate(`(sessionStorage.clear(), true)`);
+    await go('overview');
+    await waitFor(b, `document.querySelectorAll('a.overview-kpi').length > 0 || document.querySelectorAll('.overview-card').length > 0`, 'overview');
+    const first = await read();
+    // Период — три варианта эталона, по умолчанию 7 days; строка окна называет его
+    if (JSON.stringify(first.periods) !== JSON.stringify([{ text: 'Today', pressed: false }, { text: '24 hours', pressed: false }, { text: '7 days', pressed: true }])) found['the period switch: Today · 24 hours · 7 days, 7 days chosen'] = first.periods;
+    if (!first.window.startsWith('Last 7 days · from ')) found['the window line names the period'] = first.window;
+    // Четыре KPI по порядку эталона; вторая — «Would have changed» в тени, «Prices sent» при отправке; каждая — ссылка
+    const keys = first.kpis.map((k) => k.key);
+    if (keys.length !== 4 || keys[0] !== 'CHECKS' || !['HELD', 'SENT'].includes(keys[1] ?? '') || keys[2] !== 'FLOOR' || keys[3] !== 'STOPS') found['four KPI cards in the reference order'] = keys;
+    const labels: Record<string, string> = { CHECKS: 'Price checks', HELD: 'Would have changed', SENT: 'Prices sent', FLOOR: 'Your floor blocked', STOPS: 'Active stops' };
+    for (const k of first.kpis) {
+      if (k.label !== labels[k.key]) found[`${k.key}: label`] = k.label;
+      if (!k.href.startsWith(`#/w/${world}/`)) found[`${k.key}: the card is a link`] = k.href;
+      if (k.cut) found[`${k.key}: a number is cut`] = k.value;
+    }
+    if (first.kpis[0] && !decodeURIComponent(first.kpis[0].href).includes('/feed/decisions/period=7d')) found['CHECKS opens the decision journal of the period'] = first.kpis[0].href;
+    // «Needs you» — заголовок эталона; у каждого пункта ровно одна кнопка; пусто — словами
+    if (first.needs.title !== t.needsTitle) found['Needs you: title'] = first.needs.title;
+    for (const i of first.needs.items) if (i.buttons !== 1) found[`Needs you: «${i.text}» has ${i.buttons} buttons`] = i.buttons;
+    if (first.needs.items.length === 0 && first.needs.empty !== t.needsEmpty) found['Needs you: empty in words'] = first.needs.empty;
+    // «What changed and why» — у 7 days график по дням; причины — ссылки в журнал решений той же недели; строка риска
+    if (!first.chart) found['7 days: the chart of checks per day'] = false;
+    if (first.causes.length === 0) found['the smoke world has decisions this week'] = first.causes;
+    for (const c of first.causes) if (!/\/feed\/decisions\/period=7d\/[A-Z_]+$/.test(decodeURIComponent(c.href))) found[`a cause row opens the journal of the week: ${c.href}`] = c.count;
+    if (!first.risk.startsWith(t.riskTitle)) found['the risk line'] = first.risk;
+    // Раскладка: 1440 — KPI одним рядом, две панели рядом; 375 — одна колонка; обе темы — без бокового прокрута и выступов
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const width of [1440, 375]) {
+        await b.setViewport(width, 900);
+        await go('overview');
+        await waitFor(b, `!!document.querySelector('a.overview-kpi, .overview-card')`, `${scheme} ${width}: overview`);
+        const lay = await b.evaluate<{ kpiRows: number; tops: string[]; panelColumns: number; scroll: boolean }>(`(() => ({
+          kpiRows: new Set([...document.querySelectorAll('a.overview-kpi')].map((a) => Math.round(a.getBoundingClientRect().top))).size,
+          tops: [...document.querySelectorAll('a.overview-kpi')].map((a) => Math.round(a.getBoundingClientRect().top) + '/' + Math.round(a.getBoundingClientRect().left) + '/' + getComputedStyle(a).marginTop),
+          panelColumns: new Set([...document.querySelectorAll('.overview-panels > .card')].map((c) => Math.round(c.getBoundingClientRect().left))).size,
+          scroll: document.documentElement.scrollWidth > window.innerWidth }))()`);
+        if (width === 1440 && (lay.kpiRows !== 1 || lay.panelColumns !== 2)) found[`${scheme} 1440: KPI in one row, two panels`] = lay;
+        if (width === 375 && (lay.kpiRows !== 4 || lay.panelColumns !== 1)) found[`${scheme} 375: one column`] = lay;
+        if (lay.scroll) found[`${scheme} ${width}: sideways scroll`] = true;
+        const out = await b.evaluate<string[]>(OUT_OF_BOX);
+        if (out.length) found[`${scheme} ${width}: sticks out`] = out;
+        if ((await read()).kpis.some((k) => k.cut)) found[`${scheme} ${width}: a KPI number is cut`] = true;
+      }
+    }
+    await b.setColorScheme('light');
+    await b.setViewport(1440, 900);
+    // Выбор «24 hours»: окно и ссылки — 24 часа, графика нет; выбор помнит вкладка
+    await go('overview');
+    await waitFor(b, `!!document.querySelector('a.overview-kpi, .overview-card')`, 'overview');
+    if (first.periods.length !== 3) { assert.deepEqual(found, {}, JSON.stringify(found, null, 1)); return; }
+    await b.evaluate(`([...document.querySelectorAll('.overview-periods button')].find((x) => x.textContent.trim() === '24 hours').click(), true)`);
+    await waitFor(b, `document.querySelector('.overview-window')?.textContent.trim().startsWith('Last 24 hours')`, '24 hours chosen');
+    const day = await read();
+    if (day.chart) found['24 hours: no chart'] = true;
+    if (!day.periods.find((p) => p.text === '24 hours')?.pressed) found['24 hours: pressed'] = day.periods;
+    if (day.kpis[0] && !decodeURIComponent(day.kpis[0].href).includes('/feed/decisions/period=24h')) found['24 hours: CHECKS opens the 24-hour journal'] = day.kpis[0].href;
+    await go('inventory');
+    await go('overview');
+    await waitFor(b, `document.querySelector('.overview-window')?.textContent.trim().startsWith('Last 24 hours')`, 'the tab remembers 24 hours');
+    // Вторая карточка — журнал цен с той же группой: число выбранной группы в журнале = число карточки
+    const second = (await read()).kpis[1];
+    if (second) {
+      await b.evaluate(`(document.querySelectorAll('a.overview-kpi')[1].click(), true)`);
+      await waitFor(b, `location.hash.includes('/feed/') && !!document.querySelector('.feed-counts button.reason-filter.on .count')`, 'the second card opens the price journal with its group');
+      const chosen = await b.evaluate<string>(`document.querySelector('.feed-counts button.reason-filter.on .count').textContent.trim()`);
+      if (chosen !== second.value) found['the second card = the chosen group of the journal'] = { card: second.value, journal: chosen };
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+    await b.evaluate(`(sessionStorage.clear(), true)`);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

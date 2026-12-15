@@ -6,7 +6,7 @@ import { requestedFirstWindow } from './reconciliation.ts';
 import type { ClearanceChangeRow, ClearanceDisableResult, ClearanceEnableInput, ClearanceEnableResult, ClearanceEnded, FeeExpiryNotice, ClearanceRef, ClearanceState, FloorRaiseAfter, FloorRaiseCandidate, FloorRaiseRequestReason, HaltSampleObservation, HaltSampleReview, NotificationLossCheck, PollCandidate, NotificationLossVerdict, SnapshotDelivery, SnapshotOutcome, DiscountAnnouncementInput, DiscountAnnouncementRow, DiscountAnnounceResult, PriceEvidenceDay, ConsoleAuditRow, MemberRoleChangeResult, ConsoleStrategyVersionRow, StrategyAssignInput, StrategyUnassignInput, StrategyUnassignResult, ConsoleDistrustRow, ConsoleOfferChannelPricingRow, ConsolePricingHealthRow, ConsoleListingStatusRow, InboundNotificationEntry, ListingStatusRecord, NotificationSourceFacts, RawInboundNotificationEntry, OfferChannelPricingObservation, DiscoveryStop, CostImportBatch, CostImportResult, OfferCostInput, OfferCostResult, BulkJobArtifact, BulkJobCreated, BulkJobInput, BulkJobKind, BulkJobOutcome, BulkJobProgress, BulkJobRow, OnboardingProgressRow, OnboardingProgressInput, OnboardingStepStatus, ChannelAccountRow, BuyboxHolderObservation, BuyboxSpanRow, CompetitionDataRow,
   BoundsImportResult, BoundsImportRowInput, ImportRunInput, ImportRunRow, StrategiesImportInput, StrategiesImportResult, ProductDetailsImportInput, ProductDetailsImportResult, DefaultStrategyResult, DefaultStrategyRow, FreshnessRow } from './store.ts';
 import { BULK_JOB_MEMBER_QUEUE_LIMIT, BULK_JOB_QUEUE_LIMIT, DECISION_CAUSES, decisionCause, OVERVIEW_VISIT_GAP_MINUTES, DECISION_OUTCOME_GROUPS, FILE_PRODUCING_JOB_KINDS, INTERVENTION_SLICE_LIMIT, PRODUCT_COLOR_FORM, READ_ONLY_JOB_KINDS } from './store.ts';
-import { feedGroupOf, SELF_RESOLVABLE_BLOCK_REASONS, type ResumeScopeResult, type PricingSwitchRef, type ConsoleScopeRow, type ConsoleWriteRow, type ConsoleIntentRow, type DecisionCause, type DecisionCauseCount, type DecisionPage, type DecisionPageQuery, type DecisionDetail, type ScopeDecisionStats, type InterventionSlice, type FloorHoldEpisodeRow, type FloorHoldTotals, type FeedPage, type FeedPageItem, type FeedPageQuery, type FeedStatusGroup, type WorldCounters } from './store.ts';
+import { feedGroupOf, SELF_RESOLVABLE_BLOCK_REASONS, type ResumeScopeResult, type PricingSwitchRef, type ConsoleScopeRow, type ConsoleWriteRow, type ConsoleIntentRow, type DecisionCause, type DecisionCauseCount, type PriceChecks, type DecisionPage, type DecisionPageQuery, type DecisionDetail, type ScopeDecisionStats, type InterventionSlice, type FloorHoldEpisodeRow, type FloorHoldTotals, type FeedPage, type FeedPageItem, type FeedPageQuery, type FeedStatusGroup, type WorldCounters } from './store.ts';
 /** Записи в полёте: одна на единицу, показываются в состоянии консоли; завершённые — только в ленте [Р-154] */
 const IN_FLIGHT_WRITE = new Set(['PENDING', 'DISPATCHED', 'ACCEPTED', 'FAILED', 'BLOCKED']);
 /** Шаг 192 [Р-258]: цена не ушла из-за остановки — действующей или снятой после создания записи (как триггер 0241); системная — нет */
@@ -2912,6 +2912,21 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
       const rows = inWindow.filter((d) => causes.get(d.decisionId) === cause);
       return { cause, decisions: rows.length, offers: new Set(rows.map((d) => d.writeScopeId)).size };
     }).filter((x) => x.decisions > 0);
+  }
+
+  /** Шаг R2: проверки цены окна тем же правилом, что база: строки с повторами и повторы открытых строк; график — строки по часам UTC */
+  async priceChecks(_tenantId: string, since: Instant, until?: Instant): Promise<PriceChecks> {
+    // Без верхней границы — окно открыто сверху, как у журнала решений за пресет (шаг 96, `upperOf`)
+    const inside = (at: string) => Date.parse(at) >= Date.parse(since) && (until === undefined || Date.parse(at) < Date.parse(until));
+    const rows = this.decisions.filter((d) => inside(d.decidedAt));
+    const open = [...this.noChangeLive.values()].filter((x) => inside(x.lastEvaluatedAt)).reduce((n, x) => n + x.repeats, 0);
+    const byHour = new Map<string, number>();
+    for (const d of rows) {
+      const hour = `${new Date(d.decidedAt).toISOString().slice(0, 13)}:00:00Z`;
+      byHour.set(hour, (byHour.get(hour) ?? 0) + 1 + (d.repeatsBefore ?? 0));
+    }
+    return { checks: rows.reduce((n, d) => n + 1 + (d.repeatsBefore ?? 0), 0) + open,
+      byHour: [...byHour].sort(([a], [b]) => a.localeCompare(b)).map(([hour, checks]) => ({ hour: hour as Instant, checks })) };
   }
 
   async decisionPage(_tenantId: string, query: DecisionPageQuery): Promise<DecisionPage> {

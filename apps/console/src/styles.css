@@ -456,8 +456,8 @@ td .basis { color: var(--text); }
 :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) + :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) { margin-top: var(--space-3); }
 /* шаг 79 (ревью): в сетках зазор даёт gap — правило соседей выше не должно поднимать первую карточку над остальными */
 /* шаг 93: и у соседей внутри сетки — второй селектор сильнее правила соседей выше, иначе вторая и третья карточка ряда стояли ниже первой */
-:is(.cards, .worlds, .stats, .choices) > :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list),
-:is(.cards, .worlds, .stats, .choices) > :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) + :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) { margin-top: 0; }
+:is(.cards, .worlds, .stats, .choices, .overview-kpis, .overview-panels) > :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list),
+:is(.cards, .worlds, .stats, .choices, .overview-kpis, .overview-panels) > :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) + :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) { margin-top: 0; }
 .toolbar.filters { align-items: flex-start; }
 /* шаг 94: ряд полей стандарта — низ полей и кнопки на одной линии (сильнее правила фильтров выше) */
 .toolbar.field-toolbar { align-items: flex-end; }
@@ -1571,16 +1571,50 @@ output.field-value { display: flex; align-items: center; min-height: var(--contr
 .tone-text-off { color: var(--text-2); }
 .tone-text-shadow { color: var(--text-2); }
 .status-effect { font-size: var(--font-size-xs); color: var(--text-2); }
-/* Шаг 171 (#34, ярус 2): Daily Overview — четыре карточки-вопроса сеткой (две колонки на ≥ 1012 px), строки — точка тона и ссылка в выборку */
-.overview-window { margin: 0 0 var(--space-3); }
-.overview-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); }
-@media (width >= 63.25rem) { .overview-grid { grid-template-columns: 1fr 1fr; } }
-/* отступ соседних карточек (:is(…) + :is(…)) в сетке не нужен — ряд держит gap */
-.overview .overview-grid > .card { margin: 0; }
-.overview-card h3 { margin: 0 0 var(--space-2); }
+/*
+ * Шаг R2 (трек R, эталон Overview): заголовок и строка окна слева, период справа; четыре KPI-карточки сеткой (ссылка целиком); «Needs you» и
+ * «What changed and why» — две колонки от 420 px каждая. Только токены темы; деньги — цветом текста, не обрезаются (перенос строки, не «…»)
+ */
+.overview { display: flex; flex-direction: column; gap: var(--space-4); }
+.overview-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-4); }
+.overview-head h2 { margin: 0; }
+.overview-head .subtitle { margin: var(--space-1) 0 0; }
+.overview-window { margin: var(--space-1) 0 0; }
+.overview-head > .overview-periods { margin: 0 0 0 auto; }
+.overview-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
+/* зазор ряда — gap сетки: `.overview-kpis` и `.overview-panels` — в списке сеток правила соседей (шаги 79, 93) */
+a.card.overview-kpi { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text); text-decoration: none; }
+a.card.overview-kpi:hover { border-color: var(--accent-border); text-decoration: none; }
+a.card.overview-kpi:hover .stat-label { text-decoration: underline; }
+.overview-kpi .stat-label { font-weight: var(--weight-medium); }
+.overview-kpi .stat-value { margin-top: 0; padding-top: 0; overflow-wrap: anywhere; }
+.overview-kpi .stat-sub { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.overview-kpi.tone-stop .stat-value { color: var(--danger); }
+.overview-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4); align-items: start; }
+.overview-card h3 { margin: 0 0 var(--space-2); font-size: var(--font-size-md); }
+.overview-card h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-2); }
 .overview-card > p.muted.small { margin: 0 0 var(--space-2); }
-/* Шаг 214 (D-07): «Worth knowing» под действиями — подпись мелко и приглушённо, как подпись группы */
-.overview-worth h4 { margin: var(--space-3) 0 var(--space-2); font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-2); }
+/* график по дням (тот же, что у тени) внутри панели — без своей рамки: карточка в карточке */
+.overview-card .day-chart { border: 0; box-shadow: none; padding: 0; background: none; margin: var(--space-3) 0 0; }
+.overview-items { list-style: none; margin: 0; padding: 0; }
+.overview-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
+.overview-item + .overview-item { border-top: var(--border-width) solid var(--divider); }
+.overview-items.quiet .overview-item { padding: var(--space-2) 0; }
+.overview-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.overview-item-title { font-weight: var(--weight-heading); }
+.overview-item > a { flex: none; }
+a.button-link.primary { background: var(--primary); border-color: var(--primary-border); color: var(--on-primary); }
+a.button-link.primary:hover { background: var(--primary-hover); color: var(--on-primary); }
+a.overview-item-link { font-weight: var(--weight-medium); }
+.overview-causes { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+a.overview-row { display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-3) 0; border-top: var(--border-width) solid var(--divider); color: var(--text); text-decoration: none; }
+a.overview-row:hover .overview-row-title { text-decoration: underline; }
+.overview-row-title { flex: 1; min-width: 0; }
+.overview-row-count { color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
+.overview-row-go { color: var(--accent); }
+.overview-risk { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0 0; border-top: var(--border-width) solid var(--divider); }
+.overview-risk-title { flex: 1; min-width: 0; }
+.overview-risk > .overview-lines { flex-basis: 100%; }
 .overview-lines { list-style: none; margin: 0; padding: 0; }
 .overview-lines li { display: flex; align-items: baseline; gap: var(--space-2); }
 .overview-lines li + li { margin-top: var(--space-2); }

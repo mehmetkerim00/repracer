@@ -256,8 +256,9 @@ test('step 216: QA scenarios — the status line counts the offer below break-ev
     `step 216: the status line names the offer below break-even — ${line.attention.reasons.map((r) => r.text).join(' | ')}`);
   // Одно правило с фильтром Money: ссылка строки — те же предложения, что «Money: Below break-even»
   assert.equal(refs(await offers({ attention: 'BELOW_BREAK_EVEN' })), refs(await offers({ money: 'BELOW_BREAK_EVEN' })), 'the same offers as the Money filter');
-  const overview = await get<{ action: { items: Array<{ text: string; count: number | null }> } }>('overview?period=24h&locale=en');
-  assert.deepEqual(overview.action.items.map((x) => [x.text, x.count]), line.attention.reasons.map((r) => [r.text, r.count]), 'card 1 of Overview is line 1');
+  // Шаг R2 (трек R): карточка 1 — «Needs you»; шаги чеклиста тени (без числа) — не причины строки, сверяются пункты с числом
+  const overview = await get<{ needs: { items: Array<{ text: string; count: number | null }> } }>('overview?period=24h&locale=en');
+  assert.deepEqual(overview.needs.items.filter((x) => x.count !== null).map((x) => [x.text, x.count]), line.attention.reasons.map((r) => [r.text, r.count]), 'card 1 of Overview is line 1');
 });
 
 /**
