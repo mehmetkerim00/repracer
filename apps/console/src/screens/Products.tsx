@@ -152,7 +152,8 @@ function StatusCounters({ counts }: { counts: ProductListView['counts'] }) {
     <span className="status-counters-wrap">
       <ul className="status-counters" aria-label={c.label}>
         {items.map(([key, label, n, tone]) => (
-          <li key={key} data-count={key}>{tone ? <span className={`status-dot dot-${tone}`} aria-hidden="true" /> : null}<span className="counter-label">{label}</span> <strong className="counter-value">{n}</strong></li>
+          // Шаг R1d (решение владельца): ноль — приглушённый чип без точки; цвет статуса (янтарный «In progress» — #09) — только у числа больше нуля
+          <li key={key} data-count={key} data-zero={n === 0 ? '' : undefined}>{tone && n > 0 ? <span className={`status-dot dot-${tone}`} aria-hidden="true" /> : null}<span className="counter-label">{label}</span> <strong className="counter-value">{n}</strong></li>
         ))}
       </ul>
       {counts.filtered && counts.workspaceTotal !== null ? <span className="counters-of muted small">{c.ofWorkspace(counts.workspaceTotal)}</span> : null}

@@ -93,6 +93,8 @@ test('step R2: «Worth knowing» — clearance and «Go live: N steps left, on o
   assert.deepEqual(v.worth.map((i) => [i.button, i.target[0]]), [['View', 'products'], ['Shadow mode', 'shadow']]);
   assert.equal(v.worth[1]!.text, 'Go live: 1 step left, on our side');
   assert.equal(v.worth[1]!.detail, 'We confirm the amazon.com day boundary.');
+  // Шаг R1d (решение владельца 2026-12-15): распродажа — янтарная и здесь (намеренный убыток заметен, шаг 102); шаги к бою — нейтральные
+  assert.deepEqual(v.worth.map((i) => i.tone), ['warn', 'off'], 'clearance stays amber in «Worth knowing»; the go-live line is neutral');
   const live = overviewView(input({ money: { CLEARANCE: 0, BELOW_BREAK_EVEN: 0 }, readiness: readiness([{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', text: 'x' }], 'LIVE') }), m);
   assert.deepEqual(live.worth, []);
 });

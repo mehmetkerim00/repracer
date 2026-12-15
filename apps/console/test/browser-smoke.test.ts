@@ -5895,7 +5895,7 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
   // Мир цветов (шаг 112): 16 предложений одного пространства — строк хватает, чтобы сравнить галочки
   currentApi = colorsApi;
   type Seen = {
-    counters: Array<{ key: string; size: number; bg: string }>; tones: Record<string, string>; surface: string; muted: string; text: string; text2: string;
+    counters: Array<{ key: string; size: number; bg: string; zero: boolean }>; tones: Record<string, string>; surface: string; muted: string; text: string; text2: string;
     labels: Array<{ size: number; weight: number; transform: string; color: string }>;
     heads: Array<{ size: number; weight: number; transform: string; color: string; position: string }>;
     pick: { first: boolean; rows: number; xs: number[]; offerLeft: number; pickRight: number; offerPinned: boolean };
@@ -5909,7 +5909,7 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
     const offerTh = document.querySelector('table.products thead th.offer-head') ?? document.querySelector('table.products thead th');
     const pickTh = document.querySelector('table.products thead th');
     return {
-      counters: [...document.querySelectorAll('.status-counters li')].map((li) => ({ key: li.dataset.count, size: parseFloat(getComputedStyle(li).fontSize), bg: getComputedStyle(li).backgroundColor })),
+      counters: [...document.querySelectorAll('.status-counters li')].map((li) => ({ key: li.dataset.count, size: parseFloat(getComputedStyle(li).fontSize), bg: getComputedStyle(li).backgroundColor, zero: li.hasAttribute('data-zero') })),
       tones: { on: resolve('backgroundColor', 'var(--accent-soft)'), applying: resolve('backgroundColor', 'var(--warning-soft)'), stopped: resolve('backgroundColor', 'var(--danger-soft)'), off: resolve('backgroundColor', 'var(--neutral-soft)') },
       surface: resolve('backgroundColor', 'var(--surface)'), muted: resolve('backgroundColor', 'var(--surface-muted)'), text: resolve('color', 'var(--text)'),
       text2: resolve('color', 'var(--text-2)'),
@@ -5971,7 +5971,9 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
       const bg = Object.fromEntries(seen.counters.map((c) => [c.key, c.bg]));
       check(seen.counters.map((c) => c.key).join() === 'total,on,applying,stopped,off', `${where}: five counters`);
       check(seen.counters.every((c) => c.size >= 14), `${where} #09: counters at least 14 px — ${seen.counters.map((c) => c.size).join(',')}`);
-      check(JSON.stringify(bg) === JSON.stringify({ total: seen.surface, ...seen.tones }), `${where} #09: counters in the approved colours — ${JSON.stringify(bg)}`);
+      // Шаг R1d (решение владельца 2026-12-15): счётчик со значением 0 приглушён — цвет статуса только при > 0
+      const want = Object.fromEntries(seen.counters.map((c) => [c.key, c.key === 'total' || c.zero ? seen.surface : (seen.tones as Record<string, string>)[c.key]]));
+      check(JSON.stringify(bg) === JSON.stringify(want), `${where} #09 (R1d): counters in the approved colours, zero muted — ${JSON.stringify(bg)}`);
       // Шаг R1c [Мердан] (спека 1.1): подпись поля — 13/500 приглушённая; 13 px в Primer нет, ближайшее — 14 (размер #13 сохраняется),
       // вес 500 и приглушённый цвет — вместо полужирной цветом текста (#13, шаг 198). В main — после «да» Мердана
       check(seen.labels.length >= 5 && seen.labels.every((l) => l.size === 14 && l.weight === 500 && l.transform === 'none' && l.color === seen.text2),
@@ -7125,6 +7127,60 @@ test('step R2 (track R, Overview reference): period switch, four KPI cards that 
     await b.setColorScheme(null);
     await b.setViewport(1440, 900);
     await b.evaluate(`(sessionStorage.clear(), true)`);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R1d (трек R; решения владельца по цветам 2026-12-15): Demo — нейтральная пилюля (не янтарь «нужно действие»: в полосе демо, на карточке
+ * пространства); счётчик Offers с нулём — приглушённый, цвет статуса (янтарный «In progress» — решение Мердана #09) — только при значении больше
+ * нуля. Распродажа остаётся янтарной — исключение с причиной (шаг 102), его смоук не судит. Обе темы
+ */
+test('step R1d (track R, colours): Demo is a neutral pill; a status counter at zero is muted — amber «In progress» only above zero', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  worldsPatch = (body) => { body[0]!.demo = true; };
+  const found: Record<string, unknown> = {};
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    const probe = `(v) => { const p = document.createElement('span'); p.style.color = 'var(' + v + ')'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }`;
+    const amberOf = `(() => { const probe = ${probe}; return [probe('--warning'), probe('--demo-fg'), probe('--demo-pill-border'), probe('--warning-border'), probe('--warning-soft'), probe('--demo-bg')]; })()`;
+    const demoPills = async (where: string) => {
+      const r = await b.evaluate<{ pills: number; amber: string[] }>(`(() => { const amber = ${amberOf};
+        const pills = [...document.querySelectorAll('.badge')].filter((x) => x.textContent.trim() === ${JSON.stringify(en.ui.app.demoBadge)} && x.getBoundingClientRect().width > 0);
+        return { pills: pills.length, amber: pills.filter((x) => { const s = getComputedStyle(x); return [s.color, s.borderTopColor, s.backgroundColor].some((c) => amber.includes(c)); }).map((x) => getComputedStyle(x).color + ' / ' + getComputedStyle(x).borderTopColor) }; })()`);
+      if (r.pills === 0) found[`${where}: the Demo pill`] = 'not seen';
+      if (r.amber.length) found[`${where}: the Demo pill is amber`] = r.amber;
+    };
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      await b.evaluate(`(location.hash = '#/workspaces', true)`);
+      await settled(b, `${scheme}: workspaces`);
+      await demoPills(`${scheme} All workspaces`);
+      const world = await b.evaluate<string>(`document.querySelector('h3 a').getAttribute('href').split('/')[2]`);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+      await settled(b, `${scheme}: offers`);
+      await waitFor(b, `document.querySelectorAll('.status-counters li').length === 5`, `${scheme}: the counters`);
+      await demoPills(`${scheme} demo strip`);
+      const counters = await b.evaluate<Array<{ key: string; n: number; bg: string; border: string; dot: string | null }>>(`[...document.querySelectorAll('.status-counters li')].map((li) => ({
+        key: li.dataset.count, n: Number(li.querySelector('.counter-value').textContent), bg: getComputedStyle(li).backgroundColor, border: getComputedStyle(li).borderTopColor,
+        dot: li.querySelector('.status-dot') && li.querySelector('.status-dot').getBoundingClientRect().width > 0 ? getComputedStyle(li.querySelector('.status-dot')).backgroundColor : null }))`);
+      const [surface, border] = await b.evaluate<string[]>(`(() => { const p = document.createElement('span'); document.body.append(p); p.style.color = 'var(--surface)'; const a = getComputedStyle(p).color; p.style.color = 'var(--border)'; const c = getComputedStyle(p).color; p.remove(); return [a, c]; })()`);
+      const zeros = counters.filter((c) => c.n === 0);
+      if (zeros.length === 0) found[`${scheme}: a counter at zero to judge`] = counters.map((c) => `${c.key} ${c.n}`);
+      for (const c of zeros) if (c.bg !== surface || c.border !== border || c.dot !== null) found[`${scheme}: «${c.key}» at 0 is not muted`] = c;
+      const coloured = counters.filter((c) => c.n > 0 && c.key !== 'total');
+      for (const c of coloured) if (c.bg === surface) found[`${scheme}: «${c.key}» above zero lost its colour`] = c;
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    worldsPatch = null;
+    await b.setColorScheme(null);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

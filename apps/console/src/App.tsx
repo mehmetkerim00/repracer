@@ -214,7 +214,7 @@ export function WorldList({ worlds }: { worlds: readonly WorldSummary[] }) {
             <p className="small muted">{w.description}</p>
             {/* Шаг 77: пилюли — своей строкой, роль и счётчики — строкой под ними, без перемешивания с «·» */}
             <div className="world-pills">
-              {w.demo ? <Badge tone="warn">{m.ui.app.demoBadge}</Badge> : null}
+              {w.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}
               {w.awaitingAccess > 0 ? <Badge tone="warn">{m.ui.onboarding.channels.status.AWAITING_ACCESS}: {w.awaitingAccess}</Badge> : null}
               {w.activeStops > 0 ? <Badge tone="stop">{m.ui.app.activeStops(w.activeStops)}</Badge> : null}
               {w.activeHalts > 0 ? <Badge tone="warn">{m.ui.app.activeHalts(w.activeHalts)}</Badge> : null}
@@ -286,7 +286,7 @@ function WorldScreen({ route, worlds }: { route: Route & { worldId: string }; wo
       <ExportContext.Provider value={world.canExport !== false}>
       {/* Р-151: демо помечается на КАЖДОМ экране мира — деньги показываются на большинстве из них; шаг 77 — тонкой полосой под шапкой */}
       {/* Шаг R1b (спека 1.6): на телефоне — одной строкой, короткими словами; полный текст — на широком экране и подсказкой */}
-      {world.demo ? <p className="demo-strip demo-banner" role="note" title={m.ui.app.demoBanner}><Badge tone="warn">{m.ui.app.demoBadge}</Badge> <span className="demo-long">{m.ui.app.demoBanner}</span><span className="demo-short">{m.ui.app.demoBannerShort}</span></p> : null}
+      {world.demo ? <p className="demo-strip demo-banner" role="note" title={m.ui.app.demoBanner}><Badge tone="off">{m.ui.app.demoBadge}</Badge> <span className="demo-long">{m.ui.app.demoBanner}</span><span className="demo-short">{m.ui.app.demoBannerShort}</span></p> : null}
       <div className={`world-layout${nav.open ? ' nav-open' : ''}${collapsed ? ' nav-collapsed' : ''}`}>
       <aside className="sidebar" id="world-nav">
         <div className="sidebar-inner">

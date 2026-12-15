@@ -264,6 +264,8 @@ export function BoundsScreenView({ view, onChanged = () => undefined }: { view: 
   return (
     <section>
       <p className="back"><a href={href(view.worldId, 'costs')}>{b.back}</a></p>
+      {/* Шаг R1d (решение владельца 2026-12-15): пилюля распродажи — янтарная, исключение из правила «янтарный = нужно действие»:
+          намеренный убыток должен быть заметен (шаг 102, Р-227). Тот же тон — у пилюли на Offers, в квитанции и в Protections */}
       <h2>{b.pageTitle}{view.clearance.pill ? <> <Badge tone="warn">{view.clearance.pill}</Badge></> : null}</h2>
       {/* Шаг 188 (§3): налог — один раз; у США база цены («net (sales tax added at checkout)») повторяла налоговый режим */}
       <p className="subtitle">{view.unit.label} · {view.currency}, {view.taxRegime}</p>
