@@ -94,6 +94,12 @@ main.page.world { max-width: none; margin: 0; padding: 0; display: flex; flex-di
   border-bottom: var(--border-width) solid var(--demo-pill-border); color: var(--demo-fg); font-size: var(--font-size-sm);
 }
 .demo-strip .badge { background: transparent; color: var(--demo-fg); border-color: var(--demo-pill-border); }
+/* Шаг R1b (спека 1.6): полоса демо — полный текст на широком экране, короткий на телефоне; пространство и экран в шапке — только на узком */
+.demo-strip .demo-short { display: none; }
+.topbar-place { display: none; }
+.topbar-place .place-workspace, .topbar-place .place-page { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-place .place-workspace { font-size: var(--font-size-sm); color: var(--header-fg); }
+.topbar-place .place-page { font-size: var(--font-size); font-weight: var(--weight-heading); color: var(--header-fg-logo); }
 
 /* полоса демо стоит над раскладкой: панель тянется до низа окна, а не на высоту окна ниже полосы */
 .world-layout { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); flex: 1; }
@@ -1150,6 +1156,9 @@ p.notice.live-blocked { margin: 0; }
 .menu-button, .nav-close, .sidebar-extras, .nav-backdrop { display: none; }
 
 @media (width < 63.25rem) {
+  /* шаг R1b (спека 1.6): боковина с именем пространства спрятана — шапка называет пространство и экран вместо имени продукта */
+  .topbar.in-world .topbar-place { display: flex; flex-direction: column; min-width: 0; line-height: var(--line-height-tight); }
+  .topbar.in-world .brand-title { display: none; }
   /* шаг 94: ряды полей — по две колонки; поле на две колонки остаётся на две */
   .field-grid.cols-3, .field-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* каркас: боковая навигация — выдвижной панелью слева под шапкой; кнопка меню — в шапке; закрывает выбор пункта, крестик, клик мимо и Esc */
@@ -1307,6 +1316,10 @@ p.notice.live-blocked { margin: 0; }
   .stats { grid-template-columns: minmax(0, 1fr); }
   /* на телефоне имя продукта в шапке уступает место кнопке меню и языку */
   .topbar .brand-title { display: none; }
+  /* шаг R1b (спека 1.6): полоса демо — одной строкой, короткими словами */
+  .demo-strip { flex-wrap: nowrap; align-items: center; }
+  .demo-strip .demo-long { display: none; }
+  .demo-strip .demo-short { display: inline; }
   .login-wrap { padding: var(--space-5) var(--space-4); }
   .card.login { padding: var(--space-4) var(--space-3); }
   /* строка роли: имя и «что может» — двумя строками рядом с кружком */
@@ -1527,8 +1540,18 @@ output.field-value { display: flex; align-items: center; min-height: var(--contr
 .status-line.loading-line { min-height: calc(var(--badge-h) + 2 * var(--space-2)); background: var(--surface-muted); }
 .status-line a, .status-line .status-quiet { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--badge-h); color: var(--text); text-decoration: none; }
 .status-line a:hover { text-decoration: underline; }
+/*
+ * Шаг R1b (трек R, спека 1.3): записи — аккаунт (подпись, пилюля режима, возраст данных), остановки, одна плашка внимания справа.
+ * Сводка для телефона на широком экране скрыта
+ */
+.status-parts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: 1 1 auto; min-width: 0; }
+.status-summary { display: none; }
 .status-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .status-item + .status-item { padding-left: var(--space-3); border-left: var(--border-width) solid var(--divider); }
+.status-account-label { color: var(--text); font-weight: var(--weight-medium); }
+.status-line a.tone-warn { color: var(--warning); }
+/* плашка внимания — пилюлей внимания справа; рамка своя, разделителя соседних записей у неё нет */
+.status-parts > a.status-attention { margin-left: auto; padding: 0 var(--space-2); border: var(--border-width) solid var(--warning-line); font-weight: var(--weight-heading); }
 .status-dot { display: inline-block; vertical-align: middle; flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--text-3); }
 .status-dot.dot-ok { background: var(--success); }
 .status-dot.dot-warn { background: var(--warning); }
@@ -1559,17 +1582,23 @@ output.field-value { display: flex; align-items: center; min-height: var(--contr
 /* Шаг R1a: строка с меткой внимания — не зелёная: цвет строки говорит метка, ссылка — цветом текста и подчёркиванием. Остальные строки —
    цветом ссылок (снимки после R1a: все строки цветом текста перестали выглядеть ссылками) */
 .overview-lines li:has(.dot-warn, .tone-text-warn) a, .overview-lines li:has(.dot-warn, .tone-text-warn) a:hover { color: var(--text); text-decoration: underline; }
-.status-reasons { display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-2); }
-.status-reasons a { color: var(--text-2); }
-.status-reasons a + a::before { content: '·'; margin-right: var(--space-2); color: var(--text-3); }
 /* касание — не ниже 44 px там же, где у остальных целей касания (ниже large Primer, 1012 px); столбцом — только на телефоне */
 @media (width < 63.25rem) {
   .status-line a, .status-line .status-quiet { min-height: var(--touch-target); }
 }
+/* Шаг R1b (спека 1.3): телефон — одна строка-сводка, раскрывается нажатием (`aria-expanded`); раскрытые записи — столбцом */
 @media (width < 48rem) {
   .status-line { flex-direction: column; align-items: stretch; gap: 0; padding: 0 var(--space-3); }
+  .status-summary {
+    display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--touch-target); padding: 0; border: 0; background: transparent;
+    color: var(--text); font-size: var(--font-size-sm); text-align: left; box-shadow: none;
+  }
+  .status-summary-text { flex: 1 1 auto; min-width: 0; }
+  .status-parts { display: none; }
+  .status-parts[data-open='true'] { display: flex; flex-direction: column; align-items: stretch; gap: 0; border-top: var(--border-width) solid var(--divider); }
   .status-item { display: flex; }
   .status-item + .status-item { padding-left: 0; border-left: 0; border-top: var(--border-width) solid var(--divider); }
+  .status-parts > a.status-attention { margin: var(--space-2) 0; align-self: flex-start; }
 }
 
 /*

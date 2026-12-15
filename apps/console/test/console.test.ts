@@ -504,7 +504,8 @@ test('step 171 (#34): Overview without a database — every cause group is the j
   const id = 'kaufland/pipeline/happy-path';
   const owner = await login('OWNER');
   const view = await get<OverviewView>(owner, api(id, 'overview'));
-  assert.deepEqual(Object.keys(view).filter((k) => ['working', 'changed', 'risk', 'action'].includes(k)).sort(), ['action', 'changed', 'risk', 'working']);
+  // Шаг R1b (спека 1.3): «всё ли работает» — строка состояния, у Overview три вопроса
+  assert.deepEqual(Object.keys(view).filter((k) => ['working', 'changed', 'risk', 'action'].includes(k)).sort(), ['action', 'changed', 'risk']);
   assert.ok(view.changed.groups.length > 0, `the world has decisions in the last 24 hours: ${view.changed.empty}`);
   for (const g of view.changed.groups) {
     const page = await get<DecisionListView>(owner, `${api(id, 'decisions')}?offset=0&limit=1&period=24h&cause=${g.cause}`);

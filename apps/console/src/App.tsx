@@ -110,8 +110,10 @@ const NAV_GROUPS = [
  * Шаг 85: на узких экранах (< 1012px, брейкпоинт large Primer) навигация — выдвижной панелью. Состояние — у приложения: кнопка меню живёт
  * в шапке, панель — у рабочего пространства; туда же на узких экранах переезжают переключатель языка, адрес и «Sign out» (`extras`)
  */
-interface NavState { open: boolean; setOpen: (open: boolean) => void; extras: ReactNode }
-const NavContext = createContext<NavState>({ open: false, setOpen: () => undefined, extras: null });
+interface NavState { open: boolean; setOpen: (open: boolean) => void; extras: ReactNode; setPlace: (place: Place | null) => void }
+const NavContext = createContext<NavState>({ open: false, setOpen: () => undefined, extras: null, setPlace: () => undefined });
+/** Шаг R1b (спека 1.6): где человек — пространство и экран; шапка узкого экрана называет их, пока боковина с именем пространства спрятана */
+interface Place { workspace: string; page: string }
 
 /** Шаг 81: знак у каждого пункта боковой панели — подпись та же, иконка только помогает глазу найти пункт */
 /**
@@ -260,15 +262,23 @@ function WorldScreen({ route, worlds }: { route: Route & { worldId: string }; wo
     try { if (on) localStorage.setItem(NAV_KEY, 'collapsed'); else localStorage.removeItem(NAV_KEY); } catch { /* предпочтение не сохранится — вид меняется всё равно */ }
   };
   const world = worlds.find((w) => w.id === route.worldId);
-  // Шаг 79: «не найдено» — карточкой с заголовком и путём обратно, а не строкой ошибки на фоне страницы
-  if (!world) return <NotFound title={outer.ui.app.worldNotFoundTitle} text={outer.ui.app.worldNotFound(route.worldId)} back={outer.ui.app.backToWorlds} />;
   /**
    * Шаг 69 (K1, K4): мир тенанта — на языке тенанта и со временем в его поясе: агентство с тенантами DE и US видит каждый на его
    * языке. Переключатель языка в шапке остаётся для экранов вне мира; язык мира меняет администратор тенанта (экран подключений)
    */
   // Ревью шага 69, находка 5: у публичного демо язык не назван — он гостя (переключатель в шапке), а пояс — демо
-  const m = world.locale || world.timeZone ? messagesFor(world.locale ?? outer.locale, { timeZone: world.timeZone }) : outer;
+  const m = world && (world.locale || world.timeZone) ? messagesFor(world.locale ?? outer.locale, { timeZone: world.timeZone }) : outer;
   const active = MENU_OF[route.screen] ?? route.screen;
+  // Шаг R1b (спека 1.6): шапка узкого экрана называет пространство и экран — на языке пространства; уход из пространства снимает подпись
+  const placeWorkspace = world?.title ?? null;
+  const placePage = (m.ui.app.screens as Readonly<Record<string, string | undefined>>)[active] ?? null;
+  const { setPlace } = nav;
+  useEffect(() => {
+    setPlace(placeWorkspace && placePage ? { workspace: placeWorkspace, page: placePage } : null);
+    return () => setPlace(null);
+  }, [setPlace, placeWorkspace, placePage]);
+  // Шаг 79: «не найдено» — карточкой с заголовком и путём обратно, а не строкой ошибки на фоне страницы
+  if (!world) return <NotFound title={outer.ui.app.worldNotFoundTitle} text={outer.ui.app.worldNotFound(route.worldId)} back={outer.ui.app.backToWorlds} />;
   return (
     <MessagesContext.Provider value={m}>
       {/* Шаг 96.1: календарь периода считает дни в поясе пространства — в том же, что сервер */}
@@ -276,7 +286,8 @@ function WorldScreen({ route, worlds }: { route: Route & { worldId: string }; wo
       {/* Шаг 104 [Р-229]: выгружать экраны может любой участник; гость публичного демо — нет */}
       <ExportContext.Provider value={world.canExport !== false}>
       {/* Р-151: демо помечается на КАЖДОМ экране мира — деньги показываются на большинстве из них; шаг 77 — тонкой полосой под шапкой */}
-      {world.demo ? <p className="demo-strip demo-banner" role="note"><Badge tone="warn">{m.ui.app.demoBadge}</Badge> {m.ui.app.demoBanner}</p> : null}
+      {/* Шаг R1b (спека 1.6): на телефоне — одной строкой, короткими словами; полный текст — на широком экране и подсказкой */}
+      {world.demo ? <p className="demo-strip demo-banner" role="note" title={m.ui.app.demoBanner}><Badge tone="warn">{m.ui.app.demoBadge}</Badge> <span className="demo-long">{m.ui.app.demoBanner}</span><span className="demo-short">{m.ui.app.demoBannerShort}</span></p> : null}
       <div className={`world-layout${nav.open ? ' nav-open' : ''}${collapsed ? ' nav-collapsed' : ''}`}>
       <aside className="sidebar" id="world-nav">
         <div className="sidebar-inner">
@@ -563,6 +574,7 @@ export function App() {
 
   const user = session.state === 'ready' ? session.data.user : null;
   const [navOpen, setNavOpen] = useState(false);
+  const [place, setPlace] = useState<Place | null>(null);
   /**
    * Шаг 87 [Р-214]: языки — профиля рынка развёртывания. В профиле us язык один, и переключателя нет вовсе (немецкий словарь остаётся
    * и гоняется на профиле eu); до ответа сессии переключателя тоже нет — иначе мелькал бы «Deutsch»
@@ -608,7 +620,7 @@ export function App() {
     </>
   ) : null;
   return (
-    <NavContext.Provider value={{ open: navOpen, setOpen: setNavOpen, extras }}>
+    <NavContext.Provider value={{ open: navOpen, setOpen: setNavOpen, extras, setPlace }}>
     <MarketContext.Provider value={market}>
     <MessagesContext.Provider value={m}>
       <div className="app" lang={locale}>
@@ -620,6 +632,10 @@ export function App() {
             </button>
           ) : null}
           <h1 className="brand"><BrandMark size={28} /><span className="brand-title">{m.ui.app.title}</span></h1>
+          {/* Шаг R1b (спека 1.6): узкий экран — пространство и экран вместо имени продукта (стили показывают только там) */}
+          {user && route.worldId !== null && place ? (
+            <div className="topbar-place"><span className="place-workspace">{place.workspace}</span><span className="place-page">{place.page}</span></div>
+          ) : null}
           {/* Шаг 64 (проход консоли глазами клиента): «стенд, синтетические данные» — только у стенда с имитатором входа, не у продавца */}
           {/* Шаг 84: внутри рабочего пространства демо говорят жёлтая полоса и пилюля у заголовка — третья пометка в шапке лишняя */}
           {session.state === 'ready' && session.data.simulator && route.worldId === null ? <span className="env">{m.ui.app.stand}</span> : null}

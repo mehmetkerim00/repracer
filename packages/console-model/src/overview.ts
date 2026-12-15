@@ -44,7 +44,6 @@ export interface OverviewView {
   layout: OverviewLayout;
   /** У пространства в бою или смешанного — раскладка Live ещё не построена, сказано словами */
   liveNote: string | null;
-  working: OverviewLine[];
   changed: { lead: string; groups: OverviewCauseGroup[]; empty: string | null; total: number };
   risk: { items: OverviewLine[]; empty: string | null };
   action: { items: OverviewLine[]; empty: string | null };
@@ -83,11 +82,7 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
   const window = periodSearch(input.period);
   const st = input.status;
   const layout: OverviewLayout = st.mode.kind === 'SENDING' || st.mode.kind === 'MIXED' ? 'LIVE' : 'SHADOW';
-  const working: OverviewLine[] = [
-    { text: st.mode.text, tone: st.mode.tone, target: st.mode.target, count: null },
-    { text: st.stops.text, tone: st.stops.tone, target: st.stops.target, count: st.stops.count },
-    ...st.freshness.map((f) => ({ text: `${f.text} · ${f.levelText}`, tone: f.tone, target: f.target, count: null })),
-  ];
+  // Шаг R1b (спека 1.3): карточки «Is everything working?» нет — строка состояния над Overview и есть статус страницы
   const groups = DECISION_CAUSES.flatMap((cause): OverviewCauseGroup[] => {
     const c = input.causes.find((x) => x.cause === cause);
     if (!c || c.decisions === 0) return [];
@@ -111,7 +106,6 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
     // Шаг 172: окно от прошлого визита — своей заметкой; без визита — честные 24 часа
     worldId: input.worldId, windowText: t.window(phrase), windowNote: 'since' in input.period ? t.windowSinceNote : t.windowNote, layout,
     liveNote: layout === 'LIVE' ? t.liveNote : null,
-    working,
     changed: { lead: layout === 'SHADOW' ? t.changedShadow(phrase) : t.changedLive(phrase), groups, total, empty: groups.length === 0 ? t.noChanges(phrase) : null },
     risk: { items: risk, empty: risk.length === 0 ? t.noRisk(phrase) : null },
     action: { items: action, empty: action.length === 0 ? t.noAction : null },

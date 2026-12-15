@@ -29,10 +29,6 @@ export function OverviewView({ view }: { view: OverviewModel }) {
       <p className="overview-window"><Badge tone="off">{view.windowText}</Badge> <span className="muted small">{view.windowNote}</span></p>
       {view.liveNote ? <p className="notice">{view.liveNote}</p> : null}
       <div className="overview-grid">
-        <section className="card overview-card" data-question="working">
-          <h3>{t.questions.working}</h3>
-          <Lines worldId={view.worldId} lines={view.working} />
-        </section>
         <section className="card overview-card" data-question="changed">
           <h3>{t.questions.changed}</h3>
           <p className="muted small">{view.changed.lead}</p>
