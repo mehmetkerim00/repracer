@@ -26,7 +26,7 @@ export function OverviewView({ view }: { view: OverviewModel }) {
     <section className="overview">
       <h2>{m.ui.app.screens.overview}</h2>
       <p className="subtitle">{m.ui.app.subtitles.overview}</p>
-      <p className="overview-window"><Badge tone="off">{view.windowText}</Badge> <span className="muted small">{view.windowNote}</span></p>
+      <p className="overview-window"><Badge tone="off">{view.windowText}</Badge> {view.windowNote ? <span className="muted small">{view.windowNote}</span> : null}</p>
       {view.liveNote ? <p className="notice">{view.liveNote}</p> : null}
       <div className="overview-grid">
         <section className="card overview-card" data-question="changed">

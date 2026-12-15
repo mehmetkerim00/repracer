@@ -529,9 +529,11 @@ test('step 172 (#34): Overview since the last visit — the first open is the la
   const live = liveOf(id);
   const t = messagesFor('en').ui.overview;
   const first = await get<OverviewView>(owner, api(id, 'overview'));
-  assert.equal(first.windowNote, t.windowNote, 'no earlier visit — the honest 24 hours');
+  // Шаг R1c (спека 1.4, п. 1): без прежнего визита — «Last 24 hours · from <дата, время>», заметки нет
+  assert.equal(first.windowNote, null, 'no earlier visit — the honest 24 hours, named in the line itself');
+  assert.match(first.windowText, /^Last 24 hours · from /);
   const visitedAt = live.clock.iso();
-  assert.equal((await get<OverviewView>(owner, api(id, 'overview'))).windowNote, t.windowNote, 'opened again within 30 minutes — the same visit');
+  assert.equal((await get<OverviewView>(owner, api(id, 'overview'))).windowNote, null, 'opened again within 30 minutes — the same visit');
   live.clock.advance(2 * 3_600_000);
   const later = await get<OverviewView>(owner, api(id, 'overview'));
   assert.equal(later.windowNote, t.windowSinceNote);
@@ -596,7 +598,8 @@ test('step 169 (#36): the answer is the latest stored decision of the offer — 
   assert.deepEqual([none.state, none.decisionId, none.evidence, none.history.length, none.noneText, none.clipped],
     ['NONE', null, null, 0, messagesFor('en').ui.unchanged.noneWhen, true]);
   const markup = await html('/src/screens/Unchanged.tsx', 'UnchangedView', { view, period: { preset: '30d' }, onPeriod: () => {} }, 'en');
-  for (const text of [view.headline, 'Show the receipt of this decision', 'Decisions for this offer in this period']) assert.ok(markup.includes(text.replace(/&/g, '&amp;')), `${text}: ${markup.slice(0, 400)}`);
+  // Шаг R1c (спека 1.4): одно имя квитанции — «Show “Why this price”»
+  for (const text of [view.headline, messagesFor('en').ui.unchanged.evidence, 'Decisions for this offer in this period']) assert.ok(markup.includes(text.replace(/&/g, '&amp;')), `${text}: ${markup.slice(0, 400)}`);
 });
 
 /**

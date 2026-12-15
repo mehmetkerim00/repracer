@@ -40,7 +40,8 @@ export interface OverviewView {
   /** «In the last 24 hours» — окно всех карточек */
   windowText: string;
   /** Почему окно такое: отметки визита ещё нет */
-  windowNote: string;
+  /** Шаг R1c (спека 1.4, п. 1): у окна «последние 24 часа» заметки нет — начало окна названо в самой строке */
+  windowNote: string | null;
   layout: OverviewLayout;
   /** У пространства в бою или смешанного — раскладка Live ещё не построена, сказано словами */
   liveNote: string | null;
@@ -53,6 +54,8 @@ export interface OverviewView {
 export interface OverviewInput {
   worldId: string;
   period: Period;
+  /** Шаг R1c: начало окна, которое посчитал сервер (`periodRange`) — строка окна называет его датой и временем в поясе пространства */
+  since?: string;
   status: StatusLineView;
   causes: readonly DecisionCauseCount[];
   /** Опасные предложения окна, остановленные границами — число отчёта Protections того же периода */
@@ -110,7 +113,9 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
   const worth: OverviewLine[] = input.money.CLEARANCE > 0 ? [moneyLine('CLEARANCE')] : [];
   return {
     // Шаг 172: окно от прошлого визита — своей заметкой; без визита — честные 24 часа
-    worldId: input.worldId, windowText: t.window(phrase), windowNote: 'since' in input.period ? t.windowSinceNote : t.windowNote, layout,
+    worldId: input.worldId, layout,
+    ...('since' in input.period ? { windowText: t.window(phrase), windowNote: t.windowSinceNote }
+      : input.since ? { windowText: t.window24(m.when(input.since)), windowNote: null } : { windowText: t.window(phrase), windowNote: t.windowNote }),
     liveNote: layout === 'LIVE' ? t.liveNote : null,
     changed: { lead: layout === 'SHADOW' ? t.changedShadow(phrase) : t.changedLive(phrase), groups, total, empty: groups.length === 0 ? t.noChanges(phrase) : null },
     risk: { items: risk, empty: risk.length === 0 ? t.noRisk(phrase) : null },

@@ -165,7 +165,7 @@ test('Р-117: the report counts the floor holding a strategy, not Gate rejection
   // Шаг 96: период — пресетом 24h / 7d от того же «сейчас», фраза периода — словарём
   const rangeOf = (preset: PeriodPreset) => periodRange({ preset }, '2026-09-17T12:00:00.000Z', 'UTC', 30);
   const day = dangerousReport(world, await sliceOf(intents, 1), rangeOf('24h'), en.ui.period.phrase['24h'], en);
-  assert.equal(day.headline, '2 price reductions prevented by your floor in the last 24 hours; €7.55 in aggregate proposed price differences');
+  assert.equal(day.headline, 'Your floor blocked 2 price cuts on 1 SKU: €7.55 total gap, not profit');
   assert.deepEqual(day.floorHolds.items.map((i) => [i.kind, i.target, i.floor, i.below]), [['HELD', '€14.00', '€15.00', '€4.50'], ['CAPPED', '€11.95', '€15.00', '€3.05']]);
   assert.equal(day.gateHeadline, 'Your bounds stopped 0 dangerous changes in the last 24 hours');
   // За 7 дней оценка 15.09 и 17.09 10:00 идут подряд без оценки вне пола — одно удержание; вместе с удержанием после 10:30 — два
@@ -173,9 +173,9 @@ test('Р-117: the report counts the floor holding a strategy, not Gate rejection
   // Ревью шага 22, находка 4: цена стоит на полу, стратегия оценивается 12 раз подряд — одно удержание, а не двенадцать
   const repeated = Array.from({ length: 12 }, (_, n) =>
     intent(`r-${n}`, `2026-09-17T11:${String(n * 5).padStart(2, '0')}:00.000Z`, { code: 'ALREADY_AT_TARGET', params: {} }, [{ code: 'CAPPED_AT_MIN_PRICE', params: { targetMinor: 1195, minMinor: 1500, currency: 'EUR' } }], 1500));
-  assert.equal(dangerousReport(world, await sliceOf(repeated, 1), rangeOf('24h'), en.ui.period.phrase['24h'], en).headline, '1 price reduction prevented by your floor in the last 24 hours; €3.05 in aggregate proposed price differences');
+  assert.equal(dangerousReport(world, await sliceOf(repeated, 1), rangeOf('24h'), en.ui.period.phrase['24h'], en).headline, 'Your floor blocked 1 price cut on 1 SKU: €3.05 total gap, not profit');
   const de = messagesFor('de');
-  assert.equal(dangerousReport(world, await sliceOf(intents, 1), rangeOf('24h'), de.ui.period.phrase['24h'], de).headline, 'Ihre Untergrenze hat in den letzten 24 Stunden 2 Preissenkungen verhindert; 7,55 € Differenz der vorgeschlagenen Preise insgesamt');
+  assert.equal(dangerousReport(world, await sliceOf(intents, 1), rangeOf('24h'), de.ui.period.phrase['24h'], de).headline, 'Ihre Untergrenze hat 2 Preissenkungen bei 1 SKU verhindert: 7,55 € Differenz insgesamt, kein Gewinn');
 });
 
 test('step 23: a person enters amounts and percentages, not cents and basis points; anything else is refused, not guessed', () => {

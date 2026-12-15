@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import { EXPORT_FORMATS, periodSearch, type ExportFormat, type ExportScreen, type Period } from '@repracer/console-model';
 import { requestJson, worldPath } from './api.ts';
 import type { JobCreatedResponse } from './api-types.ts';
@@ -23,13 +23,17 @@ export function exportQuery(period: Period | null, rest: Readonly<Record<string,
  * 96.2). Файл готовит фоновое задание единственным путём выгрузки [Р-145]; скачивание — запросом с токеном [Р-142]. У гостя демо кнопка
  * видна, но отключена — с причиной
  */
+/**
+ * Шаг R1c (спека 1.4): форматы и строка «заголовки — по-английски» — в меню «Export» (образец «Columns» на Offers): строка про заголовки
+ * одна — в меню, а не отдельной строкой на каждом экране. Выбор формата закрывает меню
+ */
 export function ExportControl({ worldId, screen, query, empty = false, label, note = true }: {
   worldId: string; screen: ExportScreen; query: Readonly<Record<string, string>>;
   /** Экран не показывает ни одной строки — выгружать нечего */
   empty?: boolean;
   /** Шаг 105: подпись поля, когда выгрузок на экране две («Export competitors» рядом с «Export») */
   label?: string;
-  /** Строка «заголовки — по-английски»: одна на ряд — у второй выгрузки ряда её нет */
+  /** Строка «заголовки — по-английски» — одна на экран: у второй выгрузки экрана (Offers) её в меню нет */
   note?: boolean;
 }) {
   const m = useMessages();
@@ -38,7 +42,9 @@ export function ExportControl({ worldId, screen, query, empty = false, label, no
   const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
   const start = async (format: ExportFormat) => {
+    if (menu.current) menu.current.open = false;
     setError(null);
     setJobId(null);
     setBusy(true);
@@ -55,13 +61,18 @@ export function ExportControl({ worldId, screen, query, empty = false, label, no
   return (
     <>
       <Field group label={label ?? x.button}>
-        <div className="buttons export-formats" data-export={screen}>
-          {EXPORT_FORMATS.map((f) => (
-            <button key={f} type="button" disabled={why !== undefined || busy} title={why} aria-label={`${label ?? x.button} ${x[f]}`} onClick={() => void start(f)}>{x[f]}</button>
-          ))}
-        </div>
+        <details className="column-picker export-menu" ref={menu}>
+          <summary>{x.choose}</summary>
+          <div className="menu">
+            <div className="buttons export-formats" data-export={screen}>
+              {EXPORT_FORMATS.map((f) => (
+                <button key={f} type="button" disabled={why !== undefined || busy} title={why} aria-label={`${label ?? x.button} ${x[f]}`} onClick={() => void start(f)}>{x[f]}</button>
+              ))}
+            </div>
+            {note ? <p className={`export-note${allowed ? '' : ' export-blocked'}`}>{allowed ? x.headerNote : x.guest}</p> : null}
+          </div>
+        </details>
       </Field>
-      {note ? <p className={`export-note${allowed ? '' : ' export-blocked'}`}>{allowed ? x.headerNote : x.guest}</p> : null}
       {error ? <div className="export-progress"><ErrorBox message={error} /></div> : null}
       {jobId ? <div className="export-progress"><JobProgress worldId={worldId} jobId={jobId} /></div> : null}
     </>

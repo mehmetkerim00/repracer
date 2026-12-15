@@ -29,6 +29,8 @@ export function UnchangedView({ view, period, onPeriod }: { view: UnchangedViewM
         <p className="headline">{view.status ? <><Badge tone={view.status.tone}>{view.status.label}</Badge> </> : null}{view.headline}</p>
         {view.facts.length > 0 ? <ul className="plain facts">{view.facts.map((f) => <li key={f}>{f}</li>)}</ul> : null}
         {view.noneText ? <p className="muted">{view.noneText}</p> : null}
+        {/* Шаг R1c (спека 1.4, п. 7): что запускает проверку — по раскрытию, а не абзацем */}
+        {view.noneDetails ? <details className="none-details"><summary>{m.ui.unchanged.noneDetailsTitle}</summary><p className="muted small">{view.noneDetails}</p></details> : null}
         {view.decisionId ? <p><a className="row-link" href={href(view.worldId, 'decisions', view.decisionId)}>{t.openReceipt}</a></p> : null}
       </section>
       {view.evidence ? (
