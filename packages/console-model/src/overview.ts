@@ -47,7 +47,8 @@ export interface OverviewView {
   working: OverviewLine[];
   changed: { lead: string; groups: OverviewCauseGroup[]; empty: string | null; total: number };
   risk: { items: OverviewLine[]; empty: string | null };
-  action: { items: OverviewLine[]; empty: string | null };
+  /** Шаг 214 (D-07): `items` — только то, что требует действия; распродажа намеренная — `worth` («Worth knowing»), как в эталоне трека R */
+  action: { items: OverviewLine[]; empty: string | null; worth: OverviewLine[] };
 }
 
 export interface OverviewInput {
@@ -100,13 +101,19 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
     ...(input.dangerous > 0 ? [{ text: t.risk.dangerous(input.dangerous), tone: 'stop' as Tone, target: ['protections', 'rules', window], count: input.dangerous }] : []),
     ...stale.map((f) => ({ text: t.risk.stale(f.text), tone: 'stop' as Tone, target: f.target, count: null })),
   ];
+  const moneyLine = (x: (typeof OFFER_MONEY_FILTERS)[number]): OverviewLine => ({
+    text: t.money[x](input.money[x]), tone: (x === 'BELOW_BREAK_EVEN' ? 'stop' : 'warn') as Tone,
+    target: ['products', 'filter', new URLSearchParams({ money: x }).toString()], count: input.money[x],
+  });
+  /**
+   * Шаг 214 (D-07): «What needs action?» — то же, что строка состояния (причины «требует внимания»), и цена ниже безубыточности. Распродажа —
+   * намеренный убыток (шаг 102): действия не требует, строка состояния её не считает — она в «Worth knowing», с тем же числом и выборкой
+   */
   const action: OverviewLine[] = [
     ...st.attention.reasons.map((r) => ({ text: r.text, tone: 'warn' as Tone, target: r.target, count: r.count })),
-    ...OFFER_MONEY_FILTERS.filter((x) => input.money[x] > 0).map((x) => ({
-      text: t.money[x](input.money[x]), tone: (x === 'BELOW_BREAK_EVEN' ? 'stop' : 'warn') as Tone,
-      target: ['products', 'filter', new URLSearchParams({ money: x }).toString()], count: input.money[x],
-    })),
+    ...OFFER_MONEY_FILTERS.filter((x) => x !== 'CLEARANCE' && input.money[x] > 0).map(moneyLine),
   ];
+  const worth: OverviewLine[] = input.money.CLEARANCE > 0 ? [moneyLine('CLEARANCE')] : [];
   return {
     // Шаг 172: окно от прошлого визита — своей заметкой; без визита — честные 24 часа
     worldId: input.worldId, windowText: t.window(phrase), windowNote: 'since' in input.period ? t.windowSinceNote : t.windowNote, layout,
@@ -114,6 +121,6 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
     working,
     changed: { lead: layout === 'SHADOW' ? t.changedShadow(phrase) : t.changedLive(phrase), groups, total, empty: groups.length === 0 ? t.noChanges(phrase) : null },
     risk: { items: risk, empty: risk.length === 0 ? t.noRisk(phrase) : null },
-    action: { items: action, empty: action.length === 0 ? t.noAction : null },
+    action: { items: action, empty: action.length === 0 ? t.noAction : null, worth },
   };
 }

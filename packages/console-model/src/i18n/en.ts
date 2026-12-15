@@ -1565,6 +1565,7 @@ export const en = {
         BELOW_BREAK_EVEN: (n: number) => `${n === 1 ? '1 offer is' : `${n} offers are`} priced below break-even`,
       },
       noAction: 'Nothing needs your action.',
+      worthTitle: 'Worth knowing',
     },
     // Шаг 170 (#35): чеклист готовности к бою — «нельзя» (перевод откажет) и «не стоит» (советуем), у каждого пункта — своя выборка
     readiness: {
@@ -1738,6 +1739,8 @@ export const en = {
       evidence: { show: (steps: number, remarks: number) => `Show full evidence — ${steps} steps${remarks > 0 ? `, ${remarks} with remarks` : ''}`, hide: 'Hide full evidence' },
       headlineNoChange: (text: string) => `The price stayed: ${text}`,
       // Шаг 193 (п. 1): тень снова пришла к удержанной цене — обе суммы; без горячего намерения — без сумм
+      // Шаг 214 (D-10): у цены, удержанной тенью, шапка квитанции — «было → стало (изменение) · Not sent (shadow mode)»
+      verdictShadow: 'Not sent (shadow mode)',
       headlineShadowProposed: (held: string | null, store: string | null) => `Already proposed ${held ?? 'earlier'}, held in shadow mode; ${store ? `your store price stays ${store}` : 'your store price did not change'}`,
       nothingSent: 'Nothing was sent to the channel', noReply: 'No reply expected', replyNotShown: 'The reply is no longer shown here', writeMissing: 'The price was approved; its update is no longer shown here — finished updates stay on this screen for about a day',
       writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,

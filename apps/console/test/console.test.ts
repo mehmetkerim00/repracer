@@ -2450,3 +2450,38 @@ test('step 188 (Merdan 28.11, §3): the floor page names the tax once and keeps 
     floor: { amount: en.ui.products.notSet, parts: en.ui.products.floorNoMin, missing: true }, minPriceMissing: true, maxPriceMissing: true }] });
   assert.ok(!index.includes(en.ui.products.floorNoMin), 'the index floor cell does not repeat that the minimum price is not set');
 });
+
+/**
+ * Шаг 214 (D-10): шапка квитанции цены, удержанной тенью, — «$18.50 → $14.00 (−24.3%) · Not sent (shadow mode)»: экран рисует пометку модели
+ * рядом с ценой, а не одну крупную сумму. Числа и пометку считает модель (`step214-honesty.test.ts`); здесь — что экран показывает обе части.
+ * Удержанных тенью решений у миров стенда в памяти нет (записи боевые) — квитанция настоящего решения с полями модели удержания
+ */
+test('step 214 (D-10): the receipt of a price held by shadow mode shows «was → now (change) · Not sent (shadow mode)», not one big price', async () => {
+  const id = 'kaufland/pipeline/happy-path';
+  const owner = await login('OWNER');
+  const approved = (await get<DecisionListView>(owner, api(id, 'decisions'))).items.find((d) => d.outcome === 'Approved for sending')!;
+  const real = await get<DecisionTrace>(owner, api(id, 'decisions', approved.decisionId));
+  const held = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: { ...real, headlinePrice: '$18.50 → $14.00 (−24.3%)', headlineNote: 'Not sent (shadow mode)' } });
+  assert.match(held, /<div class="verdict-price">\$18\.50 → \$14\.00 \(−24\.3%\)<span class="verdict-note"> · (<!-- -->)?Not sent \(shadow mode\)<\/span><\/div>/);
+  // Контроль: без пометки — прежняя крупная цена, без «·»
+  const sent = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: { ...real, headlineNote: null } });
+  assert.match(sent, new RegExp(`<div class="verdict-price">${real.headlinePrice!.replace(/[$.]/g, '\\$&')}</div>`));
+});
+
+/**
+ * Шаг 214 (D-07): строка состояния «Nothing needs attention» и Overview говорят одно: «What needs action?» — «Nothing needs your action.», а
+ * распродажа (намеренный убыток) — ниже, в «Worth knowing», с числом и ссылкой в выборку Offers
+ */
+test('step 214 (D-07): Overview — clearance is not an action: the action card says nothing needs action, clearance is under «Worth knowing»', async () => {
+  const id = 'kaufland/pipeline/happy-path';
+  const owner = await login('OWNER');
+  const real = await get<OverviewView>(owner, api(id, 'overview'));
+  const t = messagesFor('en').ui.overview;
+  const line = { text: t.money.CLEARANCE(1), tone: 'warn', target: ['products', 'filter', 'money=CLEARANCE'], count: 1 };
+  const view = { ...real, action: { items: [], empty: t.noAction, worth: [line] } };
+  const markup = await html('/src/screens/Overview.tsx', 'OverviewView', { view }, 'en');
+  const card = markup.slice(markup.indexOf('data-question="action"'));
+  assert.ok(card.indexOf(t.noAction) >= 0 && card.indexOf(t.worthTitle) > card.indexOf(t.noAction), 'nothing needs action, then «Worth knowing»');
+  assert.match(card, /<div class="overview-worth" data-part="worth"><h4>Worth knowing<\/h4><ul class="overview-lines"><li>.*1 offer is in clearance — selling below break-even on purpose<\/a><\/li><\/ul><\/div>/);
+  assert.ok(card.includes('money%3DCLEARANCE') || card.includes('money=CLEARANCE'), 'the clearance line links to its Offers selection');
+});

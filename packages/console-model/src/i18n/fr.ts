@@ -1549,6 +1549,7 @@ export const fr: Messages = {
         BELOW_BREAK_EVEN: (n: number) => `${n === 1 ? '1 offre a' : `${n} offres ont`} un prix sous le seuil de rentabilité`,
       },
       noAction: 'Rien ne demande votre action.',
+      worthTitle: 'Bon à savoir',
     },
     // Шаг 170 (#35): чеклист готовности к бою — «нельзя» (перевод откажет) и «не стоит» (советуем), у каждого пункта — своя выборка
     readiness: {
@@ -1720,6 +1721,8 @@ export const fr: Messages = {
       summaryLabels: { proposed: 'Proposition', decision: 'Décision' },
       evidence: { show: (steps: number, remarks: number) => `Afficher toutes les preuves — ${steps} étapes${remarks > 0 ? `, ${remarks} avec remarques` : ''}`, hide: 'Masquer les preuves' },
       headlineNoChange: (text: string) => `Le prix est resté inchangé : ${text}`,
+      // Шаг 214 (D-10): у цены, удержанной тенью, шапка квитанции — «было → стало (изменение) · Not sent (shadow mode)»
+      verdictShadow: 'Non envoyé (mode fantôme)',
       headlineShadowProposed: (held: string | null, store: string | null) => `Déjà proposé ${held ?? 'plus tôt'}, retenu en mode fantôme ; ${store ? `le prix de votre boutique reste ${store}` : 'le prix de votre boutique n’a pas changé'}`,
       nothingSent: 'Rien n’a été envoyé au canal', noReply: 'Aucune réponse attendue', replyNotShown: 'La réponse n’est plus affichée ici', writeMissing: 'Le prix a été approuvé ; sa mise à jour n’est plus affichée ici — les mises à jour terminées restent sur cet écran environ une journée',
       writeVersion: (version: number, price: string) => `Version ${version} : ${price}`,

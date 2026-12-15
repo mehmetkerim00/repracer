@@ -77,7 +77,8 @@ export function TraceView({ trace, embedded = false }: { trace: DecisionTrace; e
       <section className={`verdict verdict-${trace.tone}`}>
         <span className="verdict-icon"><Icon name={VERDICT_ICON[trace.tone] ?? 'help'} size={22} /></span>
         <div className="verdict-body">
-          {trace.headlinePrice ? <div className="verdict-price">{trace.headlinePrice}</div> : null}
+          {/* Шаг 214 (D-10): у цены, удержанной тенью, — «было → стало (изменение) · Not sent (shadow mode)» */}
+          {trace.headlinePrice ? <div className="verdict-price">{trace.headlinePrice}{trace.headlineNote ? <span className="verdict-note"> · {trace.headlineNote}</span> : null}</div> : null}
           {/* Шаг 137 (BUG-03): статус решения — тем же словом, что строка Protections и журнала решений */}
           <p className="headline"><Badge tone={trace.status.tone}>{trace.status.label}</Badge>{trace.headlinePrice ? null : <> {s.decision}</>}{trace.dangerous ? <> <Badge tone="stop">{t.dangerousBadge}</Badge></> : null}{trace.clearance ? <> <Badge tone="warn">{trace.clearance.pill}</Badge></> : null}</p>
           <dl className="receipt-summary">

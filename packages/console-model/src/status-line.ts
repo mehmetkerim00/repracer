@@ -36,7 +36,8 @@ export interface FreshnessRow {
 export interface StatusLineInput {
   worldId: string;
   now: string;
-  accounts: ReadonlyArray<{ channelAccountId: string; channel: string; marketplaces: readonly string[]; authStatus: string; writeMode: 'SHADOW' | 'LIVE' }>;
+  /** Шаг 214 (D-08): имя аккаунта на Channels (`displayName`, иначе идентификатор в канале) — в подписи, только когда аккаунтов канала два (D-05) */
+  accounts: ReadonlyArray<{ channelAccountId: string; channel: string; marketplaces: readonly string[]; authStatus: string; writeMode: 'SHADOW' | 'LIVE'; displayName?: string | null; externalAccountId?: string | null }>;
   /** Действующая остановка человеком всего пространства — кто и когда (как на Stop pricing) */
   tenantStop: { by: string; stoppedAt: string } | null;
   /** Действующие остановки трёх видов — ровно те, что Stop pricing показывает действующими */
@@ -78,13 +79,23 @@ export type FreshnessItem = StatusLineView['freshness'][number];
  * Свежесть по аккаунтам — одна функция у строки состояния и у карточки аккаунта на Channels (куда ведёт ссылка строки): тот же текст тем же
  * расчётом. Аккаунт без включённых предложений со стратегией из данных конкурентов — не показывается
  */
+/**
+ * Шаг 214 (D-08): подпись аккаунта — витрины словами; у второго аккаунта того же канала — и имя аккаунта, как на Channels (правило D-05):
+ * иначе «Stale data» и «Fresh data» стояли рядом под одной подписью «amazon.com». Одно правило с подписью записи аккаунта трека R (R1b)
+ */
+function accountText(a: StatusLineInput['accounts'][number], all: StatusLineInput['accounts'], m: Messages): string {
+  const storefronts = a.marketplaces.map((id) => storefrontName(a.channel, id, m)).join(', ');
+  const name = a.displayName ?? a.externalAccountId ?? null;
+  return name && all.some((b) => b.channel === a.channel && b.channelAccountId !== a.channelAccountId) ? `${storefronts} · ${name}` : storefronts;
+}
+
 export function freshnessItems(input: Pick<StatusLineInput, 'now' | 'accounts' | 'freshness'>, m: Messages): FreshnessItem[] {
   const t = m.ui.statusLine;
   const nowMs = Date.parse(input.now);
   return (input.freshness ?? []).filter((f) => f.counted > 0).flatMap((f) => {
     const a = input.accounts.find((x) => x.channelAccountId === f.channelAccountId);
     if (!a) return [];
-    const account = a.marketplaces.map((id) => storefrontName(a.channel, id, m)).join(', ');
+    const account = accountText(a, input.accounts, m);
     const age = f.oldestAt ? Math.max(0, Math.round((nowMs - Date.parse(f.oldestAt)) / 1000)) : null;
     const level = freshnessLevel(age, f.unread);
     const unread = f.unread > 0 || age === null;

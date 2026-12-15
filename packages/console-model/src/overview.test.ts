@@ -50,8 +50,9 @@ test('step 171 (#34): four questions — working from the status line, causes wi
   ], 'in the order of the rules, each opening the journal of the same window and cause');
   assert.equal(v.changed.lead, en.ui.overview.changedShadow(en.ui.period.phrase['24h']), 'in shadow: nothing was sent');
   assert.deepEqual(v.risk.items.map((x) => x.target), [['protections', 'rules', 'period=24h'], ['channels']]);
-  assert.deepEqual(v.action.items.map((x) => x.target), [['products', 'attention', 'NO_UNIT_COST'], ['products', 'filter', 'money=CLEARANCE']]);
-  assert.equal(v.action.items[1]!.text, en.ui.overview.money.CLEARANCE(1));
+  // Шаг 214 (D-07): распродажа — намеренная, не действие: под «Worth knowing», с той же выборкой
+  assert.deepEqual(v.action.items.map((x) => x.target), [['products', 'attention', 'NO_UNIT_COST']]);
+  assert.deepEqual(v.action.worth.map((x) => [x.text, x.target]), [[en.ui.overview.money.CLEARANCE(1), ['products', 'filter', 'money=CLEARANCE']]]);
   assert.deepEqual([v.layout, v.liveNote, v.windowText], ['SHADOW', null, en.ui.overview.window(en.ui.period.phrase['24h'])]);
 });
 

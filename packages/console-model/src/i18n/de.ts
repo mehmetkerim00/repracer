@@ -1495,6 +1495,7 @@ export const de: Messages = {
         BELOW_BREAK_EVEN: (n: number) => `${n === 1 ? '1 Angebot hat' : `${n} Angebote haben`} einen Preis unter Break-even`,
       },
       noAction: 'Nichts erfordert Ihre Aktion.',
+      worthTitle: 'Gut zu wissen',
     },
     // Шаг 170 (#35): чеклист готовности к бою — «нельзя» (перевод откажет) и «не стоит» (советуем), у каждого пункта — своя выборка
     readiness: {
@@ -1665,6 +1666,8 @@ export const de: Messages = {
       summaryLabels: { proposed: 'Vorschlag', decision: 'Entscheidung' },
       evidence: { show: (steps: number, remarks: number) => `Alle Belege zeigen – ${steps} Schritte${remarks > 0 ? `, ${remarks} mit Hinweisen` : ''}`, hide: 'Belege ausblenden' },
       headlineNoChange: (text: string) => `Der Preis blieb: ${text}`,
+      // Шаг 214 (D-10): у цены, удержанной тенью, шапка квитанции — «было → стало (изменение) · Not sent (shadow mode)»
+      verdictShadow: 'Nicht gesendet (Schattenmodus)',
       headlineShadowProposed: (held: string | null, store: string | null) => `Bereits ${held ?? 'früher'} vorgeschlagen, im Schattenmodus zurückgehalten; ${store ? `der Preis in Ihrem Shop bleibt ${store}` : 'der Preis in Ihrem Shop hat sich nicht geändert'}`,
       nothingSent: 'An den Kanal wurde nichts gesendet', noReply: 'Keine Antwort erwartet', replyNotShown: 'Die Antwort wird hier nicht mehr angezeigt', writeMissing: 'Der Preis wurde freigegeben; seine Übertragung wird hier nicht mehr gezeigt — abgeschlossene Übertragungen bleiben etwa einen Tag auf dieser Seite',
       writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,

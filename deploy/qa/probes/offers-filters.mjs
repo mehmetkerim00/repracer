@@ -31,7 +31,7 @@ for (const w of worlds) {
     if (a) { links.push(['status-line attention', a.target, a.count]); for (const r of a.reasons ?? []) links.push([`status-line ${r.code}`, r.target, r.count]); }
   }
   const overview = await get(`/worlds/${encodeURIComponent(id)}/overview`);
-  if (overview.status === 200) for (const it of [...overview.body.working, ...overview.body.risk.items, ...overview.body.action.items]) if (it?.target?.[0] === 'products' && typeof it.count === 'number') links.push([`overview «${it.text}»`, it.target, it.count]);
+  if (overview.status === 200) for (const it of [...overview.body.working, ...overview.body.risk.items, ...overview.body.action.items, ...(overview.body.action.worth ?? [])]) if (it?.target?.[0] === 'products' && typeof it.count === 'number') links.push([`overview «${it.text}»`, it.target, it.count]);
   const readiness = await get(`/worlds/${encodeURIComponent(id)}/readiness`);
   if (readiness.status === 200) for (const acc of readiness.body.accounts ?? []) for (const it of [...acc.blocks, ...acc.advice]) for (const l of it.links) if (l.target[0] === 'products') links.push([`readiness ${it.code}${l.label ? ' ' + l.label : ''}`, l.target, l.count ?? it.count]);
   for (const [name, target, count] of links) {

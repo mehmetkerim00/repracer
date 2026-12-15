@@ -54,6 +54,13 @@ export function OverviewView({ view }: { view: OverviewModel }) {
         <section className="card overview-card" data-question="action">
           <h3>{t.questions.action}</h3>
           {view.action.empty ? <p className="muted empty">{view.action.empty}</p> : <Lines worldId={view.worldId} lines={view.action.items} />}
+          {/* Шаг 214 (D-07): распродажа — намеренная, не действие: ниже, «Worth knowing», с тем же числом и выборкой */}
+          {view.action.worth.length > 0 ? (
+            <div className="overview-worth" data-part="worth">
+              <h4>{t.worthTitle}</h4>
+              <Lines worldId={view.worldId} lines={view.action.worth} />
+            </div>
+          ) : null}
         </section>
       </div>
     </section>

@@ -73,6 +73,11 @@ export interface DecisionTrace {
   status: { code: PriceStatus; label: string; tone: Tone };
   /** Шаг 81: итоговая цена одобренного решения — та же сумма, что во фразе итога; экран показывает её крупно. У остальных — null */
   headlinePrice: string | null;
+  /**
+   * Шаг 214 (D-10): пометка рядом с ценой — у цены, удержанной тенью, «Not sent (shadow mode)», и цена тогда «было → стало (изменение)»: одна
+   * крупная сумма читалась как цена в магазине. У остальных — null
+   */
+  headlineNote: string | null;
   tone: Tone;
   /** Р-73: опасное изменение, остановленное границей */
   dangerous: boolean;
@@ -434,6 +439,20 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
     line: [clearanceStep ? say(clearanceStep).text : null, cl ? `${t.clearanceBy(clWho!, m.when(cl.enabledAt), cl.note)}.` : null].filter((x): x is string => x !== null).join(' '),
   } : null;
   const statusCode = decisionStatus(d, last?.status ?? null);
+  /**
+   * Шаг 214 (D-10): удержанная тенью цена в магазин не ушла — шапка говорит «$18.50 → $14.00 (−24.3%) · Not sent (shadow mode)». «Было» — цена
+   * магазина, от которой считало решение: из слепка или горячего намерения (3 суток, Р-28); нет ни того, ни другого — только итог, без выдумки
+   */
+  const verdictOf = (): { headlinePrice: string | null; headlineNote: string | null } => {
+    if (d.outcome !== 'APPROVED') return { headlinePrice: null, headlineNote: null };
+    if (last?.status !== 'SHADOW_HELD') return { headlinePrice: money(d.finalMinor), headlineNote: null };
+    const fromMinor = e?.strategy.currentMinor ?? detail.intent?.currentMinor ?? null;
+    const change = typeof fromMinor === 'number' ? m.change(fromMinor, d.finalMinor) : null;
+    return {
+      headlinePrice: typeof fromMinor === 'number' ? `${money(fromMinor)} → ${money(d.finalMinor)}${change ? ` (${change})` : ''}` : money(d.finalMinor),
+      headlineNote: t.verdictShadow,
+    };
+  };
   // Предложение — без слова «Proposed» (оно — подпись строки): цена, изменение и причина стратегии; «оставить цену» — сводкой станции
   const proposedShort = e && e.strategy.intentClass === 'CHANGED'
     ? ((change) => `${money(e.strategy.proposedMinor)}${change ? ` (${change})` : ''}${m.colon}${say(e.strategy.reason).text}`)(m.change(e.strategy.currentMinor, e.strategy.proposedMinor)) : null;
@@ -441,7 +460,7 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
   return {
     worldId: world.id, decisionId: d.decisionId, unit: scope ? unitOf(world, scope, m) : null, decidedAt: m.when(d.decidedAt), headline,
     status: { code: statusCode, label: m.ui.statuses[statusCode], tone: PRICE_STATUS_TONE[statusCode] },
-    headlinePrice: d.outcome === 'APPROVED' ? money(d.finalMinor) : null, clearance,
+    ...verdictOf(), clearance,
     tone: last?.status === 'APPLIED' ? 'ok' : last?.status === 'SHADOW_HELD' ? 'warn' : OUTCOME_TONE[d.outcome] ?? 'unknown', dangerous: isDangerous(d), steps,
     gaps: uniqueGaps([...gaps, ...steps.flatMap((s) => s.gaps)]), summary,
   };

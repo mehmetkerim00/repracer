@@ -184,6 +184,8 @@ p.empty {
 .stat .stat-value { margin-top: auto; padding-top: var(--space-2); font-size: var(--font-size-xl); line-height: var(--line-height-tight); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .stat .money-line { display: block; }
 .stat .stat-sub { font-size: var(--font-size-xs); color: var(--text-2); }
+/* Шаг 214 (D-11; правило трека R, R1a, спека 1.2): денежный KPI — цветом основного текста (зелёная сумма читалась как прибыль); ссылка — подчёркиванием при наведении */
+.stat .stat-value a, .stat .stat-value a:hover { color: inherit; }
 .day-chart { margin: 0; }
 .day-chart figcaption { font-size: var(--font-size-sm); color: var(--text-2); margin-bottom: var(--space-3); }
 /* шаг 84: столбики решений по суткам — ось значений слева, линии сетки цветом границы, подписи дней снизу */
@@ -830,6 +832,8 @@ p.headline[class*='tone-'] { padding: var(--space-3) var(--space-4); border-radi
 .verdict-icon { flex: none; display: inline-flex; padding-top: var(--space-1); color: var(--text-2); }
 .verdict-body { min-width: 0; }
 .verdict-price { font-size: var(--font-size-xl); line-height: var(--line-height-tight); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; color: var(--text); }
+/* Шаг 214 (D-10): «Not sent (shadow mode)» рядом с ценой — тот же размер, обычный вес, приглушённо: пометка, а не сумма */
+.verdict-note { font-weight: var(--weight-normal); color: var(--text-2); }
 .verdict p.headline { margin: var(--space-1) 0 0; font-size: var(--font-size); line-height: var(--line-height); font-weight: 400; color: var(--text); }
 /* без цены (отказ, «цена осталась») фраза итога и есть главное — крупно */
 .verdict-body > p.headline:first-child { margin-top: 0; font-size: var(--font-size-lg); line-height: var(--line-height-tight); font-weight: var(--weight-heading); }
@@ -1542,6 +1546,8 @@ output.field-value { display: flex; align-items: center; min-height: var(--contr
 .overview .overview-grid > .card { margin: 0; }
 .overview-card h3 { margin: 0 0 var(--space-2); }
 .overview-card > p.muted.small { margin: 0 0 var(--space-2); }
+/* Шаг 214 (D-07): «Worth knowing» под действиями — подпись мелко и приглушённо, как подпись группы */
+.overview-worth h4 { margin: var(--space-3) 0 var(--space-2); font-size: var(--font-size-sm); font-weight: var(--weight-medium); color: var(--text-2); }
 .overview-lines { list-style: none; margin: 0; padding: 0; }
 .overview-lines li { display: flex; align-items: baseline; gap: var(--space-2); }
 .overview-lines li + li { margin-top: var(--space-2); }

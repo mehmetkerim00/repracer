@@ -229,6 +229,19 @@ test('step 196.2 (D-05): two Amazon accounts on amazon.com — the storefront fi
 });
 
 /**
+ * Шаг 214 (D-08): у того же пространства строка состояния говорила «amazon.com — Stale data» и «amazon.com — Fresh data» одновременно: свежесть
+ * двух аккаунтов под одной подписью. Каждая запись свежести называет свой аккаунт так же, как Channels (правило D-05) — через HTTP, как браузер
+ */
+test('step 214 (D-08): two Amazon accounts on amazon.com — every freshness entry of the status line names its account', async () => {
+  const ids = (await db.rows<{ channel_account_id: string; external_account_id: string }>(`SELECT channel_account_id, external_account_id FROM tenant_data.channel_account`));
+  const line = await fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/status?locale=en`, { headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' } })
+    .then((r) => r.json()) as { freshness: Array<{ channelAccountId: string; account: string; text: string }> };
+  assert.ok(line.freshness.length > 0, 'the workspace has freshness entries');
+  const named = line.freshness.map((f) => `${f.account}: ${f.text.includes(ids.find((x) => x.channel_account_id === f.channelAccountId)!.external_account_id)}`);
+  assert.ok(named.every((x) => x.endsWith(': true')), `step 214 (D-08): each entry names its account — ${line.freshness.map((f) => f.text).join(' | ')}`);
+});
+
+/**
  * Шаг 196.4 (E1.11, E1.12, E1.13, E1.16): на QA-A не было ни одного предложения без стратегии, ниже безубыточности и без Buy Box — положительный
  * случай этих фильтров проверить было нечем. Ожидаемое — из требований: чеклист готовности и фильтр Setup (шаг 170: стратегии нет; минимума
  * или максимума нет [Р-43]), финансовые исключения (шаг 171: распродажа [Р-227]; цена ниже безубыточности — не в распродаже), держатель

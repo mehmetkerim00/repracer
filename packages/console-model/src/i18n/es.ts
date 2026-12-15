@@ -1549,6 +1549,7 @@ export const es: Messages = {
         BELOW_BREAK_EVEN: (n: number) => `${n === 1 ? '1 oferta tiene' : `${n} ofertas tienen`} un precio por debajo del punto de equilibrio`,
       },
       noAction: 'Nada requiere su acción.',
+      worthTitle: 'Conviene saber',
     },
     // Шаг 170 (#35): чеклист готовности к бою — «нельзя» (перевод откажет) и «не стоит» (советуем), у каждого пункта — своя выборка
     readiness: {
@@ -1720,6 +1721,8 @@ export const es: Messages = {
       summaryLabels: { proposed: 'Propuesta', decision: 'Decisión' },
       evidence: { show: (steps: number, remarks: number) => `Ver todas las pruebas — ${steps} pasos${remarks > 0 ? `, ${remarks} con observaciones` : ''}`, hide: 'Ocultar las pruebas' },
       headlineNoChange: (text: string) => `El precio se mantuvo: ${text}`,
+      // Шаг 214 (D-10): у цены, удержанной тенью, шапка квитанции — «было → стало (изменение) · Not sent (shadow mode)»
+      verdictShadow: 'No enviado (modo sombra)',
       headlineShadowProposed: (held: string | null, store: string | null) => `Ya propuesto ${held ?? 'antes'}, retenido en modo sombra; ${store ? `el precio de su tienda sigue en ${store}` : 'el precio de su tienda no cambió'}`,
       nothingSent: 'No se envió nada al canal', noReply: 'No se espera respuesta', replyNotShown: 'La respuesta ya no se muestra aquí', writeMissing: 'El precio se aprobó; su actualización ya no se muestra aquí: las actualizaciones terminadas permanecen en esta pantalla alrededor de un día',
       writeVersion: (version: number, price: string) => `Versión ${version}: ${price}`,

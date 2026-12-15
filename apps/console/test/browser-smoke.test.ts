@@ -6590,3 +6590,40 @@ test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, m
   assert.deepEqual(problems, [], problems.join('\n'));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Шаг 214 (D-11): денежный KPI — цветом основного текста, а не зелёным «успехом»: зелёная сумма («Without the floor … $175.60») читалась как
+ * прибыль. Экран тени, обе темы; правило — из трека R (R1a, спека 1.2), перенесено в main отдельно. Денежная цифра должна встретиться
+ */
+test('step 214 (D-11): a money KPI on Shadow mode is the text colour, not the green of success — light and dark', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await settled(b, 'first screen');
+  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+  const found: Record<string, unknown> = {};
+  try {
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/shadow`)}, true)`);
+      await settled(b, `${scheme}: shadow`);
+      await waitFor(b, `!!document.querySelector('.stat .stat-value')`, `${scheme}: the KPI tiles`);
+      const seen = await b.evaluate<{ money: number; wrong: string[] }>(`(() => {
+        const p = document.createElement('span'); p.style.color = 'var(--text)'; document.body.append(p); const text = getComputedStyle(p).color; p.remove();
+        const money = [...document.querySelectorAll('.stat .stat-value, .stat .stat-value *')].filter((v) => /[$€£]/.test(v.textContent) && [...v.childNodes].some((n) => n.nodeType === 3 && /[$€£\\d]/.test(n.textContent)));
+        return { money: money.length, wrong: money.filter((v) => getComputedStyle(v).color !== text).map((v) => v.textContent.trim() + ' ' + getComputedStyle(v).color) }; })()`);
+      if (seen.money === 0) found[`${scheme}: a money KPI on Shadow mode`] = 'none seen';
+      if (seen.wrong.length) found[`${scheme}: a money KPI not in the text colour`] = seen.wrong;
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    await b.setColorScheme(null);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
