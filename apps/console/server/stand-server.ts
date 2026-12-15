@@ -1162,7 +1162,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
             live.store.interventions(live.tenantId, range.since as never, range.until as never), facts({ money: { now: live.clock.iso() as never } }),
           ]);
           const dangerous = dangerousReport(await load(sliceScopeIds(slice)), slice, range, periodPhrase(period, m), m).count;
-          return ok(overviewView({ worldId: live.id, period, status, causes, dangerous, money: f?.money ?? moneyCounts(await load(null)) }, m));
+          return ok(overviewView({ worldId: live.id, period, since: range.since, status, causes, dangerous, money: f?.money ?? moneyCounts(await load(null)) }, m));
         }
         /**
          * Шаг 170 (#35): чеклист готовности к бою — один ответ у блока Shadow mode и у формы перевода. «Нельзя» — правила стража журнала режимов

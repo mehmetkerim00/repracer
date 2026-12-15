@@ -1,0 +1,101 @@
+# Шаг R1c (трек R): язык продавца
+
+**Основание:** спецификация редизайна консоли (трек R), утверждена владельцем 15.12.2026, раздел 1.4. Ветка `r1c-language` от
+`r1b-status-line`. По правилу трека в main и на QA-A она попадает только после отчёта Мердану 18 декабря и слова владельца.
+
+Шаг идёт двумя коммитами:
+1. **Язык** — этот документ: восемь переписываний «до → после», одно имя квитанции, строка про английские заголовки — в меню
+   Export, подзаголовок страницы — одна строка.
+2. **[Мердан]** — переименования из таблицы спеки и подписи полей 13/500 (отменяют одобренное им #13). Они идут отдельным
+   коммитом с таблицей для Мердана и попадают в main только после его «да».
+
+## Спецификация до правки (Р-254)
+
+**Восемь переписываний** — дословно из спеки, на английском; DE, ES и FR — своими словами каждого языка.
+
+| № | Было | Стало |
+|---|---|---|
+| 1 | «Counted in the last 24 hours. We have no earlier visit…» | «Last 24 hours · from Dec 14, 2026, 12:00 UTC−5» — одной строкой, заметки нет |
+| 2 | «Next step: Stock source connected (0 of 1)» | «Next step: connect a stock source (file or Inbound API)» |
+| 3 | «Not sent: this channel account is in shadow mode, so nothing is sent…» | «Shadow mode: prices are calculated, not sent. Start sending in Shadow mode.» |
+| 4 | «Amazon Automate Pricing is on for this offer. TMPrice does not change its price…» | «Amazon Automate Pricing is on, so we don’t change this price. Turn it off in Seller Central, then Resume.» |
+| 5 | «Not sent — shadow mode: $14.00: held by shadow mode (not sent)» | «Not sent (shadow mode)» и «Store price stays $18.50.» |
+| 6 | «Target $12.49 is below your minimum price — capped at $14.00.» | «Wanted $12.49, capped at your $14.00 minimum.» |
+| 7 | «No decision was computed for this offer in the last 7 days.» и абзац | «No price check in the last 7 days.»; почему пропускаем — строкой; что запускает проверку — по раскрытию |
+| 8 | «110 price reductions prevented by your floor…; $175.60 in aggregate proposed price differences» | «Your floor blocked 110 price cuts on 11 SKUs: $175.60 total gap, not profit» |
+
+Пояснения к таблице:
+- **№ 2.** Шаг пути называется действием. «(0 of 1)» убрано: ход показывается, только когда что-то уже сделано, например
+  «(150 of 200)».
+- **№ 5.** Станция отправки квитанции в тени: заголовок станции — «Not sent (shadow mode)», итог — цена магазина. Цена
+  магазина берётся из горячего намерения (3 дня, Р-28), как во фразе шага 193. Без намерения итог — «Your store price did not
+  change.», суммы не выдумываются.
+- **№ 7.** Что запускает проверку цены, свёрнуто под «What starts a price check».
+- **№ 8.** Сумма — разница предложенных цен, «not profit» (шаг 144). Период называет поле Period над отчётом.
+
+**Одно имя квитанции — «Why this price».** «Open the full receipt» и «Show the receipt of this decision» на экране «Why didn’t my
+price change?» стали «Open “Why this price”» и «Show “Why this price”»; на других языках — их название экрана. «Decision
+path» в Protections — переименование из таблицы, оно во втором коммите.
+
+**Строка «Column headers in the file are always in English» — один раз, в меню Export.** Было: строка под рядом фильтров на
+каждом экране с выгрузкой. Стало: поле «Export» с кнопкой «Choose a format ▾» по образцу «Columns» на Offers. В открытом меню —
+CSV, XLSX и эта строка. Выбор формата закрывает меню. На Offers две выгрузки, строка — только в первом меню: правило шага 153
+не даёт фразе стоять на экране дважды.
+
+**Подзаголовок страницы — одна строка или ничего.** Ширина подзаголовка — 860 px, около 120 знаков. Пять подзаголовков были
+длиннее, теперь — короткая фраза, остальное за «Learn more» (компонент `Intro`):
+- Stop pricing;
+- Protections (обе вкладки);
+- Shadow mode;
+- Inventory;
+- Omnibus (только ЕС).
+
+## Красное сначала
+
+**Модель** — `packages/console-model/src/r1c-language.test.ts`, 8 тестов. На коде R1b — **8 из 8 красные**, каждый на
+утверждении:
+- пункт 2 — «Stock source connected» вместо «connect a stock source…»;
+- пункт 5 — `['Not sent — shadow mode', '$14.00: held by shadow mode (not sent)']`;
+- правило «в английском словаре нет слова receipt» — «Open the full receipt».
+
+Первая редакция правила про «receipt» ловила имя ключа `openReceipt`. Теперь правило смотрит только тексты в кавычках.
+
+**Браузерный смоук** «step R1c (track R, spec 1.4)». На коде R1b (копия R1b с новым файлом смоука):
+- строка про заголовки стоит на странице на семи экранах из восьми; на восьмом, Stop pricing, журнал свёрнут;
+- меню Export нет нигде;
+- подзаголовок в две строки и больше — Protections (обе вкладки), Inventory, Omnibus, Stop pricing.
+
+Первая редакция смоука падала исключением (меню нет — `closest('details')` даёт null), а не утверждением. Теперь отсутствие
+меню — находка.
+
+**Правило строк подзаголовка.** Первая редакция считала строки по высоте абзаца. Кнопка «Learn more» выше строки текста,
+поэтому одна строка считалась двумя. Теперь строки считаются по прямоугольникам текста. На коде R1b правило по-прежнему
+находит пять многострочных подзаголовков — зубы на месте.
+
+## Изменённые ожидания старых тестов
+
+Тексты поменяла спека 1.4, проверки не ослаблены — они смотрят на новые слова.
+
+**Модель:**
+- `console-model.test.ts` и `clearance.test.ts` — строка пола, EN и DE. Числа прежние: «2 cuts on 1 SKU» — в фикстуре одно
+  предложение.
+
+**Консоль без базы** — `console.test.ts`:
+- шаг 172 — у первого окна заметки нет, строка «Last 24 hours · from …»;
+- шаг 169 — «Show “Why this price”».
+
+**Браузерный смоук:**
+- шаг 172 — без прежнего визита строка окна «Last 24 hours · from …»;
+- шаг 169 — первые три слова «No price check»; раскрытие «What starts a price check» есть и свёрнуто.
+
+**PostgreSQL** — `qa-scenarios-live.pg.test.ts`: текст Automate Pricing (полный CI).
+
+## Проверки
+
+- **Модель:** 187 из 187.
+- **Консоль без базы:** 113 из 113.
+- **Типы:** 0 ошибок.
+- **Правила репозитория:** 32 из 32.
+- **Полнота сборки:** 294 файла, 0 вне сборки.
+- **Смоук по задетым тестам:** R1c, 104 (D), 105, 153, 154, 157, 169, 172, 85 — 9 из 9.
+- **Полный смоук:** 83 из 83.

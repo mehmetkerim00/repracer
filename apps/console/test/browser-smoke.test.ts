@@ -4133,7 +4133,8 @@ test('step 172 (#34): Overview — the first open is the last 24 hours and says 
   };
   const first = await open('first open');
   // Смоук-мир — общий у тестов файла: прежний визит мог остаться от другого теста; тогда заметка уже о визите
-  if (first.note === t.windowNote) assert.equal(first.badge, t.window(en.ui.period.phrase['24h']), 'no earlier visit — the last 24 hours');
+  // Шаг R1c (спека 1.4, п. 1): без прежнего визита заметки нет — строка окна сама называет начало: «Last 24 hours · from …»
+  if (first.note !== t.windowSinceNote) assert.match(first.badge, /^Last 24 hours · from /, 'no earlier visit — the last 24 hours, from when');
   smokeLive.clock.advance(2 * 3_600_000);
   const later = await open('two hours later');
   assert.equal(later.note, t.windowSinceNote, 'the window is since the last visit');
@@ -4370,10 +4371,13 @@ test('step 169 (#36): «Why didn\'t my price change?» — from the Offers row a
     const hint = await b.evaluate<string>(`document.querySelector('p.unchanged-hint a').getAttribute('href')`);
     assert.equal(decodeURIComponent(hint), `#/w/${decodeURIComponent(world)}/unchanged/${decodeURIComponent(offer)}/${past}`, 'the same offer and the same period');
     await visit(hint, `!!document.querySelector('.unchanged-answer')`, 'answer without decisions');
-    const none = await b.evaluate<{ headline: string; text: string; blocks: number; clipped: boolean }>(`(() => { const a = document.querySelector('.unchanged-answer');
+    const none = await b.evaluate<{ headline: string; text: string; blocks: number; clipped: boolean; details: string | null }>(`(() => { const a = document.querySelector('.unchanged-answer');
       return { headline: a.querySelector('p.headline').textContent.trim(), text: [...a.querySelectorAll('p.muted')].map((p) => p.textContent.trim()).join(' '),
-        blocks: document.querySelectorAll('section.unchanged > details.more-block').length, clipped: !!document.querySelector('.unchanged p.notice') }; })()`);
-    assert.equal(none.headline.startsWith(t.none('').split(' ').slice(0, 4).join(' ')), true, `no decision — said so: ${none.headline}`);
+        blocks: document.querySelectorAll('section.unchanged > details.more-block').length, clipped: !!document.querySelector('.unchanged p.notice'),
+        details: a.querySelector('details.none-details:not([open]) > summary')?.textContent.trim() ?? null }; })()`);
+    assert.equal(none.headline.startsWith(t.none('').split(' ').slice(0, 3).join(' ')), true, `no decision — said so: ${none.headline}`);
+    // Шаг R1c (спека 1.4, п. 7): что запускает проверку — по раскрытию, свёрнуто
+    assert.equal(none.details, t.noneDetailsTitle, 'what starts a price check is folded under its own summary');
     assert.ok(none.text.includes(t.noneWhen) && none.blocks === 0 && none.clipped, `when decisions appear; no evidence to fold; the clipped period named — ${JSON.stringify(none)}`);
   } finally {
     await b.setColorScheme(null);
@@ -6968,6 +6972,63 @@ test('step R1b (track R, spec 1.3, 1.6): one status line — an entry per channe
     feedPatch = null;
     worldsPatch = null;
     await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R1c (трек R, спека 1.4): язык продавца. «Column headers in the file are always in English» — один раз, в меню «Export»: на странице
+ * строки нет, пока меню закрыто; в открытом меню она есть. Подзаголовок страницы — одна строка (на 1440) или ничего: длинное — за «Learn more»
+ */
+test('step R1c (track R, spec 1.4): the English-headers line lives in the Export menu, not on the page; a page subtitle is one line at 1440', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  const found: Record<string, unknown> = {};
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const go = async (route: string) => {
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
+      await settled(b, route);
+      await new Promise((x) => setTimeout(x, 200));
+    };
+    const note = JSON.stringify(en.ui.export.headerNote);
+    for (const [route, screen] of EXPORT_AT) {
+      await go(route);
+      await waitFor(b, `document.querySelector('[data-export="${screen}"]') !== null`, `${route}: the export control`);
+      // Меню может лежать в свёрнутом разделе (журналы импортов на Costs & floors, журнал аудита на Stop pricing) — раздел раскрывается
+      await b.evaluate(`(() => { let d = document.querySelector('[data-export="${screen}"]').closest('details.export-menu')?.parentElement?.closest('details') ?? null;
+        while (d) { d.open = true; d = d.parentElement?.closest('details') ?? null; } return true; })()`);
+      const closed = await b.evaluate<boolean>(`document.querySelector('.world-content').innerText.includes(${note})`);
+      if (closed) found[`${route}: the English-headers line is on the page`] = true;
+      const menu = `document.querySelector('[data-export="${screen}"]').closest('details.export-menu')`;
+      if (!(await b.evaluate<boolean>(`!!${menu}`))) { found[`${route}: no Export menu`] = true; continue; }
+      await b.evaluate(`(${menu}.open = true, true)`);
+      const open = await b.evaluate<{ shown: boolean; count: number }>(`({ shown: ${menu}.innerText.includes(${note}),
+        count: [...document.querySelectorAll('.export-note')].filter((p) => p.textContent.trim() === ${note}).length })`);
+      if (!open.shown || open.count !== 1) found[`${route}: the English-headers line once, in the open Export menu`] = open;
+      await b.evaluate(`(${menu}.open = false, true)`);
+    }
+    for (const route of ['overview', ...HELP_ROUTES]) {
+      await go(route);
+      const sub = await b.evaluate<{ text: string; lines: number } | null>(`(() => { const p = document.querySelector('.world-content p.subtitle'); if (!p || !p.checkVisibility()) return null;
+        // Строки — по прямоугольникам текста (кнопка «Learn more» выше строки текста: по высоте абзаца одна строка считалась двумя)
+        const lh = parseFloat(getComputedStyle(p).lineHeight); const r = document.createRange(); r.selectNodeContents(p);
+        const tops = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).map((x) => x.top + x.height / 2).sort((a, c) => a - c);
+        const lines = tops.reduce((n, t, i) => (i === 0 || t - tops[i - 1] > lh * 0.6 ? n + 1 : n), 0);
+        return { text: p.textContent.trim().slice(0, 60), lines }; })()`);
+      if (sub && sub.lines > 1) found[`${route}: the subtitle takes ${sub.lines} lines`] = sub.text;
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');

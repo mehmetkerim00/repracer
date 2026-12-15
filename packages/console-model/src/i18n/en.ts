@@ -124,7 +124,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   BUYBOX_UNDERCUT: (f) => `Undercut the Buy Box ${f.money('buyboxMinor')} by ${f.money('undercutMinor')}: ${f.money('targetMinor')}.`,
   LOWEST_MATCH: (f) => `Match the lowest price ${f.get('scope') === 'MARKET' ? 'of the market' : 'among the visible offers'} ${f.money('lowestMinor')}: ${f.money('targetMinor')}.`,
   LOWEST_UNDERCUT: (f) => `Undercut the lowest price ${f.money('lowestMinor')} by ${f.money('undercutMinor')}: ${f.money('targetMinor')}.`,
-  CAPPED_AT_MIN_PRICE: (f) => `Target ${f.money('targetMinor')} is below your minimum price — capped at ${f.money('minMinor')}.`,
+  CAPPED_AT_MIN_PRICE: (f) => `Wanted ${f.money('targetMinor')}, capped at your ${f.money('minMinor')} minimum.`,
   CAPPED_AT_MAX_PRICE: (f) => `Target ${f.money('targetMinor')} is above your maximum price — capped at ${f.money('maxMinor')}.`,
   CAPPED_AT_MARGIN_FLOOR: (f) => `Target ${f.money('targetMinor')} is below your margin floor ${f.money('floorMinor')} (margin ${f.bp('minMarginBp')}) — set to the margin floor.`,
   // Шаг 102 [Р-227]: режим распродажи — пол ниже безубыточности намеренно; убыток на штуку называется суммой
@@ -227,7 +227,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   WRITE_PRICING_MODE_CHANGED: (f) => `Not sent: the pricing mode changed to ${f.value('mode')}.`,
   WRITE_EDIT_BUDGET_EXHAUSTED: (f) => `Not sent: the daily edit budget is used up${f.has('used') && f.has('limit') ? ` (${f.count('used')} of ${f.count('limit')})` : ''}${opt(f, 'budgetDay', () => ` for ${f.date('budgetDay')}`)}${opt(f, 'timeZone', () => ` (${f.raw('timeZone')})`)}${opt(f, 'resetsAt', () => `; it renews at ${f.when('resetsAt')}`)}.`,
   // Р-169 (шаг 41): аккаунт ушёл в тень, пока запись была в полёте — повтор в канал не идёт
-  WRITE_HELD_IN_SHADOW: (f) => `Not sent: this channel account is in shadow mode, so nothing is sent to your store. The engine keeps computing prices; to send them, start sending prices on the Shadow mode screen.`,
+  WRITE_HELD_IN_SHADOW: (f) => `Shadow mode: prices are calculated, not sent. Start sending in Shadow mode.`,
   // Шаг 119 (P0-09): QA — база закрыта для боевых записей
   WRITE_LIVE_WRITES_FORBIDDEN: () => `Not sent: this environment never sends anything to a channel — live writes are switched off on its database. The decision is kept; nothing reached the store.`,
   WRITE_SUPERSEDED_BY_STOP: (f) => {
@@ -513,9 +513,9 @@ export const en = {
         'cost-import': 'Import unit costs from your export file: a preview first, then everything at once.',
         jobs: 'Bulk operations of this workspace: progress, result and files to download.',
         // Шаг 145 (решение владельца по аудиту UX, «Your listings remain for sale»): что остановка НЕ делает — предложения продаются дальше по нынешним ценам; «listing» вне eBay запрещён глоссарием (K9) — «offers»
-        stop: 'Your offers remain for sale. Stop price changes of the whole workspace, a channel account or a storefront — and see who stopped what.',
+        stop: 'Stop price changes of the workspace, a channel account or a storefront. Your offers remain for sale.',
         costs: 'Minimum and maximum price of every offer and the unit costs behind its floor; open an offer to see where its floor comes from.',
-        protections: 'What stopped or prevented a price change: people who stopped prices, and the rules — your floor, your bounds and the input check.',
+        protections: 'Price changes stopped by people, or prevented by your floor, your bounds and the input check.',
         channels: 'Your channel accounts — connection, stock updates, language and time zone — and the setup checklist until it is done.',
       },
       brand: 'tmprice',
@@ -674,7 +674,7 @@ export const en = {
     channelNotes: {
       automatedPricing: 'Channel repricer active',
       /** Шаг 196.1 (D-04): блок Automate Pricing — что случилось и что сделать, одной фразой на строке, в Health и в «Why didn't my price change?» */
-      automatedPricingBlocked: 'Amazon Automate Pricing is on for this offer. TMPrice does not change its price. Turn it off in Seller Central, then click Resume.',
+      automatedPricingBlocked: 'Amazon Automate Pricing is on, so we don’t change this price. Turn it off in Seller Central, then Resume.',
       automatedPricingDetail: (when: string) => `Automate Pricing is attached to this offer (seen ${when}): our engine cannot price it — switch it off in the channel first`,
       channelBounds: 'Price held: Amazon bounds',
       // Шаг 127 [Р-250] (П1): рамки без прочитанных значений — решения считаются, новая цена удержана (в бою — тоже: её не отправит адаптер)
@@ -723,7 +723,7 @@ export const en = {
       // Шаг 96 (решение по варианту шага 95, В22): путь, который ждёт только решения владельца, — одной строкой; следующий шаг — карточкой на Shadow mode
       collapsed: (n: number, total: number, step: string, progress: string) => `Setup: step ${n} of ${total} — ${step} (${progress}) waits for your decision below.`,
       showChecklist: 'Show the checklist', hideChecklist: 'Hide the checklist',
-      next: { title: 'Next step', yourDecision: 'Waiting for your decision', open: 'Open Channels' },
+      next: { title: 'Next step', todo: { TENANT: 'create a workspace', CHANNEL: 'connect a channel account', STOCK_SOURCE: 'connect a stock source (file or Inbound API)', STOCK_SYNC: 'switch on stock synchronization', COSTS: 'import unit costs', BOUNDS: 'set minimum and maximum prices', STRATEGY: 'choose a strategy', ENABLE: 'switch on repricing' }, yourDecision: 'Waiting for your decision', open: 'Open Channels' },
       intro: 'A guided path rather than a set of screens: channel → costs → bounds → strategy → enable. Every step ends in a verifiable state; progress lives in the database, and the path resumes where it stopped.',
       demoIntro: 'Demo workspace: the data is synthetic, the path is real — the same screens, the same engine, the same decisions with explanations.',
       introStock: 'A guided path: channel → stock source → synchronization. Every step ends in a verifiable state; progress lives in the database, and the path resumes where you stopped.',
@@ -796,7 +796,7 @@ export const en = {
     },
     stock: {
       title: 'Inventory',
-      intro: 'We are not the owner of the stock: it comes from your source, and every channel gets the shared stock minus its buffer. The figures below are per product; what was sent to each channel and what the channel confirmed are shown side by side.',
+      intro: 'Every channel gets your shared stock minus its buffer; we never own the stock. It comes from your source: the figures below are per product, and what was sent to each channel and what the channel confirmed are shown side by side.',
       summary: (s: { products: number; withStock: number; synced: number; pendingWrites: number; diverged: number; openReservations: number }) =>
         `Products ${s.products}: with stock ${s.withStock}; offers in sync ${s.synced}; updates being sent now ${s.pendingWrites}; our number differs from the store’s ${s.diverged}; open reservations ${s.openReservations}.`,
       columns: { product: 'Product', onHand: 'On hand', reserved: 'Reserved', available: 'Available', channels: 'Channels' },
@@ -1165,7 +1165,7 @@ export const en = {
       heldTableTitle: (n: number) => `Every held change, one by one (${n})`,
       moreTitle: 'Good to know',
       title: 'Shadow mode',
-      intro: 'The channel is connected and the engine runs completely — snapshots, checks, strategy, bounds, explanation. Nothing is sent to your store: every change below was held back.',
+      intro: 'Nothing is sent to your store: the engine runs in full, and every change below was held back. Competitor data, checks, strategy, bounds and the explanation all run as they would when prices are sent.',
       modes: { SHADOW: 'shadow (nothing is sent to your store)', LIVE: 'live (prices are sent to your store)' },
       changed: (from: string, when: string) => `switched from ${from} at ${when}`,
       confirmationHint: (account: string) => `To start sending prices to your store, type the account name exactly: ${account}`,
@@ -1563,6 +1563,7 @@ export const en = {
     overview: {
       questions: { changed: 'What changed and why?', risk: 'Where is the risk?', action: 'What needs action?' },
       window: (period: string) => `Counted ${period}.`,
+      window24: (when: string) => `Last 24 hours · from ${when}`,
       windowNote: 'We have no earlier visit of yours here yet, so this is the last 24 hours.',
       windowSinceNote: 'Since your last visit — a visit is opening Overview at least 30 minutes after the one before.',
       liveNote: 'The live view of Overview comes with your first live account; until then these are the same four questions.',
@@ -1622,12 +1623,13 @@ export const en = {
         UNCHANGED: (period: string) => `The price stayed as it was — the latest decision ${period}:`,
         CHANGED: (period: string) => `The latest decision ${period} set a new price:`,
       },
-      none: (period: string) => `No decision was computed for this offer ${period}.`,
-      noneWhen: 'A decision is recorded when the engine checks the offer: when new competitor data arrives, on the scheduled recompute (at least once a day), or when its unit cost, fees or bounds change. Nothing is recorded while automatic pricing is off for the offer, while pricing is stopped, or while its bounds cannot be computed.',
+      none: (period: string) => `No price check ${period}.`,
+      noneWhen: 'We skip an offer while its repricing is off, pricing is stopped, or its bounds can’t be computed.',
+      noneDetails: 'A check runs when new competitor data arrives, on the scheduled recompute (at least once a day), or when the offer’s unit cost, fees or bounds change.', noneDetailsTitle: 'What starts a price check',
       since: (when: string) => `Since ${when}`,
       sinceAtLeast: (when: string) => `At least since ${when} — no earlier decision is shown here`,
       lastChange: (price: string, when: string) => `Last price change in this period: ${price}, ${when}`,
-      evidence: 'Show the receipt of this decision', history: 'Decisions for this offer in this period', openReceipt: 'Open the full receipt',
+      evidence: 'Show “Why this price”', history: 'Decisions for this offer in this period', openReceipt: 'Open “Why this price”',
       pickOffer: 'To ask why the price of one offer did not change, choose the offer in the filter above.',
     },
     competition: {
@@ -1714,7 +1716,7 @@ export const en = {
       dangerousBadge: 'dangerous change', limitNote: (text: string) => `Cannot be explained further: ${text}`,
       status: { OK: 'passed', STOP: 'stopped', WARN: 'with remarks', SKIPPED: 'not needed', UNKNOWN: 'no data' },
       marks: { PASS: '✓ passed', FAIL: '✗ failed', SKIPPED: '– skipped', NOT_RUN: '· not checked', INFO: '•' },
-      titles: { SNAPSHOT: 'Competitor snapshot', SANITY: 'Input check', ANCHORS: 'Plausibility anchors', STRATEGY: 'Strategy', GATE: 'Price Gate', WRITE_SHADOW: 'Not sent — shadow mode', WRITE: 'Sending to your store', CHANNEL: 'Channel confirmation' },
+      titles: { SNAPSHOT: 'Competitor snapshot', SANITY: 'Input check', ANCHORS: 'Plausibility anchors', STRATEGY: 'Strategy', GATE: 'Price Gate', WRITE_SHADOW: 'Not sent (shadow mode)', WRITE: 'Sending to your store', CHANNEL: 'Channel confirmation' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число
       checkedSince: (n: number, when: string) => `Same state on ${n} more ${n === 1 ? 'check' : 'checks'}, last ${when}`,
       checkedBefore: (n: number) => `After ${n} ${n === 1 ? 'check' : 'checks'} with no change of state`,
@@ -1758,6 +1760,7 @@ export const en = {
       // Шаг 214 (D-10): у цены, удержанной тенью, шапка квитанции — «было → стало (изменение) · Not sent (shadow mode)»
       verdictShadow: 'Not sent (shadow mode)',
       headlineShadowProposed: (held: string | null, store: string | null) => `Already proposed ${held ?? 'earlier'}, held in shadow mode; ${store ? `your store price stays ${store}` : 'your store price did not change'}`,
+      shadowStore: (price: string) => `Store price stays ${price}.`, shadowStoreUnknown: 'Your store price did not change.',
       nothingSent: 'Nothing was sent to the channel', noReply: 'No reply expected', replyNotShown: 'The reply is no longer shown here', writeMissing: 'The price was approved; its update is no longer shown here — finished updates stay on this screen for about a day',
       writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,
       writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; attempts ${attempts}${sent ? `; sent ${sent}` : ''}`,
@@ -2009,6 +2012,7 @@ export const en = {
     /** Шаг 104 [Р-229]: выгрузка экрана в файл */
     export: {
       competitors: 'Export competitors', button: 'Export', csv: 'CSV', xlsx: 'XLSX', label: 'Export what this screen shows',
+      choose: 'Choose a format',
       headerNote: 'Column headers in the file are always in English.',
       guest: 'Export is not available in the public demo',
       created: 'The file is being prepared in the background. You can leave this page.',
@@ -2327,9 +2331,9 @@ export const en = {
     },
     dangerous: {
       // Шаг 144 (аудит UX, 1.3): честная формулировка — снижения, которые предотвратил пол, и сумма разниц предложенных цен, а не «продали бы дешевле»
-      floorHeadline: (n: number, phrase: string, amounts: string[]) => n === 0
+      floorHeadline: (n: number, phrase: string, amounts: string[], skus = n) => n === 0
         ? `The floor did not have to hold a price ${phrase}`
-        : `${n} price ${n === 1 ? 'reduction' : 'reductions'} prevented by your floor ${phrase}${amounts.length ? `; ${amounts.join(' + ')} in aggregate proposed price differences` : ''}`,
+        : `Your floor blocked ${n} price ${n === 1 ? 'cut' : 'cuts'} on ${skus} ${skus === 1 ? 'SKU' : 'SKUs'}${amounts.length ? `: ${amounts.join(' + ')} total gap, not profit` : ''}`,
       floorNote: 'Not realized profit; several events may be the same SKU. One event is one hold, however many times the price was re-checked while it lasted.',
       floorShadowOnly: 'Holds on channel accounts in shadow mode only, as on the Shadow mode screen.', floorShowAll: 'Show all channel accounts',
       floorStats: { events: 'Events', eventsSub: 'holds by your floor', skus: 'Unique SKUs', skusSub: 'among these events', sum: 'Sum', sumSub: 'proposed price differences, not profit' },
@@ -2363,7 +2367,7 @@ export const en = {
     compliance: {
       /** Шаг 68 (K3): прямой адрес вкладки у тенанта без витрин ЕС */
       notApplicable: 'The Omnibus rule for discount prices is EU law. None of your connected storefronts is in the EU, so there is nothing to check here.',
-      intro: 'A discount may state as prior price at most the lowest price of this offer in the 30 days before the discount starts — separately per channel and storefront, days by the storefront time zone. The database refuses an announcement that breaks the rule.',
+      intro: 'A discount’s prior price may be at most the lowest price of the 30 days before it starts. The rule applies per channel and storefront, with days by the storefront time zone; the database refuses an announcement that breaks it.',
       checkTitle: 'Check a discount before announcing it',
       fields: { offer: 'Offer', reference: 'Stated prior price', sale: 'Discount price', startsAt: 'Discount starts', endsAt: 'Discount ends (optional)' },
       check: 'Check', checking: 'Checking…', announce: 'Announce discount', announcing: 'Announcing…',

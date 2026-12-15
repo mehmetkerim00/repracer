@@ -169,7 +169,7 @@ export function dangerousReport(world: StandWorld, slice: InterventionSlice, ran
   });
   return {
     worldId: world.id, phrase, from: m.when(range.since), to: m.when(range.until), clipped: range.clipped,
-    headline: r.floorHeadline(floor.count, phrase, floor.withoutFloor.map((x) => x.amount)), floorNote: floor.count > 0 ? r.floorNote : null, floorHolds: floor,
+    headline: r.floorHeadline(floor.count, phrase, floor.withoutFloor.map((x) => x.amount), floor.skus), floorNote: floor.count > 0 ? r.floorNote : null, floorHolds: floor,
     floorShadowOnly: opts.floorShadowOnly === true,
     clearanceHeadline: floor.clearanceCount > 0 ? r.clearanceHeld(floor.clearanceCount, phrase) : null,
     gateHeadline: r.headline(items.length, phrase), count: items.length,

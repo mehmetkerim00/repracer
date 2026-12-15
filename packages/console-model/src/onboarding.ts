@@ -163,7 +163,9 @@ function ownerDecision(steps: readonly OnboardingStepView[], resumeAt: Onboardin
     waitsForOwner,
     collapsedText: waitsForOwner && current ? t.collapsed(index, steps.length, current.title, current.progress) : null,
     nextStep: resumeAt === 'DONE' || current === null ? null : {
-      title: current.title, hint: waitsForOwner ? t.next.yourDecision : current.hint, progress: current.totalCount > 0 ? current.progress : null,
+      // Шаг R1c (спека 1.4, п. 2): «Next step» говорит, что сделать, а не состояние «сделано»; «(0 of 1)» — шум, ход — только когда он есть
+      title: t.next.todo[current.step as keyof typeof t.next.todo] ?? current.title, hint: waitsForOwner ? t.next.yourDecision : current.hint,
+      progress: current.totalCount > 0 && current.doneCount > 0 ? current.progress : null,
       goTo: waitsForOwner ? { screen: 'channels', param: 'accounts', label: t.next.open } : current.goTo, waitsForOwner,
     },
   };
