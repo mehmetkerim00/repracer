@@ -1,10 +1,11 @@
-# Console redesign, step R1: changes that need your approval
+# Console redesign (track R): changes that need your approval
 
 **For:** Merdan (QA lead).
 **Status:** built on a branch, not in main and not on QA-A. Nothing here ships until you approve it.
 
 The owner approved a redesign specification for the seller console on 15 December 2026. Step R1 covers type, colour, the status
-line and wording. Most of R1 is new. The items below change things you already approved, so they wait for your answer.
+line and wording; step R3 covers the Offers screen. Most of it is new. The items below change things you already approved, so they wait
+for your answer.
 
 Please answer each item with **yes**, **no**, or **yes with a change**.
 
@@ -65,6 +66,18 @@ background.
 the colour you approved in #09, so "In progress" is amber only when something is in progress. "Total" does not change.
 
 The reason: amber means "something needs your attention". An amber "In progress 0" said that while nothing was happening.
+
+## 5. "Turn off" on Offers moves under "···" (your decision #22)
+
+**Before.** Each Offers row showed "Turn off" as a button under "Why this price". In #22 we kept it visible on purpose: it is the safety
+lever for one offer.
+
+**After.** Each row has one main action and a "···" menu. "Turn off" is the first item in "···". The main action is the first of:
+"Resume", "Add cost", "Enable", "Why this price".
+
+**Why.** "Turn off" sat right next to "Why this price", so it was easy to click by mistake. "Turn off" is still one click after opening
+"···". "Stop pricing" for everything is still one click from the menu, as before. Nothing else changes: who may turn an offer off, the
+optional note, the audit entry and "Enable" to switch it back on.
 
 ## What we checked
 

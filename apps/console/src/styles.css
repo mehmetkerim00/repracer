@@ -677,6 +677,8 @@ details.row-more > summary:focus-visible { outline: none; box-shadow: var(--focu
 .row-more-links { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
 .row-more-links a.secondary-link { padding-left: 0; }
 .row-more-links a.wrap-link { white-space: normal; max-width: 7.5rem; }
+/* Шаг R3c-2 [Мердан]: «Turn off» — кнопкой первым пунктом «···»; ширина — по тексту */
+.row-more-links button.turn-off { align-self: flex-start; }
 
 /* «Why this price →» — ссылка строки (Primer Link) */
 /* шаг 95 [Р-217]: ссылка, которая выглядит кнопкой Primer (Button как ссылка): «Bulk edit» на Offers */

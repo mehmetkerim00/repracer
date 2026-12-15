@@ -7222,3 +7222,43 @@ test('step R3c (track R, Offers actions): one main action per row besides «Turn
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/*
+ * Шаг R3c-2 (трек R, [Мердан]): «Turn off» — первым пунктом «···» (спека R3 меняет DECISIONS #22 — в main только после «да» Мердана);
+ * колонка действий — одной линией: главное действие и «···»
+ */
+test('step R3c-2 (track R, [Merdan]): «Turn off» is the first item under «···»; the actions are one line — the main action and «···»', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  // Мир смоука первого пространства: предложения с включённой автоценой (в мире цветов включать нечего)
+  currentApi = soloApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(sessionStorage.clear(), localStorage.removeItem('repracer.products.view'), location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+    await settled(b, 'Offers');
+    // В мире смоука одно предложение — с включённой автоценой
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, 'Offers rows');
+    const rows = await b.evaluate<Array<{ name: string; turnOff: { inMore: boolean; first: boolean } | null; tops: number }>>(`[...document.querySelectorAll('table.products tbody tr')].map((tr) => {
+      const act = tr.querySelector('td.actions'); const more = act.querySelector('details.row-more');
+      const off = [...act.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.ui.enabled.disable.button)});
+      const items = more ? [...more.querySelectorAll('.row-more-links > *')] : [];
+      const tops = new Set([...act.children].filter((x) => x.getBoundingClientRect().height > 0).map((x) => Math.round(x.getBoundingClientRect().top / 8))).size;
+      return { name: tr.querySelector('td.offer .unit-title')?.textContent.trim() ?? '', turnOff: off ? { inMore: !!more?.contains(off), first: items[0] === off } : null, tops };
+    })`);
+    const withOff = rows.filter((r) => r.turnOff);
+    check(withOff.length > 0, 'the world has offers that can be turned off');
+    for (const r of withOff) check(!!r.turnOff && r.turnOff.inMore && r.turnOff.first, `${r.name}: «Turn off» is the first item under «···» — ${JSON.stringify(r.turnOff)}`);
+    for (const r of rows) check(r.tops === 1, `${r.name}: the actions are one line — ${r.tops} lines`);
+    assert.deepEqual(problems, [], problems.join('\n'));
+  } finally {
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
