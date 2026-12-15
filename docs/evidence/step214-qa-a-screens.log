@@ -1,0 +1,116 @@
+== demo/us
+OK   demo/us status line — 200, 149 ms, 1028 bytes
+OK   demo/us Overview — 200, 268 ms, 2022 bytes
+OK   demo/us Shadow mode — 200, 201 ms, 47920 bytes
+OK   demo/us Shadow readiness — 200, 274 ms, 3139 bytes
+OK   demo/us Price changes (sent) — 200, 190 ms, 65647 bytes
+OK   demo/us Price changes (all decisions) — 200, 118 ms, 35945 bytes
+OK   demo/us Strategies — 200, 127 ms, 39385 bytes
+OK   demo/us Costs & floors — 200, 90 ms, 18696 bytes
+OK   demo/us Protections: floor holds and dangerous changes — 200, 275 ms, 92200 bytes
+OK   demo/us Protections: rejected changes — 200, 350 ms, 192858 bytes
+OK   demo/us Offers — 200, 123 ms, 69535 bytes
+OK   demo/us Inventory — 200, 131 ms, 20759 bytes
+OK   demo/us Channels — 200, 254 ms, 10261 bytes
+OK   demo/us Channels: workspace settings — 200, 5 ms, 81 bytes
+OK   demo/us Stop pricing — 200, 95 ms, 4103 bytes
+OK   demo/us Import history (unit costs) — 200, 60 ms, 118 bytes
+OK   demo/us Import history (stock) — 200, 54 ms, 118 bytes
+OK   demo/us Jobs — 200, 6 ms, 23 bytes
+OK   demo/us receipt «Why this price» — 200, 101 ms
+OK   demo/us floor page — 200, 104 ms
+OK   demo/us Competition — 200, 71 ms
+OK   demo/us «Why didn't my price change?» — 200, 133 ms
+== demo/blue-ridge
+OK   demo/blue-ridge status line — 200, 60 ms, 573 bytes
+OK   demo/blue-ridge Overview — 200, 124 ms, 1528 bytes
+OK   demo/blue-ridge Shadow mode — 200, 133 ms, 45405 bytes
+OK   demo/blue-ridge Shadow readiness — 200, 249 ms, 1773 bytes
+OK   demo/blue-ridge Price changes (sent) — 200, 146 ms, 55532 bytes
+OK   demo/blue-ridge Price changes (all decisions) — 200, 108 ms, 34284 bytes
+OK   demo/blue-ridge Strategies — 200, 87 ms, 14345 bytes
+OK   demo/blue-ridge Costs & floors — 200, 89 ms, 6096 bytes
+OK   demo/blue-ridge Protections: floor holds and dangerous changes — 200, 130 ms, 43002 bytes
+OK   demo/blue-ridge Protections: rejected changes — 200, 159 ms, 132244 bytes
+OK   demo/blue-ridge Offers — 200, 109 ms, 20935 bytes
+OK   demo/blue-ridge Inventory — 200, 141 ms, 5135 bytes
+OK   demo/blue-ridge Channels — 200, 262 ms, 6782 bytes
+OK   demo/blue-ridge Channels: workspace settings — 200, 7 ms, 81 bytes
+OK   demo/blue-ridge Stop pricing — 200, 81 ms, 2654 bytes
+OK   demo/blue-ridge Import history (unit costs) — 200, 60 ms, 118 bytes
+OK   demo/blue-ridge Import history (stock) — 200, 57 ms, 118 bytes
+OK   demo/blue-ridge Jobs — 200, 6 ms, 23 bytes
+OK   demo/blue-ridge receipt «Why this price» — 200, 93 ms
+OK   demo/blue-ridge floor page — 200, 109 ms
+OK   demo/blue-ridge Competition — 200, 78 ms
+OK   demo/blue-ridge «Why didn't my price change?» — 200, 120 ms
+== demo/lakeside
+OK   demo/lakeside status line — 200, 59 ms, 571 bytes
+OK   demo/lakeside Overview — 200, 127 ms, 1526 bytes
+OK   demo/lakeside Shadow mode — 200, 133 ms, 45105 bytes
+OK   demo/lakeside Shadow readiness — 200, 221 ms, 1771 bytes
+OK   demo/lakeside Price changes (sent) — 200, 137 ms, 54685 bytes
+OK   demo/lakeside Price changes (all decisions) — 200, 106 ms, 33922 bytes
+OK   demo/lakeside Strategies — 200, 87 ms, 12389 bytes
+OK   demo/lakeside Costs & floors — 200, 81 ms, 5140 bytes
+OK   demo/lakeside Protections: floor holds and dangerous changes — 200, 130 ms, 34720 bytes
+OK   demo/lakeside Protections: rejected changes — 200, 168 ms, 121934 bytes
+OK   demo/lakeside Offers — 200, 102 ms, 17582 bytes
+OK   demo/lakeside Inventory — 200, 141 ms, 4684 bytes
+OK   demo/lakeside Channels — 200, 233 ms, 6780 bytes
+OK   demo/lakeside Channels: workspace settings — 200, 5 ms, 81 bytes
+OK   demo/lakeside Stop pricing — 200, 77 ms, 2652 bytes
+OK   demo/lakeside Import history (unit costs) — 200, 61 ms, 118 bytes
+OK   demo/lakeside Import history (stock) — 200, 61 ms, 118 bytes
+OK   demo/lakeside Jobs — 200, 6 ms, 23 bytes
+OK   demo/lakeside receipt «Why this price» — 200, 90 ms
+OK   demo/lakeside floor page — 200, 122 ms
+OK   demo/lakeside Competition — 200, 75 ms
+OK   demo/lakeside «Why didn't my price change?» — 200, 131 ms
+== demo/amazon-us
+OK   demo/amazon-us status line — 200, 64 ms, 572 bytes
+OK   demo/amazon-us Overview — 200, 150 ms, 1351 bytes
+OK   demo/amazon-us Shadow mode — 200, 153 ms, 42176 bytes
+OK   demo/amazon-us Shadow readiness — 200, 193 ms, 957 bytes
+OK   demo/amazon-us Price changes (sent) — 200, 143 ms, 55693 bytes
+OK   demo/amazon-us Price changes (all decisions) — 200, 123 ms, 34615 bytes
+OK   demo/amazon-us Strategies — 200, 109 ms, 14107 bytes
+OK   demo/amazon-us Costs & floors — 200, 95 ms, 6120 bytes
+OK   demo/amazon-us Protections: floor holds and dangerous changes — 200, 209 ms, 92149 bytes
+OK   demo/amazon-us Protections: rejected changes — 200, 227 ms, 182957 bytes
+OK   demo/amazon-us Offers — 200, 104 ms, 21336 bytes
+OK   demo/amazon-us Inventory — 200, 159 ms, 4659 bytes
+OK   demo/amazon-us Channels — 200, 254 ms, 3774 bytes
+OK   demo/amazon-us Channels: workspace settings — 200, 5 ms, 81 bytes
+OK   demo/amazon-us Stop pricing — 200, 91 ms, 2080 bytes
+OK   demo/amazon-us Import history (unit costs) — 200, 62 ms, 118 bytes
+OK   demo/amazon-us Import history (stock) — 200, 62 ms, 118 bytes
+OK   demo/amazon-us Jobs — 200, 10 ms, 23 bytes
+OK   demo/amazon-us receipt «Why this price» — 200, 90 ms
+OK   demo/amazon-us floor page — 200, 110 ms
+OK   demo/amazon-us Competition — 200, 68 ms
+OK   demo/amazon-us «Why didn't my price change?» — 200, 128 ms
+== demo/qa-scenarios
+OK   demo/qa-scenarios status line — 200, 68 ms, 1797 bytes
+OK   demo/qa-scenarios Overview — 200, 161 ms, 2384 bytes
+OK   demo/qa-scenarios Shadow mode — 200, 143 ms, 43767 bytes
+OK   demo/qa-scenarios Shadow readiness — 200, 211 ms, 3529 bytes
+OK   demo/qa-scenarios Price changes (sent) — 200, 135 ms, 57780 bytes
+OK   demo/qa-scenarios Price changes (all decisions) — 200, 104 ms, 34640 bytes
+OK   demo/qa-scenarios Strategies — 200, 84 ms, 18887 bytes
+OK   demo/qa-scenarios Costs & floors — 200, 76 ms, 8404 bytes
+OK   demo/qa-scenarios Protections: floor holds and dangerous changes — 200, 153 ms, 67893 bytes
+OK   demo/qa-scenarios Protections: rejected changes — 200, 191 ms, 311188 bytes
+OK   demo/qa-scenarios Offers — 200, 115 ms, 31335 bytes
+OK   demo/qa-scenarios Inventory — 200, 132 ms, 6268 bytes
+OK   demo/qa-scenarios Channels — 200, 231 ms, 6912 bytes
+OK   demo/qa-scenarios Channels: workspace settings — 200, 6 ms, 81 bytes
+OK   demo/qa-scenarios Stop pricing — 200, 70 ms, 4203 bytes
+OK   demo/qa-scenarios Import history (unit costs) — 200, 52 ms, 118 bytes
+OK   demo/qa-scenarios Import history (stock) — 200, 55 ms, 118 bytes
+OK   demo/qa-scenarios Jobs — 200, 5 ms, 23 bytes
+OK   demo/qa-scenarios receipt «Why this price» — 200, 98 ms
+OK   demo/qa-scenarios floor page — 200, 102 ms
+OK   demo/qa-scenarios Competition — 200, 64 ms
+OK   demo/qa-scenarios «Why didn't my price change?» — 200, 116 ms
+SCREENS GREEN

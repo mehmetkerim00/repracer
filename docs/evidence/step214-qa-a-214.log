@@ -1,0 +1,8 @@
+demo/us action: ["2 missing cost or fees","2 unavailable for purchase"] | worth: ["1 offer is in clearance — selling below break-even on purpose"]
+OK   demo/us D-07: no clearance line under «What needs action?»
+demo/qa-scenarios action: ["1 missing cost or fees","1 Amazon Automate Pricing on","1 Amazon price limits unknown","1 unavailable for purchase","1 turned off","1 offer is priced below break-even"] | worth: ["1 offer is in clearance — selling below break-even on purpose"]
+OK   demo/qa-scenarios D-07: no clearance line under «What needs action?»
+OK   demo/us D-07: the clearance offer is under «Worth knowing»
+qa-scenarios freshness: [{"channelAccountId":"265b07ba-122b-462b-86e0-aa55bddd9bc8","account":"amazon.com · A1SYNSELLERFADAEA4B","level":"FRESH","levelText":"Fresh data","tone":"ok","target":["channels"],"text":"amazon.com · A1SYNSELLERFADAEA4B · oldest reading 6 min","effect":null,"detail":null},{"channelAccountId":"ea831b71-6eaa-48fe-bbf7-750eeb8b36b5","account":"amazon.com · A1SYNQASTOP9A83
+OK   demo/qa-scenarios D-08: the status line names the account of each amazon.com entry
+PROBE 214 GREEN
