@@ -3,7 +3,7 @@ demo/us: total 38; storefronts ebay.com, amazon.com, walmart.com
 demo/blue-ridge: total 12; storefronts ebay.com, amazon.com
 demo/lakeside: total 10; storefronts ebay.com, amazon.com
 demo/amazon-us: total 12; storefronts amazon.com
-demo/qa-scenarios: total 16; storefronts amazon.com · Amazon · A1SYNSELLER25056FF9, amazon.com · Amazon · A1SYNQASTOPE16FFFED
+demo/qa-scenarios: total 16; storefronts amazon.com · Amazon · A1SYNSELLERB8121A97, amazon.com · Amazon · A1SYNQASTOP88C43CCF
 OK   E1-r01 All storefronts: expected 38, actual 38
 OK   E1-r02 Repricing On: expected 36, actual 36
 OK   E1-r03 Repricing Off: expected 2, actual 2
@@ -26,7 +26,7 @@ QA scenarios attention NOT_BUYABLE: 1
 QA scenarios attention TURNED_OFF: 1
 QA scenarios attention NO_UNIT_COST: 1
 QA scenarios attention ANY: 5
-D-05: QA scenarios storefront labels 2 distinct of 2: amazon.com · Amazon · A1SYNSELLER25056FF9 | amazon.com · Amazon · A1SYNQASTOPE16FFFED
-D-05: QA scenarios Stop pricing account cards 2 distinct of 2: Amazon account · A1SYNSELLER25056FF9 | Amazon account · A1SYNQASTOPE16FFFED; stopped card: Amazon account · A1SYNQASTOPE16FFFED
-D-05: QA scenarios Stop pricing storefront cards: amazon.com · A1SYNSELLER25056FF9 | amazon.com · A1SYNQASTOPE16FFFED
+D-05: QA scenarios storefront labels 2 distinct of 2: amazon.com · Amazon · A1SYNSELLERB8121A97 | amazon.com · Amazon · A1SYNQASTOP88C43CCF
+D-05: QA scenarios Stop pricing account cards 2 distinct of 2: Amazon account · A1SYNSELLERB8121A97 | Amazon account · A1SYNQASTOP88C43CCF; stopped card: Amazon account · A1SYNQASTOP88C43CCF
+D-05: QA scenarios Stop pricing storefront cards: amazon.com · A1SYNSELLERB8121A97 | amazon.com · A1SYNQASTOP88C43CCF
 D-05 control: demo/us Stop pricing account cards: eBay account | Amazon account | Walmart account
