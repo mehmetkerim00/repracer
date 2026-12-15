@@ -1418,6 +1418,8 @@ export const fr: Messages = {
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Saisissez le coût unitaire et les commissions de cette offre sur sa page, ou importez-les pour de nombreuses offres dans Coûts et planchers.', healthNoUnitCostLink: 'Saisir le coût unitaire et les commissions',
       healthTurnedOff: 'Une personne a désactivé la tarification automatique de cette offre. Pour que TMPrice fixe de nouveau son prix, choisissez « Activer » dans la colonne Statut.',
+      // Шаг 216: цена ниже безубыточности — причина строки состояния и пункт Health; ссылка — на страницу пола предложения
+      healthBelowBreakEven: 'Chaque vente à ce prix fait perdre de l’argent, car il est sous votre coût unitaire et vos commissions. TMPrice ne fixe pas de prix sous le seuil de rentabilité. Vérifiez le coût unitaire et le prix sur la page de l’offre.', healthBelowBreakEvenLink: 'Voir le plancher',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart masque cette offre parce que le même produit est moins cher ailleurs${elsewhere ? ` (${elsewhere})` : ''}. Pour qu’elle réapparaisse, rapprochez le prix walmart.com de ce prix — seulement si votre plancher le permet. TMPrice ne modifie jamais le prix de lui-même pour cette raison.`,
       conditions: { used: 'occasion', refurbished: 'reconditionné', collectible: 'de collection' }, viewOptions: { columns: 'Colonnes' },
       healthDetails: 'Détails', healthMore: (n: number) => `+${n} de plus`, rowNumberHead: '#',
@@ -1461,7 +1463,7 @@ export const fr: Messages = {
         search: 'Rechercher', searchPlaceholder: 'SKU, EAN ou nom',
         matched: (n: number, total: number) => `${n} offres affichées sur ${total}`,
         attention: 'Demande de l’attention', anyAttention: 'Toutes les offres',
-        attentionValues: { ANY: 'Tous les problèmes', NO_UNIT_COST: 'Sans coût unitaire ni frais', AUTOMATED_PRICING: 'Amazon Automate Pricing activé', CHANNEL_BOUNDS: 'Limites de prix Amazon inconnues', NOT_BUYABLE: 'Indisponible à l’achat', TURNED_OFF: 'Désactivée' },
+        attentionValues: { ANY: 'Tous les problèmes', NO_UNIT_COST: 'Sans coût unitaire ni frais', AUTOMATED_PRICING: 'Amazon Automate Pricing activé', CHANNEL_BOUNDS: 'Limites de prix Amazon inconnues', NOT_BUYABLE: 'Indisponible à l’achat', TURNED_OFF: 'Désactivée', BELOW_BREAK_EVEN: 'Sous le seuil de rentabilité' },
         // Шаг 171 (#34): финансовые исключения
         money: 'Argent', anyMoney: 'Toutes', moneyValues: { CLEARANCE: 'Déstockage actif', BELOW_BREAK_EVEN: 'Sous le seuil de rentabilité' },
         // Шаг 170 (#35): чего не хватает для включения
@@ -1498,7 +1500,7 @@ export const fr: Messages = {
       channelsLine: (text: string, level: string) => `Données de la concurrence : ${text} — ${level}`,
       nothing: 'Rien ne demande d’attention',
       attention: (n: number) => (n === 1 ? '1 offre demande de l’attention' : `${n} offres demandent de l’attention`),
-      reasonNames: { NO_UNIT_COST: 'sans coût unitaire ni frais', AUTOMATED_PRICING: 'Amazon Automate Pricing activé', CHANNEL_BOUNDS: 'limites de prix Amazon inconnues', NOT_BUYABLE: 'indisponible à l’achat', TURNED_OFF: 'désactivée' },
+      reasonNames: { NO_UNIT_COST: 'sans coût unitaire ni frais', AUTOMATED_PRICING: 'Amazon Automate Pricing activé', CHANNEL_BOUNDS: 'limites de prix Amazon inconnues', NOT_BUYABLE: 'indisponible à l’achat', TURNED_OFF: 'désactivée', BELOW_BREAK_EVEN: 'sous le seuil de rentabilité' },
     },
     rules: {
       CHANNEL_HALTED: 'Site non suspendu', STRUCTURE: 'Structure des données de la concurrence : montants, devise, base de prix', FRESHNESS: 'Fraîcheur et ordre',

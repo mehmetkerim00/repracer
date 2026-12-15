@@ -457,7 +457,7 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
     };
     // Шаг 174: причины внимания, у которых нет заметки канала, — своими пунктами Health; слова — те же, что у фильтра «Needs attention»
     const reasons = attentionReasons(world, scope, m);
-    const reasonItem = (reason: 'NO_UNIT_COST' | 'TURNED_OFF', whatToDo: string, link?: string): HealthItem =>
+    const reasonItem = (reason: 'NO_UNIT_COST' | 'TURNED_OFF' | 'BELOW_BREAK_EVEN', whatToDo: string, link?: string): HealthItem =>
       ({ tone: 'warn', text: p.filters.attentionValues[reason], whatToDo: { label: p.whatToDo, text: whatToDo, ...(link ? { link: { label: link, writeScopeId: scope.writeScopeId } } : {}) }, reason });
     // Порядок важности: блокировки (stop) — пол выше потолка, затем блокирующие заметки канала; затем внимание — конфликт рамок, прочие заметки,
     // истёкшая комиссия, распродажа
@@ -469,6 +469,8 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
       // Истёкшая оценка комиссии в распродаже — та же причина «нет себестоимости или комиссии», названная точнее: второго пункта нет
       ...(reasons.includes('NO_UNIT_COST') && !feePill ? [reasonItem('NO_UNIT_COST', p.healthNoUnitCost, p.healthNoUnitCostLink)] : []),
       ...(reasons.includes('TURNED_OFF') ? [reasonItem('TURNED_OFF', p.healthTurnedOff)] : []),
+      // Шаг 216: цена ниже безубыточности — причина строки состояния, своим пунктом Health (правило шага 174), ссылкой — на страницу пола
+      ...(reasons.includes('BELOW_BREAK_EVEN') ? [reasonItem('BELOW_BREAK_EVEN', p.healthBelowBreakEven, p.healthBelowBreakEvenLink)] : []),
       ...(feePill ? [{ tone: 'warn' as const, text: feePill, ...(reasons.includes('NO_UNIT_COST') ? { reason: 'NO_UNIT_COST' as const } : {}) }] : []),
       ...(clearancePill ? [{ tone: 'warn' as const, text: clearancePill }] : []),
     ];

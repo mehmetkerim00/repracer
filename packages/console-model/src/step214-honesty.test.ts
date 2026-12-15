@@ -18,7 +18,7 @@ const en = messagesFor('en');
 const NOW = '2026-12-15T12:00:00.000Z';
 
 // ---------- D-07 ----------
-const NONE: AttentionCounts = { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } };
+const NONE: AttentionCounts = { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } };
 const account = (id: string, name: string | null) => ({ channelAccountId: id, channel: 'AMAZON', marketplaces: ['ATVPDKIKX0DER'], authStatus: 'ACTIVE', writeMode: 'SHADOW' as const,
   displayName: name, externalAccountId: null });
 const statusInput = (over: Partial<StatusLineInput> = {}): StatusLineInput => ({
@@ -37,8 +37,10 @@ test('step 214 (D-07): the status line says nothing needs attention — «What n
   assert.deepEqual(v.action.worth.map((x) => [x.text, x.target]), [[en.ui.overview.money.CLEARANCE(1), ['products', 'filter', 'money=CLEARANCE']]],
     'clearance stays visible, with its count and link, under «Worth knowing»');
   // Контроль: цена ниже безубыточности — действие, остаётся в «What needs action?»
-  const below = overviewView(overviewInput({ CLEARANCE: 0, BELOW_BREAK_EVEN: 2 }), en);
-  assert.deepEqual([below.action.items.map((x) => x.text), below.action.worth.length], [[en.ui.overview.money.BELOW_BREAK_EVEN(2)], 0]);
+  // Шаг 216 (изменённое ожидание, решение владельца): цена ниже безубыточности — причина строки состояния; карточка говорит её словами строки
+  const below = overviewView({ ...overviewInput({ CLEARANCE: 0, BELOW_BREAK_EVEN: 2 }),
+    status: statusLineView(statusInput({ attention: { any: 2, byReason: { ...NONE.byReason, BELOW_BREAK_EVEN: 2 } } }), en) }, en);
+  assert.deepEqual([below.action.items.map((x) => x.text), below.action.worth.length], [[`2 ${en.ui.statusLine.reasonNames.BELOW_BREAK_EVEN}`], 0]);
   for (const l of LOCALES) {
     const m = messagesFor(l);
     assert.ok(m.ui.overview.worthTitle.length > 0, `${l}: the «Worth knowing» title`);

@@ -18,6 +18,8 @@ const APPROVED = {
   CHANNEL_BOUNDS: 'Amazon price limits unknown',
   NOT_BUYABLE: 'Unavailable for purchase',
   TURNED_OFF: 'Turned off',
+  // Шаг 216 (решение владельца 2026-12-16): цена ниже безубыточности — причина строки состояния; слово — то же, что у фильтра Money
+  BELOW_BREAK_EVEN: 'Below break-even',
 } as const;
 
 test('step 197 (#18): the attention filter of Offers uses the approved terms', () => {
@@ -25,7 +27,7 @@ test('step 197 (#18): the attention filter of Offers uses the approved terms', (
 });
 
 test('step 197 (#18): the status line names each reason with the same words as the filter its link opens', () => {
-  const byReason = { NO_UNIT_COST: 2, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 2, NOT_BUYABLE: 1, TURNED_OFF: 1 };
+  const byReason = { NO_UNIT_COST: 2, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 2, NOT_BUYABLE: 1, TURNED_OFF: 1, BELOW_BREAK_EVEN: 1 };
   const reasons = statusLineView({
     worldId: 'w', now: '2026-12-13T12:00:00Z', accounts: [], freshness: [], activeStops: 0, tenantStop: null, attention: { any: 7, byReason },
   } as never, en).attention.reasons;

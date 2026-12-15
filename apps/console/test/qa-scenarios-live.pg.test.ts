@@ -105,9 +105,9 @@ test('step 196 (E1.30, E1-r11…r14): every «needs attention» filter finds exa
     AUTOMATED_PRICING: asin(k.automatePricing), CHANNEL_BOUNDS: asin(k.limitsUnknown), NOT_BUYABLE: asin(k.notBuyable),
     TURNED_OFF: asin(k.turnedOff), NO_UNIT_COST: asin(k.missingCost),
   }, 'step 196 (E1.30): each attention filter finds exactly its scenario offer');
-  // «All issues» — объединение причин, ровно пять предложений
+  // «All issues» — объединение причин. Шаг 216 (изменённое ожидание, решение владельца): цена ниже безубыточности — шестая причина
   assert.equal(refs(await offers({ attention: 'ANY' })),
-    [k.automatePricing, k.limitsUnknown, k.notBuyable, k.turnedOff, k.missingCost].map(asin).sort().join(' '), 'All issues is the union of the five reasons');
+    [k.automatePricing, k.limitsUnknown, k.notBuyable, k.turnedOff, k.missingCost, k.belowBreakEven].map(asin).sort().join(' '), 'All issues is the union of the six reasons');
 });
 
 test('step 196 (E1.29, E1.16): repricing On / Off and the Stopped counter — both sides of each filter are present', async () => {
@@ -242,6 +242,24 @@ test('step 214 (D-08): two Amazon accounts on amazon.com — every freshness ent
 });
 
 /**
+ * Шаг 216 (решение владельца 2026-12-16, класс D-07): у «QA scenarios» Overview говорил «1 offer is priced below break-even» под «What needs
+ * action?», а строка состояния — «Nothing needs attention» по этой причине (она её не считала). Карточка 1 — строка 1: через HTTP, как браузер,
+ * строка состояния называет цену ниже безубыточности, её ссылка — ровно выборка фильтра Money, и карточка «What needs action?» — те же строки
+ */
+test('step 216: QA scenarios — the status line counts the offer below break-even; card 1 of Overview is line 1', async () => {
+  const get = async <T,>(path: string) => fetch(`${origin}/api/worlds/${encodeURIComponent(worldId)}/${path}`, { headers: { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' } })
+    .then((r) => r.json()) as Promise<T>;
+  const line = await get<{ attention: { count: number; reasons: Array<{ code: string; count: number; text: string; target: string[] }> } }>('status?locale=en');
+  const reason = line.attention.reasons.find((r) => r.code === 'BELOW_BREAK_EVEN');
+  assert.deepEqual(reason && [reason.count, reason.target], [1, ['products', 'attention', 'BELOW_BREAK_EVEN']],
+    `step 216: the status line names the offer below break-even — ${line.attention.reasons.map((r) => r.text).join(' | ')}`);
+  // Одно правило с фильтром Money: ссылка строки — те же предложения, что «Money: Below break-even»
+  assert.equal(refs(await offers({ attention: 'BELOW_BREAK_EVEN' })), refs(await offers({ money: 'BELOW_BREAK_EVEN' })), 'the same offers as the Money filter');
+  const overview = await get<{ action: { items: Array<{ text: string; count: number | null }> } }>('overview?period=24h&locale=en');
+  assert.deepEqual(overview.action.items.map((x) => [x.text, x.count]), line.attention.reasons.map((r) => [r.text, r.count]), 'card 1 of Overview is line 1');
+});
+
+/**
  * Шаг 196.4 (E1.11, E1.12, E1.13, E1.16): на QA-A не было ни одного предложения без стратегии, ниже безубыточности и без Buy Box — положительный
  * случай этих фильтров проверить было нечем. Ожидаемое — из требований: чеклист готовности и фильтр Setup (шаг 170: стратегии нет; минимума
  * или максимума нет [Р-43]), финансовые исключения (шаг 171: распродажа [Р-227]; цена ниже безубыточности — не в распродаже), держатель
@@ -268,7 +286,7 @@ test('step 196.4 (E1.16): every Offers filter value has at least one matching an
   assert.equal(total, QA_MAIN_ACCOUNT_OFFERS + QA_STOPPED_ACCOUNT_OFFERS, 'the catalog of the QA scenarios workspace');
   const values: Array<[string, string]> = [
     ...['ON', 'OFF'].map((v) => ['pricing', v] as [string, string]),
-    ...['ANY', 'NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF'].map((v) => ['attention', v] as [string, string]),
+    ...['ANY', 'NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF', 'BELOW_BREAK_EVEN'].map((v) => ['attention', v] as [string, string]),
     ...['NO_STRATEGY', 'NO_BOUNDS'].map((v) => ['setup', v] as [string, string]),
     ...['CLEARANCE', 'BELOW_BREAK_EVEN'].map((v) => ['money', v] as [string, string]),
     ...['SELF', 'OTHER', 'NONE', 'UNKNOWN', 'NO_DATA'].map((v) => ['holder', v] as [string, string]),

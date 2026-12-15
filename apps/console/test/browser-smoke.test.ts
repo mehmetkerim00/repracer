@@ -5480,7 +5480,7 @@ test('step 191 (E3): side by side, a stop, stale and ageing data differ in colou
     accounts: [{ channelAccountId: 'a1', channel: 'AMAZON', marketplaces: ['ATVPDKIKX0DER'], authStatus: 'ACTIVE', writeMode: 'SHADOW' },
       { channelAccountId: 'a2', channel: 'WALMART', marketplaces: ['WALMART_US'], authStatus: 'ACTIVE', writeMode: 'SHADOW' }],
     freshness: [{ channelAccountId: 'a1', counted: 12, unread: 0, oldestAt: ago(2 * 3600 + 600) }, { channelAccountId: 'a2', counted: 5, unread: 0, oldestAt: ago(26 * 60) }],
-    attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } },
+    attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } },
   }, en);
   statusPatch = (body) => { body.stops = synthetic.stops; body.freshness = synthetic.freshness; };
   currentApi = euApi;
@@ -5751,7 +5751,8 @@ test('step 197 (#18, #17): the status line and the Offers attention filter use t
   } as never, en);
   statusPatch = (body) => { body.attention = synthetic.attention; };
   currentApi = euApi;
-  const approved = ['All issues', 'Missing cost or fees', 'Amazon Automate Pricing on', 'Amazon price limits unknown', 'Unavailable for purchase', 'Turned off'];
+  // Шаг 216 (изменённое ожидание, решение владельца): шестой пункт — цена ниже безубыточности, словом фильтра Money
+  const approved = ['All issues', 'Missing cost or fees', 'Amazon Automate Pricing on', 'Amazon price limits unknown', 'Unavailable for purchase', 'Turned off', 'Below break-even'];
   try {
     await b.setViewport(1440, 900);
     await b.open(pageUrl);

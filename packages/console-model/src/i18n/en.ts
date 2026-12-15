@@ -1430,6 +1430,8 @@ export const en = {
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Type the unit cost and fees of this offer on its page, or import them for many offers on Costs & floors.', healthNoUnitCostLink: 'Enter unit cost and fees',
       healthTurnedOff: 'A person turned off automatic pricing for this offer. To let TMPrice price it again, choose «Enable» in the Status column.',
+      // Шаг 216: цена ниже безубыточности — причина строки состояния и пункт Health; ссылка — на страницу пола предложения
+      healthBelowBreakEven: 'Each sale at this price loses money — it is below your unit cost and fees. TMPrice does not set prices below break-even; check the unit cost and the price on the offer page.', healthBelowBreakEvenLink: 'See the floor',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart hides this offer because the same product is cheaper elsewhere${elsewhere ? ` (${elsewhere})` : ''}. To show it again, bring the walmart.com price close to that price — only if your floor allows. TMPrice never changes the price for this on its own.`,
       conditions: { used: 'used', refurbished: 'refurbished', collectible: 'collectible' }, viewOptions: { columns: 'Columns' },
       // Шаг 199 (#19, #12, #22)
@@ -1474,7 +1476,7 @@ export const en = {
         search: 'Search', searchPlaceholder: 'SKU, EAN or name',
         matched: (n: number, total: number) => `Showing ${n} of ${total} offers`,
         attention: 'Needs attention', anyAttention: 'All offers',
-        attentionValues: { ANY: 'All issues', NO_UNIT_COST: 'Missing cost or fees', AUTOMATED_PRICING: 'Amazon Automate Pricing on', CHANNEL_BOUNDS: 'Amazon price limits unknown', NOT_BUYABLE: 'Unavailable for purchase', TURNED_OFF: 'Turned off' },
+        attentionValues: { ANY: 'All issues', NO_UNIT_COST: 'Missing cost or fees', AUTOMATED_PRICING: 'Amazon Automate Pricing on', CHANNEL_BOUNDS: 'Amazon price limits unknown', NOT_BUYABLE: 'Unavailable for purchase', TURNED_OFF: 'Turned off', BELOW_BREAK_EVEN: 'Below break-even' },
         // Шаг 171 (#34): финансовые исключения
         money: 'Money', anyMoney: 'Any', moneyValues: { CLEARANCE: 'Clearance on', BELOW_BREAK_EVEN: 'Below break-even' },
         // Шаг 170 (#35): чего не хватает для включения
@@ -1512,7 +1514,7 @@ export const en = {
       channelsLine: (text: string, level: string) => `Competitor data: ${text} — ${level}`,
       nothing: 'Nothing needs attention',
       attention: (n: number) => (n === 1 ? '1 offer needs attention' : `${n} offers need attention`),
-      reasonNames: { NO_UNIT_COST: 'missing cost or fees', AUTOMATED_PRICING: 'Amazon Automate Pricing on', CHANNEL_BOUNDS: 'Amazon price limits unknown', NOT_BUYABLE: 'unavailable for purchase', TURNED_OFF: 'turned off' },
+      reasonNames: { NO_UNIT_COST: 'missing cost or fees', AUTOMATED_PRICING: 'Amazon Automate Pricing on', CHANNEL_BOUNDS: 'Amazon price limits unknown', NOT_BUYABLE: 'unavailable for purchase', TURNED_OFF: 'turned off', BELOW_BREAK_EVEN: 'below break-even' },
     },
     rules: {
       CHANNEL_HALTED: 'Storefront not halted', STRUCTURE: 'Snapshot structure: amounts, currency, price basis', FRESHNESS: 'Freshness and order',

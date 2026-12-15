@@ -1364,6 +1364,8 @@ export const de: Messages = {
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Erfassen Sie die Stückkosten und Gebühren dieses Angebots auf seiner Seite oder importieren Sie sie für viele Angebote unter Kosten & Untergrenzen.', healthNoUnitCostLink: 'Stückkosten und Gebühren erfassen',
       healthTurnedOff: 'Jemand hat die automatische Preisgestaltung für dieses Angebot ausgeschaltet. Damit TMPrice den Preis wieder setzt, wählen Sie «Aktivieren» in der Spalte Status.',
+      // Шаг 216: цена ниже безубыточности — причина строки состояния и пункт Health; ссылка — на страницу пола предложения
+      healthBelowBreakEven: 'Jeder Verkauf zu diesem Preis ist ein Verlust — er liegt unter Ihren Stückkosten und Gebühren. TMPrice setzt keine Preise unter Break-even; prüfen Sie Stückkosten und Preis auf der Seite des Angebots.', healthBelowBreakEvenLink: 'Untergrenze ansehen',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart blendet dieses Angebot aus, weil dasselbe Produkt anderswo günstiger ist${elsewhere ? ` (${elsewhere})` : ''}. Damit es wieder erscheint, bringen Sie den Preis auf walmart.com in die Nähe dieses Preises — nur wenn Ihre Untergrenze es erlaubt. TMPrice ändert den Preis dafür nie von sich aus.`,
       conditions: { used: 'gebraucht', refurbished: 'generalüberholt', collectible: 'Sammlerstück' }, viewOptions: { columns: 'Spalten' },
       healthDetails: 'Details', healthMore: (n: number) => `+${n} weitere`, rowNumberHead: '#',
@@ -1407,7 +1409,7 @@ export const de: Messages = {
         search: 'Suche', searchPlaceholder: 'SKU, EAN oder Name',
         matched: (n: number, total: number) => `${n} von ${total} Angeboten werden angezeigt`,
         attention: 'Erfordert Aufmerksamkeit', anyAttention: 'Alle Angebote',
-        attentionValues: { ANY: 'Alle Probleme', NO_UNIT_COST: 'Ohne Stückkosten oder Gebühren', AUTOMATED_PRICING: 'Amazon Automate Pricing an', CHANNEL_BOUNDS: 'Amazon-Preisgrenzen unbekannt', NOT_BUYABLE: 'Nicht zum Kauf verfügbar', TURNED_OFF: 'Ausgeschaltet' },
+        attentionValues: { ANY: 'Alle Probleme', NO_UNIT_COST: 'Ohne Stückkosten oder Gebühren', AUTOMATED_PRICING: 'Amazon Automate Pricing an', CHANNEL_BOUNDS: 'Amazon-Preisgrenzen unbekannt', NOT_BUYABLE: 'Nicht zum Kauf verfügbar', TURNED_OFF: 'Ausgeschaltet', BELOW_BREAK_EVEN: 'Unter Break-even' },
         // Шаг 171 (#34): финансовые исключения
         money: 'Geld', anyMoney: 'Alle', moneyValues: { CLEARANCE: 'Abverkauf an', BELOW_BREAK_EVEN: 'Unter Break-even' },
         // Шаг 170 (#35): чего не хватает для включения
@@ -1444,7 +1446,7 @@ export const de: Messages = {
       channelsLine: (text: string, level: string) => `Wettbewerbsdaten: ${text} – ${level}`,
       nothing: 'Nichts erfordert Aufmerksamkeit',
       attention: (n: number) => (n === 1 ? '1 Angebot erfordert Aufmerksamkeit' : `${n} Angebote erfordern Aufmerksamkeit`),
-      reasonNames: { NO_UNIT_COST: 'ohne Stückkosten oder Gebühren', AUTOMATED_PRICING: 'Amazon Automate Pricing an', CHANNEL_BOUNDS: 'Amazon-Preisgrenzen unbekannt', NOT_BUYABLE: 'nicht zum Kauf verfügbar', TURNED_OFF: 'ausgeschaltet' },
+      reasonNames: { NO_UNIT_COST: 'ohne Stückkosten oder Gebühren', AUTOMATED_PRICING: 'Amazon Automate Pricing an', CHANNEL_BOUNDS: 'Amazon-Preisgrenzen unbekannt', NOT_BUYABLE: 'nicht zum Kauf verfügbar', TURNED_OFF: 'ausgeschaltet', BELOW_BREAK_EVEN: 'unter Break-even' },
     },
     rules: {
       CHANNEL_HALTED: 'Storefront nicht angehalten', STRUCTURE: 'Aufbau der Wettbewerbsdaten: Beträge, Währung, Preisbasis', FRESHNESS: 'Aktualität und Reihenfolge',

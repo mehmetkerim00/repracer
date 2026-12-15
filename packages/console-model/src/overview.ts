@@ -109,10 +109,9 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
    * Шаг 214 (D-07): «What needs action?» — то же, что строка состояния (причины «требует внимания»), и цена ниже безубыточности. Распродажа —
    * намеренный убыток (шаг 102): действия не требует, строка состояния её не считает — она в «Worth knowing», с тем же числом и выборкой
    */
-  const action: OverviewLine[] = [
-    ...st.attention.reasons.map((r) => ({ text: r.text, tone: 'warn' as Tone, target: r.target, count: r.count })),
-    ...OFFER_MONEY_FILTERS.filter((x) => x !== 'CLEARANCE' && input.money[x] > 0).map(moneyLine),
-  ];
+  // Шаг 216 (решение владельца): цена ниже безубыточности — причина самой строки состояния; карточка 1 — ровно строка 1, второго счёта нет.
+  // Тон — красный, как у прежней строки денег: каждая продажа — убыток
+  const action: OverviewLine[] = st.attention.reasons.map((r) => ({ text: r.text, tone: (r.code === 'BELOW_BREAK_EVEN' ? 'stop' : 'warn') as Tone, target: r.target, count: r.count }));
   const worth: OverviewLine[] = input.money.CLEARANCE > 0 ? [moneyLine('CLEARANCE')] : [];
   return {
     // Шаг 172: окно от прошлого визита — своей заметкой; без визита — честные 24 часа

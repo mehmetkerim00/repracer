@@ -43,7 +43,7 @@ for (const w of worlds) {
   if (links.length === 0) console.log(`    (no numbered links to Offers)`);
   // E1.16: pairs — for each filter value, matching and non-matching counts
   const filters = { setup: ['NO_STRATEGY', 'NO_BOUNDS'], money: ['CLEARANCE', 'BELOW_BREAK_EVEN'], pricing: ['ON', 'OFF'], holder: ['SELF', 'OTHER', 'NONE', 'UNKNOWN', 'NO_DATA'],
-    attention: ['ANY', 'NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF'] };
+    attention: ['ANY', 'NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF', 'BELOW_BREAK_EVEN'] };
   const counts = {};
   for (const [k, vs] of Object.entries(filters)) for (const v of vs) { counts[`${k}=${v}`] = await total(id, { [k]: v }); }
   console.log(`    filter counts: ${Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ')}`);

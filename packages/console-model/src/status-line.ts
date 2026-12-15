@@ -1,4 +1,5 @@
 import type { Messages } from './i18n/index.ts';
+import { moneyExceptions } from './overview.ts';
 import { channelNotes } from './products.ts';
 import { storefrontName, type ConsoleScope, type StandWorld, type Tone } from './world.ts';
 import { STRATEGY_STALENESS_SECONDS } from '@repracer/pricing-model';
@@ -144,6 +145,8 @@ export function attentionReasons(world: StandWorld, scope: ConsoleScope, m: Mess
   if (scope.cost === null) reasons.push('NO_UNIT_COST');
   for (const r of ['AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE'] as const) if (codes.has(r)) reasons.push(r);
   if (scope.pricingMode === 'OFF' && scope.pricingSwitch?.action === 'OFF') reasons.push('TURNED_OFF');
+  // Шаг 216: цена ниже безубыточности вне распродажи — правило фильтра Money (`moneyExceptions`); распродажа — намеренный убыток (Р-227)
+  if (moneyExceptions(world, scope).includes('BELOW_BREAK_EVEN')) reasons.push('BELOW_BREAK_EVEN');
   return reasons;
 }
 
@@ -165,7 +168,7 @@ export function matchesAttention(reasons: readonly AttentionReason[], filter: At
 
 /** Итоги «требует внимания» по каталогу целиком — правилом экрана; на PostgreSQL их считает база тем же правилом */
 export function attentionCounts(world: StandWorld, m: Messages): AttentionCounts {
-  const byReason: Record<AttentionReason, number> = { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 };
+  const byReason = Object.fromEntries(ATTENTION_REASONS.map((r) => [r, 0])) as Record<AttentionReason, number>;
   let any = 0;
   for (const scope of world.state.scopes) {
     const reasons = attentionReasons(world, scope, m);

@@ -1738,9 +1738,11 @@ export const PRICING_MODE_OF_FILTER: Readonly<Record<OfferPricingFilterValue, 'E
 
 /**
  * Шаг 146 (#34, ярус 1): причины «требует внимания» — одно правило у базы (фильтр Offers и итоги строки состояния — одни и те же фрагменты
- * запроса) и у экрана без базы (`attentionReasons` модели экранов); равенство на всех мирах стенда держит тест
+ * запроса) и у экрана без базы (`attentionReasons` модели экранов); равенство на всех мирах стенда держит тест. Шаг 216 (решение владельца
+ * 2026-12-16, класс D-07): цена ниже безубыточности вне распродажи — причина строки состояния тем же правилом, что фильтр Money: карточка
+ * «What needs action?» Overview говорит то же, что строка состояния
  */
-export const ATTENTION_REASONS = ['NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF'] as const;
+export const ATTENTION_REASONS = ['NO_UNIT_COST', 'AUTOMATED_PRICING', 'CHANNEL_BOUNDS', 'NOT_BUYABLE', 'TURNED_OFF', 'BELOW_BREAK_EVEN'] as const;
 export type AttentionReason = (typeof ATTENTION_REASONS)[number];
 /** Значения фильтра Offers «Needs attention»: любая причина или одна */
 export const ATTENTION_FILTERS = ['ANY', ...ATTENTION_REASONS] as const;

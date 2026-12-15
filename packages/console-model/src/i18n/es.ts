@@ -1418,6 +1418,8 @@ export const es: Messages = {
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Escriba el costo unitario y las comisiones de esta oferta en su página, o impórtelos para muchas ofertas en Costos y pisos.', healthNoUnitCostLink: 'Ingresar costo unitario y comisiones',
       healthTurnedOff: 'Una persona desactivó la fijación automática de precios de esta oferta. Para que TMPrice vuelva a fijar su precio, elija «Activar» en la columna Estado.',
+      // Шаг 216: цена ниже безубыточности — причина строки состояния и пункт Health; ссылка — на страницу пола предложения
+      healthBelowBreakEven: 'Cada venta a este precio pierde dinero, porque está por debajo de su costo unitario y comisiones. TMPrice no fija precios por debajo del punto de equilibrio. Revise el costo unitario y el precio en la página de la oferta.', healthBelowBreakEvenLink: 'Ver el piso',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart oculta esta oferta porque el mismo producto está más barato en otro lugar${elsewhere ? ` (${elsewhere})` : ''}. Para que vuelva a mostrarse, acerque el precio en walmart.com a ese precio, solo si su piso lo permite. TMPrice nunca cambia el precio por esto por su cuenta.`,
       conditions: { used: 'usado', refurbished: 'reacondicionado', collectible: 'de colección' }, viewOptions: { columns: 'Columnas' },
       healthDetails: 'Detalles', healthMore: (n: number) => `+${n} más`, rowNumberHead: '#',
@@ -1461,7 +1463,7 @@ export const es: Messages = {
         search: 'Buscar', searchPlaceholder: 'SKU, EAN o nombre',
         matched: (n: number, total: number) => `Se muestran ${n} de ${total} ofertas`,
         attention: 'Requiere atención', anyAttention: 'Todas las ofertas',
-        attentionValues: { ANY: 'Todos los problemas', NO_UNIT_COST: 'Sin costo unitario o comisiones', AUTOMATED_PRICING: 'Amazon Automate Pricing activado', CHANNEL_BOUNDS: 'Límites de precio de Amazon desconocidos', NOT_BUYABLE: 'No disponible para la compra', TURNED_OFF: 'Desactivada' },
+        attentionValues: { ANY: 'Todos los problemas', NO_UNIT_COST: 'Sin costo unitario o comisiones', AUTOMATED_PRICING: 'Amazon Automate Pricing activado', CHANNEL_BOUNDS: 'Límites de precio de Amazon desconocidos', NOT_BUYABLE: 'No disponible para la compra', TURNED_OFF: 'Desactivada', BELOW_BREAK_EVEN: 'Por debajo del punto de equilibrio' },
         // Шаг 171 (#34): финансовые исключения
         money: 'Dinero', anyMoney: 'Todas', moneyValues: { CLEARANCE: 'Liquidación activa', BELOW_BREAK_EVEN: 'Por debajo del punto de equilibrio' },
         // Шаг 170 (#35): чего не хватает для включения
@@ -1498,7 +1500,7 @@ export const es: Messages = {
       channelsLine: (text: string, level: string) => `Datos de la competencia: ${text} — ${level}`,
       nothing: 'Nada requiere atención',
       attention: (n: number) => (n === 1 ? '1 oferta requiere atención' : `${n} ofertas requieren atención`),
-      reasonNames: { NO_UNIT_COST: 'sin costo unitario o comisiones', AUTOMATED_PRICING: 'Amazon Automate Pricing activado', CHANNEL_BOUNDS: 'límites de precio de Amazon desconocidos', NOT_BUYABLE: 'no disponible para la compra', TURNED_OFF: 'desactivada' },
+      reasonNames: { NO_UNIT_COST: 'sin costo unitario o comisiones', AUTOMATED_PRICING: 'Amazon Automate Pricing activado', CHANNEL_BOUNDS: 'límites de precio de Amazon desconocidos', NOT_BUYABLE: 'no disponible para la compra', TURNED_OFF: 'desactivada', BELOW_BREAK_EVEN: 'por debajo del punto de equilibrio' },
     },
     rules: {
       CHANNEL_HALTED: 'Sitio no suspendido', STRUCTURE: 'Estructura de los datos de la competencia: importes, moneda, base de precio', FRESHNESS: 'Actualidad y orden',

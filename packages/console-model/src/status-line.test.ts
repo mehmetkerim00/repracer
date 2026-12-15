@@ -10,7 +10,7 @@ import { ATTENTION_REASONS, attentionCounts, attentionReasons, freshnessLevel, s
 
 const en = messagesFor('en');
 const NOW = '2026-11-17T12:00:00.000Z';
-const NONE: AttentionCounts = { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } };
+const NONE: AttentionCounts = { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } };
 const acc = (id: string, writeMode: 'SHADOW' | 'LIVE', authStatus = 'ACTIVE', marketplaces = ['ATVPDKIKX0DER'], channel = 'AMAZON') => ({ channelAccountId: id, channel, marketplaces, authStatus, writeMode });
 const input = (over: Partial<StatusLineInput> = {}): StatusLineInput => ({
   worldId: 'w', now: NOW, accounts: [acc('a1', 'SHADOW')], tenantStop: null, activeStops: 0, freshness: [], attention: NONE, ...over,
@@ -89,7 +89,7 @@ test('step 191 (E3, B1): stale data is not a stop — its own tone and label; no
 test('step 146: «needs attention» — offers with at least one reason, every reason with its count and its own filtered list; zero says so quietly', () => {
   const zero = statusLineView(input(), en).attention;
   assert.deepEqual([zero.count, zero.text, zero.tone, zero.reasons.length], [0, 'Nothing needs attention', 'off', 0]);
-  const a = statusLineView(input({ attention: { any: 5, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 2, NOT_BUYABLE: 1, TURNED_OFF: 0 } } }), en).attention;
+  const a = statusLineView(input({ attention: { any: 5, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 2, NOT_BUYABLE: 1, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } } }), en).attention;
   assert.deepEqual([a.count, a.text, a.tone, a.target.join('/')], [5, '5 offers need attention', 'warn', 'products/attention/ANY']);
   assert.deepEqual(a.reasons.map((r) => [r.code, r.count, r.text, r.target.join('/')]), [
     // Шаг 197 (#18): утверждённые названия — те же слова, что у фильтра Offers
@@ -105,7 +105,7 @@ test('step 146: every text of the status line exists in every language', () => {
     const m = messagesFor(l);
     const v = statusLineView(input({
       accounts: [acc('a1', 'LIVE'), acc('a2', 'SHADOW')], activeStops: 2, freshness: [{ channelAccountId: 'a1', counted: 3, unread: 1, oldestAt: ago(30) }],
-      attention: { any: 5, byReason: { NO_UNIT_COST: 1, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 1, NOT_BUYABLE: 1, TURNED_OFF: 1 } },
+      attention: { any: 6, byReason: { NO_UNIT_COST: 1, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 1, NOT_BUYABLE: 1, TURNED_OFF: 1, BELOW_BREAK_EVEN: 1 } },
     }), m);
     const texts = [v.mode.text, v.stops.text, ...v.freshness.flatMap((f) => [f.text, f.levelText]), v.attention.text, ...v.attention.reasons.map((r) => r.text), m.ui.statusLine.label, m.ui.statusLine.unavailable];
     for (const t of texts) assert.ok(typeof t === 'string' && t.trim() !== '' && !t.includes('undefined'), `${l}: ${t}`);
@@ -152,5 +152,5 @@ test('step 146: the reasons of one offer on the screen rule — unit cost, Amazo
   assert.deepEqual(reasons, {
     ok: [], cost: ['NO_UNIT_COST'], repricer: ['AUTOMATED_PRICING'], bounds: ['CHANNEL_BOUNDS'], listing: ['NOT_BUYABLE'], walmart: ['NOT_BUYABLE'], off: ['TURNED_OFF'], never: [],
   });
-  assert.deepEqual(attentionCounts(w, en), { any: 6, byReason: { NO_UNIT_COST: 1, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 1, NOT_BUYABLE: 2, TURNED_OFF: 1 } });
+  assert.deepEqual(attentionCounts(w, en), { any: 6, byReason: { NO_UNIT_COST: 1, AUTOMATED_PRICING: 1, CHANNEL_BOUNDS: 1, NOT_BUYABLE: 2, TURNED_OFF: 1, BELOW_BREAK_EVEN: 0 } });
 });

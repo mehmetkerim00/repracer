@@ -297,6 +297,8 @@ const ATTENTION_SQL: Readonly<Record<AttentionReason, (now: () => string) => str
     // Выключил человек (Р-242): режим OFF и последняя строка журнала выключения — OFF
     TURNED_OFF: () => `(s.pricing_mode = 'OFF' AND (SELECT j.action FROM tenant_data.offer_pricing_switch j
                                                WHERE j.tenant_id = s.tenant_id AND j.write_scope_id = s.write_scope_id ORDER BY j.seq DESC LIMIT 1) = 'OFF')`,
+    // Шаг 216: цена ниже безубыточности вне распродажи — то же выражение, что фильтр Money (одно правило, не копия)
+    BELOW_BREAK_EVEN: (now) => MONEY_SQL.BELOW_BREAK_EVEN(now),
 };
 /**
  * Шаг 170 (#35): фильтр Setup Offers — чего не хватает для включения. Правило экрана: стратегии нет (`strategy` строки каталога — по
