@@ -435,7 +435,8 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                   * Шаг R3c (трек R, спека «R3 Offers»): одно главное действие и «···». Главное — первое подходящее: Resume (блок Automate
                   * Pricing снимает человек, шаг 196.1), Add cost (без себестоимости движок не стартует [Р-131] — ввод на странице пола, шаг 187),
                   * Enable, Why this price; иначе — пилюля «No decisions yet». Остальное — в «···»; права и сами действия прежние.
-                  * «Turn off» (шаг 118) — [Мердан]: на виду, как решено в DECISIONS #22, пока Мердан не ответил по спеке R3
+                  * Шаг R3c-2 [Мердан]: «Turn off» (шаг 118) — первым пунктом «···», рядом с «Why this price» его не нажать по ошибке; спека R3
+                  * меняет DECISIONS #22 — в main только после «да» Мердана. Глобальный Stop pricing — по-прежнему в один клик
                   */}
                 <td className={col.health ? 'actions' : 'actions pin-start'}>
                   {(() => {
@@ -452,6 +453,8 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                     return <>
                       {primary}
                       <details className="row-more"><summary aria-label={p.moreActions} title={p.moreActions}>⋯</summary><div className="row-more-links">
+                        {/* Шаг 118: «этот SKU не трогай» — выключение автоцены одного предложения, обратно — «Enable» */}
+                        {r.canDisable && onDisable ? <button type="button" className="secondary-link turn-off" onClick={() => onDisable(r)}>{m.ui.enabled.disable.button}</button> : null}
                         {whyInMore ? <a className="secondary-link" href={href(view.worldId, 'decisions', r.latestDecisionId!)}>{p.why}</a> : null}
                         <a className="secondary-link" href={href(view.worldId, 'bounds', r.unit.writeScopeId)}>{m.ui.app.screens.bounds}</a>
                         {/* Шаг 97 [E]: страница конкурентов предложения — ссылкой из строки, не пунктом меню */}
@@ -459,8 +462,6 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                         {/* Шаг 169 (#36): ответ из сохранённых решений предложения — почему цена не менялась */}
                         <a className="secondary-link wrap-link" href={href(view.worldId, 'unchanged', r.unit.writeScopeId)}>{m.ui.unchanged.link}</a>
                       </div></details>
-                      {/* Шаг 118: «этот SKU не трогай» — выключение автоцены одного предложения, обратно — «Enable» */}
-                      {r.canDisable && onDisable ? <button type="button" className="turn-off" onClick={() => onDisable(r)}>{m.ui.enabled.disable.button}</button> : null}
                     </>;
                   })()}
                 </td>
