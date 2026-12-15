@@ -180,17 +180,54 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   pick?: { picked: (id: string) => boolean; onToggle: (id: string, on: boolean) => void; canPick: boolean; waits?: (id: string) => boolean }; selectionUi?: ReactNode; reviewList?: ReactNode;
 }) {
   const m = useMessages();
-  // Шаг 213 (D-06, #19): Health закреплена справа рядом с колонкой действий — отступ закрепления равен ширине колонки действий
+  // Шаг 213 (D-06, #19): Health закреплена справа рядом с колонкой действий — отступ закрепления равен ширине колонки действий.
+  // Шаг 213.2 (решение владельца: обрезанное число не принимаем): колонку, которую край закреплённой группы режет, накрывает затухание
+  // целиком — от её края (или края рамки) до группы: справа — `--pin-fade` у Health/Actions, слева — `--pin-fade-left` у колонки предложения;
+  // пересчёт при прокрутке рамки и смене размеров
   const tableRef = useRef<HTMLTableElement>(null);
   useLayoutEffect(() => {
     const table = tableRef.current;
     const last = table?.querySelector<HTMLElement>('thead th:last-child');
     if (!table || !last) return;
-    const set = () => table.style.setProperty('--pin-actions', `${last.getBoundingClientRect().width}px`);
-    set();
-    const ro = new ResizeObserver(set);
+    const wrap = table.closest<HTMLElement>('.table-wrap');
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      table.style.setProperty('--pin-actions', `${last.getBoundingClientRect().width}px`);
+      const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+      // Закреплена вбок — ячейка с заданным left или right (сверху закреплена вся шапка, шаг 182)
+      const sideways = (h: HTMLElement) => { const st = getComputedStyle(h); return st.position === 'sticky' && (st.left !== 'auto' || st.right !== 'auto'); };
+      const pin = heads.find((h) => h.classList.contains('pin-start'));
+      const lead = heads.find((h) => h.classList.contains('offer-head'));
+      const frame = wrap?.getBoundingClientRect();
+      // Колонка, которую режет край: начинается до края и кончается после него
+      const cutAt = (edge: number) => heads.find((h) => {
+        if (h === pin || h === lead || sideways(h)) return false;
+        const r = h.getBoundingClientRect();
+        return r.left < edge - 0.5 && r.right > edge + 0.5;
+      });
+      let right = 0, left = 0;
+      if (frame && pin && sideways(pin)) {
+        const edge = pin.getBoundingClientRect().left;
+        const cut = cutAt(edge);
+        if (cut) right = Math.ceil(edge - Math.max(cut.getBoundingClientRect().left, frame.left));
+      }
+      // Слева тем же правилом — у закреплённой колонки предложения, когда рамка прокручена вбок
+      if (frame && lead && sideways(lead)) {
+        const edge = lead.getBoundingClientRect().right;
+        const cut = cutAt(edge);
+        if (cut) left = Math.ceil(Math.min(cut.getBoundingClientRect().right, frame.right) - edge);
+      }
+      table.style.setProperty('--pin-fade', `${Math.max(0, right)}px`);
+      table.style.setProperty('--pin-fade-left', `${Math.max(0, left)}px`);
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    const ro = new ResizeObserver(schedule);
     ro.observe(last);
-    return () => ro.disconnect();
+    ro.observe(table);
+    if (wrap) { ro.observe(wrap); wrap.addEventListener('scroll', schedule, { passive: true }); }
+    return () => { ro.disconnect(); wrap?.removeEventListener('scroll', schedule); if (raf) cancelAnimationFrame(raf); };
   });
   const p = m.ui.products;
   const c = p.columns;
@@ -283,15 +320,15 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
               {col.number ? <th className="row-number num" aria-label={c.number} title={c.number}>{p.rowNumberHead}</th> : null}
               {pick ? <th className="pick"><span className="visually-hidden">{m.ui.selection.column}</span></th> : null}
               <ColHead col="unit" label={c.unit} className="offer-head" /><ColHead col="status" label={c.status} /><ColHead col="current" label={c.current} className="num" />
-              {/* Шаг 213 (D-06, решение владельца): деньги — сразу за текущей ценой; Buy Box и Strategy — перед Health, закреплённой рядом с
-                  действиями: когда таблица шире рамки (1280–1440), под закреплённые колонки уходят они, а не цена и пол */}
-              <ColHead col="floor" label={c.floor} className="num" />{col.ceiling ? <ColHead col="ceiling" label={c.ceiling} className="num" /> : null}
-              {col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
+              {/* Шаг 213 (D-06, решение владельца): деньги — сразу за текущей ценой: цена → пол → маржа; Buy Box и Strategy — перед Health,
+                  закреплённой рядом с действиями: когда таблица шире рамки (1280–1440), под закреплённые колонки уходят они, а не деньги */}
+              <ColHead col="floor" label={c.floor} className="num" />{col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
+              {col.ceiling ? <ColHead col="ceiling" label={c.ceiling} className="num" /> : null}
               {col.bbHolder ? sortHead('bbHolder', false) : null}{col.bbPrice ? sortHead('bbPrice', true) : null}{col.bbGap ? sortHead('bbGap', true) : null}{col.bbShare ? sortHead('bbShare', true) : null}
               {col.strategy ? <ColHead col="strategy" label={c.strategy} /> : null}{col.lastChange ? <ColHead col="lastChange" label={c.lastChange} /> : null}
-              {col.nextCheck ? <ColHead col="nextCheck" label={c.nextCheck} /> : null}{col.health ? <ColHead col="health" label={c.health} /> : null}
+              {col.nextCheck ? <ColHead col="nextCheck" label={c.nextCheck} /> : null}{col.health ? <ColHead col="health" label={c.health} className="pin-start" /> : null}
               {/* Шаг 188 (§2): у колонки действий — заголовок, как у остальных; ручки ширины у неё нет */}
-              <th className="actions-head">{c.actions}</th>
+              <th className={col.health ? 'actions-head' : 'actions-head pin-start'}>{c.actions}</th>
             </tr>
           </thead>
           <tbody>
@@ -329,9 +366,9 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                       ? <div className="muted small floor-parts">{r.floor.parts}</div>
                       : <details className="floor-details"><summary className="muted small">{r.floor.short}</summary><div className="muted small floor-parts">{r.floor.parts}</div></details>}</>}
                 </td>
-                {col.ceiling ? <td className={`num${r.maxPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.maxPrice}</td> : null}
                 {/* Шаг 162 (#27): маржа при текущей цене — функцией Gate; пусто — словами и обычным шрифтом */}
                 {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`}>{r.margin.text}</td> : null}
+                {col.ceiling ? <td className={`num${r.maxPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.maxPrice}</td> : null}
                 {bbOn ? bbCells(r.buybox) : null}
                 {/* Шаг 78: источник пилюлей и короткое имя; подробности стратегии — подсказкой и на «Why this price» */}
                 {col.strategy ? <td className="strategy" title={r.strategy.detail}>
@@ -348,7 +385,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                 {/* Шаг 198/199 (#19, #08, утверждено): на виду — только главное предупреждение пилюлей (критичное видно сразу); пояснение,
                     ограничения и что делать — по раскрытию «Details»; остальные пункты — там же, сводка называет «+N more». Пояснение канала —
                     нейтральным текстом */}
-                {col.health ? <td className="health">{r.health ? <>
+                {col.health ? <td className="health pin-start">{r.health ? <>
                   <Badge tone={r.health.tone} title={r.health.detail ?? undefined}>{r.health.text}</Badge>{' '}
                   <details className="health-details">
                     <summary>{r.health.more.length > 0 ? `${p.healthDetails} · ${p.healthMore(r.health.more.length)}` : p.healthDetails}</summary>
@@ -362,7 +399,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                   * Шаг 78: одна колонка действий — основная «Why this price», под ней вторичные. Шаг 188 (§2): «No decisions yet» — пилюлей с
                   * заглавной; вторичные ссылки (границы, конкуренты, «почему не менялась») — под раскрытием «⋯», кнопки включения — на виду
                   */}
-                <td className="actions">
+                <td className={col.health ? 'actions' : 'actions pin-start'}>
                   {r.latestDecisionId
                     ? <a className="row-link" href={href(view.worldId, 'decisions', r.latestDecisionId)}>{p.why}</a>
                     : <Badge tone="off">{p.noDecisions}</Badge>}

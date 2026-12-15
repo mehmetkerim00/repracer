@@ -571,10 +571,27 @@ table.products td.health .badge { white-space: normal; max-width: 100%; border-r
  * (`--pin-actions` — ширина колонки действий, мерит экран); листается середина таблицы. На телефоне закрепления справа нет — как у действий
  */
 @media (width >= 48rem) {
-  table.products.sticky-end th[data-col=health], table.products.sticky-end td.health { position: sticky; right: var(--pin-actions, 0px); z-index: 1; background: var(--surface); box-shadow: -1px 0 0 var(--divider); }
-  table.products.sticky-end th[data-col=health] { z-index: 3; background: var(--surface-muted); }
-  table.products.sticky-end tbody tr:hover td.health { background: var(--surface-muted); }
-  table.products.sticky-end tbody tr.attention > td.health { background: var(--attention-row-bg); }
+  table.products.sticky-end th[data-col=health], table.products.sticky-end td.health { position: sticky; right: var(--pin-actions, 0px); z-index: 1; }
+  table.products.sticky-end th[data-col=health] { z-index: 3; }
+  /* Шаг 213.2 (решение владельца): закреплённая группа (Health и Actions, без Health — Actions) — непрозрачный фон строки, заметная граница
+     и затухание слева: колонка, которую край группы режет, видна только под затуханием — обрезанное число не читается как целое */
+  table.products.sticky-end .pin-start { --pin-bg: var(--surface); background: var(--pin-bg); box-shadow: -1px 0 0 var(--border); }
+  table.products.sticky-end th.pin-start { --pin-bg: var(--surface-muted); }
+  table.products.sticky-end tbody tr:hover td.pin-start { --pin-bg: var(--surface-muted); }
+  table.products.sticky-end tbody tr.attention > td.pin-start { --pin-bg: var(--attention-row-bg); }
+  table.products.sticky-end .pin-start::before {
+    content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: var(--pin-fade, 0px); pointer-events: none;
+    background: linear-gradient(to right, color-mix(in srgb, var(--pin-bg) 70%, transparent), var(--pin-bg));
+  }
+  /* Слева — то же у закреплённой колонки предложения, когда рамка прокручена вбок */
+  table.products td.offer, table.products th.offer-head { --pin-bg: var(--surface); }
+  table.products th.offer-head { --pin-bg: var(--surface-muted); }
+  table.products tbody tr:hover td.offer { --pin-bg: var(--surface-muted); }
+  table.products tbody tr.attention > td.offer { --pin-bg: var(--attention-row-bg); }
+  table.products td.offer::after, table.products th.offer-head::after {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 100%; width: var(--pin-fade-left, 0px); pointer-events: none;
+    background: linear-gradient(to left, color-mix(in srgb, var(--pin-bg) 70%, transparent), var(--pin-bg));
+  }
 }
 /* Шаг 213: раскрытие пояснения пола — короткая строка-заголовок, полный текст под ней; в компактных строках — только подсказка ячейки */
 td.floor details.floor-details { background: none; margin: 0; }

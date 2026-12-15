@@ -6473,3 +6473,103 @@ test('step 213 (D-06, #19): Offers — the effective floor shows a short line an
   assert.deepEqual(problems, [], problems.join('\n'));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, margin or Buy Box amount is seen partly cut in a clean readable form at 1280–1920, on open and scrolled sideways; the pinned groups have an opaque background, a visible edge and a fade', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = colorsApi;
+  // Строки — в виде «QA scenarios», где D-06 найден: статус тени с подписью (широкая колонка Status), маржа в процентах, цена Buy Box и разрыв
+  productsPatch = (body) => {
+    for (const r of body.rows) {
+      Object.assign(r, {
+        enabled: { tone: 'ok', label: 'On · shadow mode', detail: 'The price is calculated automatically; nothing is sent to your store.', short: 'Calculated, not sent to your store' },
+        margin: { text: '57.97%', missing: false, bp: 5797 },
+        buybox: { holder: { kind: 'OTHER', text: 'Old Mill Trading' }, seller: 'Old Mill Trading', sellerUrl: null, currency: 'USD', price: '$18.75', priceMinor: 1875,
+          priceLanded: true, priceNote: null, gap: '-$0.25', gapMinor: -25, share: '40%', shareBp: 4000, observedAt: null, title: 'Buy Box snapshot' },
+      });
+    }
+  };
+  const problems: string[] = [];
+  /** Деньги строки, видимые частично и при этом без затухания; плюс свойства закреплённой группы — фон, граница, затухание */
+  const cutMoney = (at: 'start' | 'middle' | 'end') => `(() => {
+    const table = document.querySelector('table.products');
+    const wrap = table.closest('.table-wrap');
+    const span = wrap.scrollWidth - wrap.clientWidth;
+    wrap.scrollLeft = ${JSON.stringify(at)} === 'start' ? 0 : ${JSON.stringify(at)} === 'middle' ? Math.round(span / 2) : span;
+    wrap.dispatchEvent(new Event('scroll'));
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const fr = wrap.getBoundingClientRect();
+    const heads = [...table.tHead.rows[0].cells];
+    const cols = ['current', 'floor', 'margin', 'bbPrice', 'bbGap'].map((c) => [c, heads.findIndex((h) => h.dataset.col === c)]).filter((x) => x[1] >= 0);
+    const out = [];
+    const shown = cols.map((x) => x[0]).join(',');
+    const fadeOf = (el, which) => {
+      const f = getComputedStyle(el, which);
+      const on = f.content !== 'none' && f.display !== 'none' && /gradient/.test(f.backgroundImage);
+      return on ? (parseFloat(f.width) || 0) : 0;
+    };
+    for (const tr of table.tBodies[0].rows) {
+      const pin = tr.querySelector('td.health') ?? tr.querySelector('td.actions');
+      const lead = tr.querySelector('td.offer');
+      const name = tr.querySelector('td.offer .unit-title, td.offer strong')?.textContent.trim();
+      const st = getComputedStyle(pin);
+      const alpha = /rgba?\\(([^)]*)\\)/.exec(st.backgroundColor)?.[1].split(',')[3];
+      if (alpha !== undefined && Number(alpha) < 1) out.push(name + ': the pinned group is see-through (' + st.backgroundColor + ')');
+      if (st.boxShadow === 'none') out.push(name + ': the pinned group has no visible edge');
+      const right = Math.min(pin.getBoundingClientRect().left, fr.right), left = Math.max(lead.getBoundingClientRect().right, fr.left);
+      const fadeR = fadeOf(pin, '::before'), fadeL = fadeOf(lead, '::after');
+      const cleanFrom = left + fadeL, cleanTo = right - fadeR;
+      for (const [c, i] of cols) {
+        const td = tr.cells[i];
+        if (!td) continue;
+        const el = td.querySelector('strong') ?? [...td.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!el) continue;
+        let r;
+        if (el.nodeType === 3) { const rg = document.createRange(); rg.selectNodeContents(el); r = rg.getBoundingClientRect(); } else r = el.getBoundingClientRect();
+        const vl = Math.max(r.left, left), vr = Math.min(r.right, right);
+        if (vr <= vl + 0.5) continue;
+        if (r.left >= cleanFrom - 0.5 && r.right <= cleanTo + 0.5) continue;
+        if (vl >= cleanTo - 0.5 || vr <= cleanFrom + 0.5) continue;
+        out.push(name + ': ' + c + ' «' + (el.textContent ?? '').trim() + '» ' + Math.round(r.left) + '–' + Math.round(r.right) + ' seen clean in ' + Math.round(Math.max(vl, cleanFrom)) + '–' + Math.round(Math.min(vr, cleanTo)) + ' (pinned left to ' + Math.round(left) + ', fade ' + Math.round(fadeL) + '; pinned right from ' + Math.round(right) + ', fade ' + Math.round(fadeR) + ')');
+      }
+    }
+    done({ out, shown });
+    })));
+  })()`;
+  try {
+    await b.setColorScheme('light');
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    // Два вида: колонки по умолчанию и с ценой Buy Box и разрывом (их включают через Columns)
+    for (const [label, view] of [['default columns', null], ['with Buy Box price and gap', { columns: { bbPrice: true, bbGap: true } }]] as const) {
+      await b.evaluate(`(${view ? `localStorage.setItem('repracer.products.view', ${JSON.stringify(JSON.stringify(view))})` : `localStorage.removeItem('repracer.products.view')`}, sessionStorage.clear(), location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
+      await settled(b, 'overview');
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+      await settled(b, 'products');
+      await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, `Offers rows (${label})`);
+      // Четыре ширины владельца и сплошной перебор между ними: край закреплённой группы режет разные колонки на разных ширинах
+      const widths = [...new Set([1280, 1366, 1440, 1920, ...Array.from({ length: 27 }, (_, k) => 1280 + 24 * k)])].sort((x, y) => x - y);
+      for (const width of widths) {
+        await b.setViewport(width, 900);
+        await new Promise((r) => setTimeout(r, 200));
+        // На открытии экрана (рамка не прокручена) и при прокрутке рамки вбок — до середины и до конца: края закреплённых групп с обеих сторон
+        for (const at of ['start', 'middle', 'end'] as const) {
+          const got = await b.evaluate<{ out: string[]; shown: string }>(cutMoney(at));
+          if (view && !got.shown.includes('bbPrice')) problems.push(`${label}: the Buy Box price column is not shown (${got.shown})`);
+          for (const o of got.out) problems.push(`${width}, ${label}, scrolled to the ${at}: ${o}`);
+        }
+      }
+      await b.setViewport(1440, 900);
+    }
+  } finally {
+    productsPatch = null;
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
