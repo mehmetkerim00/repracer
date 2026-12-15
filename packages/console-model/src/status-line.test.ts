@@ -22,10 +22,10 @@ test('step 146: the pricing state — stopped by a person, shadow, sending, mixe
   assert.deepEqual(kinds(input({ accounts: [] })), ['NONE', 'No channel account connected', 'off', 'channels']);
   // Аккаунт без доступа — не подключён: он ничего не отправляет и не решает
   assert.deepEqual(kinds(input({ accounts: [acc('a1', 'LIVE', 'AWAITING_ACCESS')] })), ['NONE', 'No channel account connected', 'off', 'channels']);
-  assert.deepEqual(kinds(input({ accounts: [acc('a1', 'SHADOW'), acc('a2', 'SHADOW')] })), ['SHADOW', 'Shadow mode — prices are not sent', 'warn', 'shadow']);
+  assert.deepEqual(kinds(input({ accounts: [acc('a1', 'SHADOW'), acc('a2', 'SHADOW')] })), ['SHADOW', 'Shadow mode — prices are not sent', 'shadow', 'shadow']);
   assert.deepEqual(kinds(input({ accounts: [acc('a1', 'LIVE')] })), ['SENDING', 'Sending prices', 'ok', 'channels']);
   assert.deepEqual(kinds(input({ accounts: [acc('a1', 'LIVE'), acc('a2', 'SHADOW'), acc('a3', 'SHADOW')] })),
-    ['MIXED', 'Sending on 1 of 3 channel accounts; 2 in shadow mode', 'warn', 'channels']);
+    ['MIXED', 'Sending on 1 of 3 channel accounts; 2 in shadow mode', 'shadow', 'channels']);
   // Остановка человеком всего пространства важнее режима аккаунтов: цены не уходят ни у кого
   const stopped = statusLineView(input({ accounts: [acc('a1', 'LIVE')], tenantStop: { by: 'Jamie Lee', stoppedAt: '2026-11-17T09:12:00.000Z' } }), en).mode;
   assert.deepEqual([stopped.kind, stopped.tone, stopped.target.join('/')], ['STOPPED', 'stop', 'stop']);

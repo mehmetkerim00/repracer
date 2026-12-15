@@ -4,7 +4,7 @@ import { createServer as createNetServer } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
-import { messagesFor, statusLineView, WALMART_UNPUBLISHED } from '@repracer/console-model';
+import { enabledCell, messagesFor, statusLineView, WALMART_UNPUBLISHED } from '@repracer/console-model';
 import { buildStandWorlds, memoryStandDirectory, STAND_AUDIENCE, STAND_ISSUER, STAND_PEOPLE, STAND_USERS } from '@repracer/contract-tests/stand';
 import { createAuthenticator, staticJwks } from '@repracer/identity';
 import { createTestIssuer } from '@repracer/identity/test-issuer';
@@ -6588,5 +6588,123 @@ test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, m
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(problems, [], problems.join('\n'));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R1a (трек R, спека 1.1–1.2, утверждено владельцем 15.12.2026). Шкала шрифта: заголовок страницы 24/600, разделы 16/600, не больше
+ * трёх весов (400/500/600), деньги — табличными цифрами. Смысл цветов: тень — нейтральная пилюля с глазом, не янтарная (янтарный — только
+ * «нужно ваше действие»); строка с меткой внимания не зелёная (в тёмной теме ссылки строк Overview с янтарной точкой были зелёными);
+ * денежный KPI — цветом основного текста (зелёные суммы тени читались как прибыль). Каждый экран меню, обе темы, 1440. Режим аккаунта и
+ * статус строк Offers — видом той же модели для аккаунта в тени (`statusLineView`, `enabledCell`): смоук-мир — бой, тон решает модель.
+ * Тёмная подложка карточек и выбранный сегмент — поведения не меняют, доказательство — снимки до и после (исключение названо в отчёте)
+ */
+const R1A_CHECK = `(() => {
+  const out = [];
+  const probe = (v) => { const p = document.createElement('span'); p.style.color = 'var(' + v + ')'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+  const green = [probe('--accent'), probe('--success')], amber = probe('--warning');
+  const label = (el) => (el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].join('.') : '') + ' «' + el.textContent.trim().replace(/\\s+/g, ' ').slice(0, 40) + '»');
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+  const title = document.querySelector('.world-content h2');
+  if (title) { const s = getComputedStyle(title); if (s.fontSize !== '24px' || s.fontWeight !== '600') out.push('page title ' + s.fontSize + '/' + s.fontWeight + ' (24px/600)'); }
+  for (const h of document.querySelectorAll('.world-content section > h3, .world-content .card > h3')) {
+    if (!shown(h)) continue;
+    const s = getComputedStyle(h);
+    if (s.fontWeight !== '600' || !['16px', '14px'].includes(s.fontSize)) out.push('heading ' + label(h) + ' ' + s.fontSize + '/' + s.fontWeight);
+  }
+  const weights = new Map();
+  const money = /^[−-]?[$€£]\\s?\\d[\\d,.]*$|^[−-]?\\d[\\d.,]*\\s?€$/;
+  for (const el of document.querySelectorAll('.topbar *, .sidebar *, .status-line *, .world-content *')) {
+    const text = ownText(el);
+    if (!text || !shown(el)) continue;
+    const s = getComputedStyle(el);
+    if (!['400', '500', '600'].includes(s.fontWeight)) { const k = 'weight ' + s.fontWeight + ': ' + el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].join('.') : ''); weights.set(k, (weights.get(k) ?? 0) + 1); }
+    if (money.test(text) && !s.fontVariantNumeric.includes('tabular-nums')) out.push('money without tabular digits: ' + label(el));
+  }
+  for (const [k, n] of weights) out.push(k + ' ×' + n);
+  // Метка внимания (янтарная точка или иконка) — строка не зелёная
+  for (const mark of document.querySelectorAll('.dot-warn, .tone-text-warn')) {
+    const line = mark.parentElement;
+    if (!line || !shown(line)) continue;
+    for (const el of [line, ...line.querySelectorAll('*')]) {
+      if (!ownText(el) || !shown(el)) continue;
+      const c = getComputedStyle(el).color;
+      if (green.includes(c)) { out.push('a warning line in green: ' + label(line) + ' ' + c); break; }
+    }
+  }
+  // Тень: пилюля строки состояния и статусы — не янтарные, с глазом
+  const eye = 'M15.5 12a3.5';
+  const shadowWords = ${JSON.stringify([en.ui.statusLine.mode.shadow, 'On · shadow mode', 'Held in shadow mode'])};
+  const shadowMarks = [...document.querySelectorAll('.status-line [data-part="mode"], .badge')].filter((el) => shown(el) && shadowWords.some((w) => el.textContent.trim().startsWith(w)));
+  for (const el of shadowMarks) {
+    const icon = el.querySelector('svg.octicon path')?.getAttribute('d') ?? '';
+    const amberish = getComputedStyle(el).color === amber || [...el.querySelectorAll('*')].some((x) => getComputedStyle(x).color === amber || getComputedStyle(x).backgroundColor === amber);
+    if (amberish) out.push('shadow in amber: ' + label(el));
+    if (!icon.startsWith(eye)) out.push('shadow without the eye: ' + label(el));
+  }
+  // Денежный KPI — цветом основного текста
+  const text = getComputedStyle(document.body).color;
+  for (const v of document.querySelectorAll('.stat .stat-value, .stat .stat-value *')) {
+    if (!shown(v) || !/\\d/.test(ownText(v))) continue;
+    if (/[$€£]/.test(v.textContent) && getComputedStyle(v).color !== text) out.push('a money figure not in the text colour: ' + label(v) + ' ' + getComputedStyle(v).color);
+  }
+  return { out, shadowMarks: shadowMarks.length };
+})()`;
+
+test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per colour — page title 24/600, three weights, tabular money; shadow is neutral with an eye, a warning line is never green, a money figure is the text colour — every menu screen, light and dark', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  const shadowLine = statusLineView({
+    worldId: 'x', now: '2026-12-15T12:00:00.000Z', tenantStop: null, activeStops: 0, freshness: [],
+    accounts: [{ channelAccountId: 'a1', channel: 'KAUFLAND', marketplaces: ['de'], authStatus: 'ACTIVE', writeMode: 'SHADOW' }],
+    attention: { any: 2, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } },
+  }, en);
+  statusPatch = (body) => { body.mode = shadowLine.mode; body.attention = shadowLine.attention; };
+  const engineScope = { status: 'ACTIVE', pricingMode: 'ENGINE', priceStop: null, channelDistrust: null, channelHalt: null, strategy: null } as unknown as Parameters<typeof enabledCell>[0];
+  productsPatch = (body) => { for (const r of body.rows.slice(0, 3)) r.enabled = enabledCell(engineScope, en, undefined, true); };
+  const found: Record<string, string[]> = {};
+  let shadowSeen = 0;
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      const visit = async (route: string) => {
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
+        await settled(b, route);
+        await waitFor(b, `document.querySelector('.status-line [data-part="mode"]') !== null`, `${route}: the status line`);
+        await new Promise((x) => setTimeout(x, 300));
+        const r = await b.evaluate<{ out: string[]; shadowMarks: number }>(R1A_CHECK);
+        shadowSeen += r.shadowMarks;
+        if (r.out.length) found[`${scheme} ${route}`] = r.out;
+      };
+      for (const route of ['overview', ...HELP_ROUTES]) await visit(route);
+      // Контроли на Overview: строка разметкой экрана (точка внимания и ссылка) — не зелёная; та же строка, нарочно зелёная, — найдена правилом
+      await visit('overview');
+      const line = (id: string, style: string) => `<ul class="overview-lines" id="${id}"><li><span class="status-dot dot-warn" aria-hidden="true"></span><a href="#" ${style}>1 offer is in clearance</a></li></ul>`;
+      await b.evaluate(`(document.querySelector('.overview-card').insertAdjacentHTML('beforeend', ${JSON.stringify(line('r1a-real', '') + line('r1a-green', 'style="color: var(--accent)"'))}), true)`);
+      const lines = (await b.evaluate<{ out: string[] }>(R1A_CHECK)).out.filter((x) => x.startsWith('a warning line in green'));
+      await b.evaluate(`(document.getElementById('r1a-real').remove(), document.getElementById('r1a-green').remove(), true)`);
+      assert.equal(lines.length >= 1, true, `${scheme}: control — a warning line painted green is found`);
+      if (lines.length !== 1) found[`${scheme} overview: a warning line of the screen's markup`] = lines;
+      await visit('feed/decisions');
+      const receipt = await b.evaluate<string | null>(`document.querySelector('.world-content table a.row-link')?.getAttribute('href') ?? null`);
+      if (receipt) await visit(receipt.split('/').slice(3).join('/'));
+    }
+    assert.ok(shadowSeen > 0, 'the shadow pill of the status line and the shadow rows of Offers were seen and judged');
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    statusPatch = null;
+    productsPatch = null;
+    await b.setColorScheme(null);
+  }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

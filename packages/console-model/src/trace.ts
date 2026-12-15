@@ -123,6 +123,10 @@ export interface DecisionListItem {
 }
 
 const OUTCOME_TONE: Readonly<Record<string, Tone>> = { APPROVED: 'ok', NO_CHANGE: 'off', REJECTED: 'stop', HELD: 'warn' };
+/** Тон итога квитанции. Шаг R1a (спека 1.2): удержанная тенью цена — тоном тени, не янтарным */
+export function traceTone(lastWriteStatus: string | null, outcome: string): Tone {
+  return lastWriteStatus === 'APPLIED' ? 'ok' : lastWriteStatus === 'SHADOW_HELD' ? 'shadow' : OUTCOME_TONE[outcome] ?? 'unknown';
+}
 
 const ANCHORS: ReadonlyArray<{ name: string; rule: string; failCodes: string[] }> = [
   { name: 'COST', rule: 'COST_ANCHOR', failCodes: ['PRICE_BELOW_COST_ANCHOR', 'PRICE_ABOVE_COST_ANCHOR'] },
@@ -442,7 +446,7 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
     worldId: world.id, decisionId: d.decisionId, unit: scope ? unitOf(world, scope, m) : null, decidedAt: m.when(d.decidedAt), headline,
     status: { code: statusCode, label: m.ui.statuses[statusCode], tone: PRICE_STATUS_TONE[statusCode] },
     headlinePrice: d.outcome === 'APPROVED' ? money(d.finalMinor) : null, clearance,
-    tone: last?.status === 'APPLIED' ? 'ok' : last?.status === 'SHADOW_HELD' ? 'warn' : OUTCOME_TONE[d.outcome] ?? 'unknown', dangerous: isDangerous(d), steps,
+    tone: traceTone(last?.status ?? null, d.outcome), dangerous: isDangerous(d), steps,
     gaps: uniqueGaps([...gaps, ...steps.flatMap((s) => s.gaps)]), summary,
   };
 }

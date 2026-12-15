@@ -126,7 +126,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
                     </div>
                     <div className="am-mode">
                       <div className="am-label">{c.mode}</div>
-                      <Badge tone={a.writeMode === 'SHADOW' ? 'warn' : 'ok'}>{a.modeText}</Badge>
+                      <Badge tone={a.writeMode === 'SHADOW' ? 'shadow' : 'ok'}>{a.modeText}</Badge>
                       {a.changedText === null ? null : <div className="note">{a.changedText}</div>}
                     </div>
                     <div className="am-action">
