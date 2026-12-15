@@ -85,7 +85,27 @@ services:
       REPRACER_BULK_STOCK_PG_URL_FILE: /run/secrets/console_stock_pg_url
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_app_pg_url
+        target: /run/secrets/console_app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_admin_pg_url
+        target: /run/secrets/console_admin_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_bulk_worker_pg_url
+        target: /run/secrets/console_bulk_worker_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_stock_pg_url
+        target: /run/secrets/console_stock_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/bulk_heartbeat_url
+        target: /run/secrets/bulk_heartbeat_url
+        read_only: true
     restart: unless-stopped
     stop_grace_period: 60s
     healthcheck:

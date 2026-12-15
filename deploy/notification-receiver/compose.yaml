@@ -35,7 +35,39 @@ services:
       REPRACER_AWS_SESSION_TOKEN_FILE: /run/secrets/aws_session_token
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/channels
+        target: /run/secrets/channels
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/app_pg_url
+        target: /run/secrets/app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/inbound_pg_url
+        target: /run/secrets/inbound_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/sqs_queue_url
+        target: /run/secrets/sqs_queue_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/aws_access_key_id
+        target: /run/secrets/aws_access_key_id
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/aws_secret_access_key
+        target: /run/secrets/aws_secret_access_key
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/aws_session_token
+        target: /run/secrets/aws_session_token
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/receiver_heartbeat_url
+        target: /run/secrets/receiver_heartbeat_url
+        read_only: true
     deploy:
       replicas: 1
     restart: unless-stopped

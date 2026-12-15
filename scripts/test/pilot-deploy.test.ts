@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -16,7 +16,8 @@ import { after, before, test } from 'node:test';
 const root = new URL('../../', import.meta.url).pathname;
 let work = '';
 let secrets = '';
-type Service = { environment?: Record<string, string | null>; ports?: unknown[]; image?: string };
+type Volume = { type?: string; source?: string; target?: string; read_only?: boolean };
+type Service = { environment?: Record<string, string | null>; ports?: unknown[]; image?: string; volumes?: Volume[] };
 let services: Record<string, Service> = {};
 
 before(() => {
@@ -30,6 +31,8 @@ before(() => {
   writeFileSync(join(secrets, 'tunnel.env'), 'TUNNEL_TOKEN=syn-tunnel-token\n');
   // Шаг 129: адреса отметок кладёт scripts/setup-heartbeats.mjs --stand pilot — здесь синтетические
   for (const f of ['scheduler', 'console', 'operator', 'bulk', 'backup']) writeFileSync(join(secrets, `${f}_heartbeat_url`), `https://hc-ping.invalid/syn-${f}\n`);
+  // Шаг 220: открытый ключ копий кладёт deploy/pilot/backup-key.sh до первой выкладки — здесь синтетический
+  writeFileSync(join(secrets, 'backup_public_key.asc'), '-----BEGIN PGP PUBLIC KEY BLOCK-----\nsyn\n-----END PGP PUBLIC KEY BLOCK-----\n');
   writeFileSync(join(work, 'build.env'), 'REPRACER_BUILD_SHA=0123456789abcdef0123456789abcdef01234567\nREPRACER_BUILD_AT=2026-11-14T12:00:00Z\n');
   const out = execFileSync('docker', ['compose', '-f', join(root, 'deploy/pilot/compose.yaml'), '--env-file', join(root, 'deploy/pilot/pilot.env.example'),
     '--env-file', join(secrets, 'amazon.env'), '--env-file', join(work, 'build.env'), '--profile', 'tools', 'config', '--format', 'json'],
@@ -96,4 +99,31 @@ test('step 129 [Р-127]: every process of the pilot marks itself in the external
   assert.equal((loadConsoleConfig(envOf('console'), read) as unknown as { heartbeatUrl: string | null }).heartbeatUrl, 'https://hc-ping.invalid/syn-console');
   assert.equal(loadOperatorConfig(envOf('operator'), read).heartbeatUrl, 'https://hc-ping.invalid/syn-operator');
   assert.equal(bulkWorkerFromEnv(envOf('bulk-worker'), read).heartbeatUrl, 'https://hc-ping.invalid/syn-bulk');
+});
+
+/**
+ * Шаг 220 (P0 владельца, риск SR-16 закрытого реестра): каждый контейнер пилота монтирует только свои файлы секретов. До шага все
+ * процессы, включая консоль, которая смотрит в интернет, монтировали каталог секретов целиком: взлом консоли открывал роль чтения
+ * шифротекста токенов, суперпользователя копий и пароли всех ролей. Каталог целиком — только у контейнеров, которые по замыслу
+ * работают суперпользователем базы и сами ставят пароли ролей (копия и откат, сборка базы). Каждый источник монтирования существует
+ * среди файлов шагов подготовки (secrets.sh, адреса отметок, открытый ключ копий): пофайловое монтирование отсутствующего файла — отказ
+ * подъёма.
+ */
+test('step 220: every pilot container mounts only its own secret files — the console has no token reader, superuser, role passwords or cloud keys', () => {
+  const WHOLE_DIR_ALLOWED = new Set(['backup', 'tools']);
+  const CONSOLE_FORBIDDEN = ['credentials_pg_url', 'backup_pg_url', 'postgres_password', 'pg_role_passwords', 'backup_r2_access_key_id', 'backup_r2_secret_access_key', 'aws_access_key_id', 'aws_secret_access_key', 'mail_api_key'];
+  const whole: string[] = [];
+  const absent: string[] = [];
+  for (const [name, svc] of Object.entries(services)) {
+    for (const v of svc.volumes ?? []) {
+      if (v.target === '/run/secrets' && !WHOLE_DIR_ALLOWED.has(name)) whole.push(name);
+      if (v.target?.startsWith('/run/secrets/') && (v.source === undefined || !existsSync(v.source))) absent.push(`${name}: ${v.target}`);
+      if (v.target?.startsWith('/run/secrets/')) assert.equal(v.read_only, true, `${name}: ${v.target} is read-only`);
+    }
+  }
+  assert.deepEqual(whole, [], 'only the database-superuser containers mount the whole secrets directory');
+  assert.deepEqual(absent, [], 'every mounted secret file is made by a preparation step (otherwise the container does not start)');
+  const consoleFiles = (services.console?.volumes ?? []).filter((v) => v.target?.startsWith('/run/secrets/')).map((v) => v.target!.slice('/run/secrets/'.length));
+  assert.ok(consoleFiles.includes('console_app_pg_url') && consoleFiles.includes('console_heartbeat_url'), `the console mounts its own files — ${consoleFiles.join(', ')}`);
+  assert.deepEqual(consoleFiles.filter((f) => CONSOLE_FORBIDDEN.includes(f)), [], 'the console never mounts the token reader role, the database superuser, role passwords or cloud keys');
 });

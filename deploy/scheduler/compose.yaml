@@ -63,7 +63,47 @@ services:
       REPRACER_CREDENTIALS_PG_URL_FILE: ${REPRACER_CREDENTIALS_PG_URL_FILE:-}
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/channels
+        target: /run/secrets/channels
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/scheduler_pg_url
+        target: /run/secrets/scheduler_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/app_pg_url
+        target: /run/secrets/app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/stock_pg_url
+        target: /run/secrets/stock_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/exporter_pg_url
+        target: /run/secrets/exporter_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/alert_delivery_pg_url
+        target: /run/secrets/alert_delivery_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/ch_ingest_password
+        target: /run/secrets/ch_ingest_password
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/ch_verifier_password
+        target: /run/secrets/ch_verifier_password
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/heartbeat_url
+        target: /run/secrets/heartbeat_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/mail_api_key
+        target: /run/secrets/mail_api_key
+        read_only: true
     # Один экземпляр: работу и так держит аренда в базе [Р-126], но второй процесс тратит вызовы каналов впустую
     deploy:
       replicas: 1

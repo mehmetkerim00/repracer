@@ -38,7 +38,15 @@ services:
       - pgdata:/var/lib/postgresql/data
       # Миграции и сборка базы (deploy/pilot/db.sh) идут внутри контейнера базы: psql на хосте не нужен
       - ../..:/repo:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/postgres_password
+        target: /run/secrets/postgres_password
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/pg_role_passwords
+        target: /run/secrets/pg_role_passwords
+        read_only: true
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -73,6 +81,66 @@ services:
     extends:
       file: ../console/compose.yaml
       service: console
+    # Шаг 220 (P0 владельца): прежний каталог секретов целиком из базового файла заменён точным списком этого профиля
+    volumes: !override
+      - ../..:/app:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_app_pg_url
+        target: /run/secrets/console_app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_admin_pg_url
+        target: /run/secrets/console_admin_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_authenticator_pg_url
+        target: /run/secrets/console_authenticator_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_onboarding_pg_url
+        target: /run/secrets/console_onboarding_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_provisioning_pg_url
+        target: /run/secrets/console_provisioning_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_dispatcher_pg_url
+        target: /run/secrets/console_dispatcher_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_stock_pg_url
+        target: /run/secrets/console_stock_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_scheduler_pg_url
+        target: /run/secrets/console_scheduler_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_exporter_pg_url
+        target: /run/secrets/console_exporter_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_fx_loader_pg_url
+        target: /run/secrets/console_fx_loader_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_bulk_worker_pg_url
+        target: /run/secrets/console_bulk_worker_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_heartbeat_url
+        target: /run/secrets/console_heartbeat_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/amazon_lwa_client_secret
+        target: /run/secrets/amazon_lwa_client_secret
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channel_keyring.json
+        target: /run/secrets/channel_keyring.json
+        read_only: true
     environment:
       <<: [*build, *amazon]
       # Р-180: промышленный профиль — только настоящий поставщик identity (ZITADEL, README §1); без значений compose отказывает до контейнера
@@ -85,7 +153,6 @@ services:
       REPRACER_CONSOLE_OIDC_CLIENT_ID: ${REPRACER_CONSOLE_OIDC_CLIENT_ID:?set REPRACER_CONSOLE_OIDC_CLIENT_ID (Р-180)}
       # Пилот — не витрина: публичного демо на нём нет [Р-160]
       REPRACER_CONSOLE_PUBLIC_DEMO: "off"
-      # Консоль видит только туннель: адрес клиента для ограничения частоты — из X-Forwarded-For, который ставит cloudflared
       # Шаг 218: за туннелем адрес клиента — только CF-Connecting-IP (X-Forwarded-For присылает клиент)
       REPRACER_CONSOLE_CLIENT_ADDRESS: cloudflare
       REPRACER_MARKET_PROFILE: us
@@ -100,6 +167,58 @@ services:
     extends:
       file: ../scheduler/compose.yaml
       service: scheduler
+    # Шаг 220 (P0 владельца): прежний каталог секретов целиком из базового файла заменён точным списком этого профиля
+    volumes: !override
+      - ../..:/app:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channels
+        target: /run/secrets/channels
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/scheduler_pg_url
+        target: /run/secrets/scheduler_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/app_pg_url
+        target: /run/secrets/app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/stock_pg_url
+        target: /run/secrets/stock_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/exporter_pg_url
+        target: /run/secrets/exporter_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/alert_delivery_pg_url
+        target: /run/secrets/alert_delivery_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/credentials_pg_url
+        target: /run/secrets/credentials_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/ch_ingest_password
+        target: /run/secrets/ch_ingest_password
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/ch_verifier_password
+        target: /run/secrets/ch_verifier_password
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/scheduler_heartbeat_url
+        target: /run/secrets/scheduler_heartbeat_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/amazon_lwa_client_secret
+        target: /run/secrets/amazon_lwa_client_secret
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channel_keyring.json
+        target: /run/secrets/channel_keyring.json
+        read_only: true
     environment:
       <<: [*build, *amazon]
       REPRACER_PROFILE: production
@@ -135,7 +254,27 @@ services:
       REPRACER_BULK_STOCK_PG_URL_FILE: /run/secrets/console_stock_pg_url
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_app_pg_url
+        target: /run/secrets/console_app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_admin_pg_url
+        target: /run/secrets/console_admin_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_bulk_worker_pg_url
+        target: /run/secrets/console_bulk_worker_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/console_stock_pg_url
+        target: /run/secrets/console_stock_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/bulk_heartbeat_url
+        target: /run/secrets/bulk_heartbeat_url
+        read_only: true
     depends_on:
       postgres:
         condition: service_healthy
@@ -174,6 +313,42 @@ services:
     extends:
       file: ../worker/compose.yaml
       service: worker
+    # Шаг 220 (P0 владельца): прежний каталог секретов целиком из базового файла заменён точным списком этого профиля
+    volumes: !override
+      - ../..:/app:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channels
+        target: /run/secrets/channels
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/app_pg_url
+        target: /run/secrets/app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/dispatcher_pg_url
+        target: /run/secrets/dispatcher_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/relay_pg_url
+        target: /run/secrets/relay_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/credentials_pg_url
+        target: /run/secrets/credentials_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/worker_heartbeat_url
+        target: /run/secrets/worker_heartbeat_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/amazon_lwa_client_secret
+        target: /run/secrets/amazon_lwa_client_secret
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channel_keyring.json
+        target: /run/secrets/channel_keyring.json
+        read_only: true
     profiles: [live]
     environment:
       <<: [*build, *amazon]
@@ -192,6 +367,18 @@ services:
     extends:
       file: ../operator/compose.yaml
       service: operator
+    # Шаг 220 (P0 владельца): прежний каталог секретов целиком из базового файла заменён точным списком этого профиля
+    volumes: !override
+      - ../..:/app:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/operator_pg_url
+        target: /run/secrets/operator_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/operator_heartbeat_url
+        target: /run/secrets/operator_heartbeat_url
+        read_only: true
     environment:
       <<: *build
       REPRACER_PROFILE: production
@@ -234,6 +421,8 @@ services:
     entrypoint: ["/bin/bash", "/opt/repracer/backup-loop.sh"]
     volumes:
       - ../production/backup-loop.sh:/opt/repracer/backup-loop.sh:ro
+      # Шаг 220: каталог целиком — намеренно: этот контейнер работает суперпользователем базы (копия, откат, сборка базы) и
+      # сам ставит пароли всех ролей (pg_role_passwords, строки ролей при восстановлении); правило теста пилота знает его поимённо
       - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}:/run/secrets:ro
       - ${REPRACER_BACKUP_DIR:?set REPRACER_BACKUP_DIR in pilot.env}:/backups
     depends_on:
@@ -255,7 +444,11 @@ services:
       REPRACER_BACKUP_HEARTBEAT_URL_FILE: /run/secrets/backup_heartbeat_url
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/backup_heartbeat_url
+        target: /run/secrets/backup_heartbeat_url
+        read_only: true
       - ${REPRACER_BACKUP_DIR:?set REPRACER_BACKUP_DIR in pilot.env}:/backups:ro
     restart: unless-stopped
     logging: { driver: json-file, options: { max-size: 20m, max-file: "3" } }
@@ -278,7 +471,15 @@ services:
       REPRACER_BACKUP_R2_SECRET_ACCESS_KEY_FILE: /run/secrets/backup_r2_secret_access_key
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/backup_r2_access_key_id
+        target: /run/secrets/backup_r2_access_key_id
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/backup_r2_secret_access_key
+        target: /run/secrets/backup_r2_secret_access_key
+        read_only: true
       - ${REPRACER_BACKUP_DIR:?set REPRACER_BACKUP_DIR in pilot.env}:/backups
     restart: unless-stopped
     logging: { driver: json-file, options: { max-size: 20m, max-file: "3" } }
@@ -302,6 +503,8 @@ services:
       REPRACER_CH_VERIFIER_PASSWORD_FILE: /run/secrets/ch_verifier_password
     volumes:
       - ../..:/app:ro
+      # Шаг 220: каталог целиком — намеренно: этот контейнер работает суперпользователем базы (копия, откат, сборка базы) и
+      # сам ставит пароли всех ролей (pg_role_passwords, строки ролей при восстановлении); правило теста пилота знает его поимённо
       - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}:/run/secrets:ro
     depends_on:
       clickhouse:

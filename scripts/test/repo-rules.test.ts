@@ -1144,3 +1144,33 @@ test('шаг 192.3: скрипты теста очереди — без иден
   assert.match(JSON.parse(read('package.json')).scripts.typecheck as string, /tsc -p scripts\/ops\/queue-live-test\/tsconfig\.json/, 'the root typecheck covers the queue test scripts');
   assert.deepEqual(JSON.parse(read(`${dir}tsconfig.json`)).include, ['*.mts'], 'the tsconfig of the queue test scripts takes every script of the folder');
 });
+
+/**
+ * Шаг 220 (P0 владельца, риск SR-16 закрытого реестра): каталог секретов целиком монтируют только контейнеры, которые по замыслу
+ * работают суперпользователем базы и ставят пароли ролей (копия и откат, сборка базы); остальные — свои файлы по одному. Правило
+ * смотрит все compose развёртываний; итоговую конфигурацию пилота проверяет scripts/test/pilot-deploy.test.ts «step 220».
+ */
+test('step 220: no deployment mounts the whole secrets directory except the database-superuser containers', () => {
+  const ALLOWED = new Set(['deploy/pilot/compose.yaml backup', 'deploy/pilot/compose.yaml tools', 'deploy/production/compose.yaml backup']);
+  /** Сервисы файла, монтирующие каталог секретов целиком (короткая запись «…:/run/secrets:ro» или длинная с target: /run/secrets) */
+  const wholeMounts = (text: string): string[] => {
+    const out: string[] = [];
+    let svc = '';
+    for (const line of text.split('\n')) {
+      const m = /^  ([a-z][a-z0-9-]*):\s*$/.exec(line);
+      if (m) svc = m[1]!;
+      if (/:\/run\/secrets(:ro)?\s*$/.test(line) || /^\s+target:\s*\/run\/secrets\s*$/.test(line)) out.push(svc);
+    }
+    return out;
+  };
+  assert.deepEqual(wholeMounts('services:\n  console:\n    volumes:\n      - ${DIR}:/run/secrets:ro\n'), ['console'], 'the detector finds the short form');
+  assert.deepEqual(wholeMounts('services:\n  console:\n    volumes:\n      - type: bind\n        target: /run/secrets\n'), ['console'], 'the detector finds the long form');
+  assert.deepEqual(wholeMounts('services:\n  console:\n    volumes:\n      - type: bind\n        target: /run/secrets/console_app_pg_url\n'), [], 'one file is not the whole directory');
+  const found: string[] = [];
+  for (const dir of readdirSync(new URL('deploy/', root))) {
+    const file = `deploy/${dir}/compose.yaml`;
+    if (!existsSync(new URL(file, root))) continue;
+    for (const svc of wholeMounts(read(file))) if (!ALLOWED.has(`${file} ${svc}`)) found.push(`${file} ${svc}`);
+  }
+  assert.deepEqual(found, [], 'only the database-superuser containers mount the whole secrets directory');
+});

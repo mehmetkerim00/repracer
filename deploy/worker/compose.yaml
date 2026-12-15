@@ -49,7 +49,27 @@ services:
       REPRACER_RELAY_PG_URL_FILE: /run/secrets/relay_pg_url
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/channels
+        target: /run/secrets/channels
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/app_pg_url
+        target: /run/secrets/app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/dispatcher_pg_url
+        target: /run/secrets/dispatcher_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/relay_pg_url
+        target: /run/secrets/relay_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/worker_heartbeat_url
+        target: /run/secrets/worker_heartbeat_url
+        read_only: true
     # Один экземпляр на этот файл: порт метрик публикуется фиксированно, и второй контейнер его не займёт. Нужно больше экземпляров —
     # разворачивать копию файла с другим портом или оркестратором, который раздаёт порты сам (ревью шага 27, находка 4)
     deploy:

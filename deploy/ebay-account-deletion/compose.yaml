@@ -36,7 +36,23 @@ services:
       REPRACER_EBAY_CLIENT_SECRET_FILE: /run/secrets/ebay_client_secret
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы секретов — не каталог целиком; файла нет — отказ подъёма (длинная запись)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/ebay_deletion_pg_url
+        target: /run/secrets/ebay_deletion_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/ebay_client_secret
+        target: /run/secrets/ebay_client_secret
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/ebay_deletion_verification_token
+        target: /run/secrets/ebay_deletion_verification_token
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/ebay_deletion_heartbeat_url
+        target: /run/secrets/ebay_deletion_heartbeat_url
+        read_only: true
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck:

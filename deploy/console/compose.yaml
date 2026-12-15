@@ -92,7 +92,61 @@ services:
       REPRACER_CONNECT_REDIRECT_URL: ${REPRACER_CONNECT_REDIRECT_URL:-}
     volumes:
       - ../..:/app:ro
-      - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}:/run/secrets:ro
+      # Шаг 220 (P0 владельца): только свои файлы, по одному — консоль смотрит в интернет, и её взлом не должен открывать роль
+      # чтения шифротекста токенов, суперпользователя копий и ключи других процессов. Длинная запись: файла нет — отказ подъёма,
+      # а не пустой каталог на его месте. Секреты приложений каналов добавляет профиль, где они заданы (deploy/pilot)
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_app_pg_url
+        target: /run/secrets/console_app_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_admin_pg_url
+        target: /run/secrets/console_admin_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_authenticator_pg_url
+        target: /run/secrets/console_authenticator_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_onboarding_pg_url
+        target: /run/secrets/console_onboarding_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_provisioning_pg_url
+        target: /run/secrets/console_provisioning_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_dispatcher_pg_url
+        target: /run/secrets/console_dispatcher_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_stock_pg_url
+        target: /run/secrets/console_stock_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_scheduler_pg_url
+        target: /run/secrets/console_scheduler_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_exporter_pg_url
+        target: /run/secrets/console_exporter_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_fx_loader_pg_url
+        target: /run/secrets/console_fx_loader_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_bulk_worker_pg_url
+        target: /run/secrets/console_bulk_worker_pg_url
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_guest_key
+        target: /run/secrets/console_guest_key
+        read_only: true
+      - type: bind
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR}/console_heartbeat_url
+        target: /run/secrets/console_heartbeat_url
+        read_only: true
     restart: unless-stopped
     stop_grace_period: 30s
     healthcheck:

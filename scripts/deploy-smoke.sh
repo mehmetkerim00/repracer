@@ -47,6 +47,9 @@ printf 'https://hc-ping.example.invalid/00000000-0000-4000-8000-000000000001' > 
 printf 'https://hc-ping.example.invalid/00000000-0000-4000-8000-000000000002' > "$SECRETS/worker_heartbeat_url"
 printf 'https://hc-ping.example.invalid/00000000-0000-4000-8000-000000000003' > "$SECRETS/receiver_heartbeat_url"
 printf 'https://hc-ping.example.invalid/00000000-0000-4000-8000-000000000004' > "$SECRETS/operator_heartbeat_url"
+# Шаг 220: секреты монтируются пофайлово — файл, который называет развёртывание, должен существовать (иначе отказ подъёма)
+printf 'https://hc-ping.example.invalid/00000000-0000-4000-8000-000000000005' > "$SECRETS/ebay_deletion_heartbeat_url"
+printf 'https://hc-ping.example.invalid/00000000-0000-4000-8000-000000000006' > "$SECRETS/bulk_heartbeat_url"
 # Шаг 38: ключ гостевого издателя — файлом, как в работе. Синтетический, создаётся здесь же и уходит вместе с каталогом
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out "$SECRETS/console_guest_key" 2>/dev/null
 printf 'ci-synthetic-ingest' > "$SECRETS/ch_ingest_password"
