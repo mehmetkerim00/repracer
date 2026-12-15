@@ -21,7 +21,10 @@ export function StatusLine({ worldId, screen }: { worldId: string; screen: strin
   const dot = (tone: string) => <span className={`status-dot dot-${tone}`} aria-hidden="true" />;
   return (
     <nav className="status-line" aria-label={t.label}>
-      <a className="status-item" data-part="mode" href={href(worldId, ...v.mode.target)}>{dot(v.mode.tone)}{v.mode.text}</a>
+      {/* Шаг R1a: тень — нейтральная пилюля с глазом, не янтарная точка */}
+      <a className={`status-item${v.mode.tone === 'shadow' ? ' badge tone-shadow' : ''}`} data-part="mode" data-tone={v.mode.tone} href={href(worldId, ...v.mode.target)}>
+        {v.mode.tone === 'shadow' ? <Octicon name="eye" size={14} className="badge-icon" /> : dot(v.mode.tone)}{v.mode.text}
+      </a>
       <a className="status-item" data-part="stops" data-tone={v.stops.tone} href={href(worldId, ...v.stops.target)}>
         {v.stops.count > 0 ? <Octicon name="stop" size={16} className={`status-icon tone-text-${v.stops.tone}`} /> : dot(v.stops.tone)}{v.stops.text}
       </a>

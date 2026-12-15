@@ -16,11 +16,11 @@ h1, h2, h3, h4 { font-weight: var(--weight-heading); color: var(--text); }
 h1, h2, .brand, .login-brand, .sidebar .workspace .name { font-family: var(--font-heading); font-weight: var(--weight-heading); }
 h2 { font-size: var(--font-size-lg); line-height: var(--line-height-tight); margin: 0 0 var(--space-2); }
 /* заголовок страницы — заголовок Primer (title large) */
-.world-content h2, main > h2 { font-size: var(--font-size-xl); line-height: var(--line-height-tight); margin-bottom: var(--space-2); }
+.world-content h2, main > h2 { font-size: var(--font-size-h1); line-height: var(--line-height-tight); margin-bottom: var(--space-2); }
 h3 { font-size: var(--font-size-md); line-height: var(--line-height-tight); margin: var(--space-4) 0 var(--space-2); }
 /* экран, который открывается и сам по себе, и внутри онбординга (импорт себестоимости), начинается с h3 — на своём месте он заголовок страницы */
 /* шаг 146: первая — строка состояния; правило — для первого экрана после неё, как прежде для первого элемента */
-.world-content > section:first-child > h3:first-child, .world-content > .status-line:first-child + section > h3:first-child { font-size: var(--font-size-lg); margin: 0 0 var(--space-2); }
+.world-content > section:first-child > h3:first-child, .world-content > .status-line:first-child + section > h3:first-child { font-size: var(--font-size-h1); margin: 0 0 var(--space-2); }
 h4 { font-size: var(--font-size); margin: var(--space-3) 0 var(--space-1); }
 p { margin: 0 0 var(--space-2); }
 ul, ol { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
@@ -159,10 +159,12 @@ p.empty {
 
 /* ---------- карточки (Primer Box) ---------- */
 .card {
-  background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+  background: var(--surface); border: var(--border-width) solid var(--card-edge); border-radius: var(--radius-lg); box-shadow: var(--shadow);
   padding: var(--space-4);
 }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+/* Шаг R1a (трек R, спека 1.1): заголовок карточки — 14/600; заголовок раздела — 16/600 */
+.card-head h3 { font-size: var(--font-size); }
 .card + .card { margin-top: var(--space-4); }
 .cards { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
 .cards > .card { margin: 0; min-width: 220px; flex: 1 1 220px; padding: var(--space-3) var(--space-4); }
@@ -184,7 +186,7 @@ p.empty {
 .stat .stat-value { margin-top: auto; padding-top: var(--space-2); font-size: var(--font-size-xl); line-height: var(--line-height-tight); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .stat .money-line { display: block; }
 .stat .stat-sub { font-size: var(--font-size-xs); color: var(--text-2); }
-/* Шаг 214 (D-11; правило трека R, R1a, спека 1.2): денежный KPI — цветом основного текста (зелёная сумма читалась как прибыль); ссылка — подчёркиванием при наведении */
+/* Шаг R1a (спека 1.2) и шаг 214 (D-11): денежный KPI — цветом основного текста (зелёная сумма читалась как прибыль); ссылка — подчёркиванием при наведении */
 .stat .stat-value a, .stat .stat-value a:hover { color: inherit; }
 .day-chart { margin: 0; }
 .day-chart figcaption { font-size: var(--font-size-sm); color: var(--text-2); margin-bottom: var(--space-3); }
@@ -365,7 +367,7 @@ th.num > .sort-head { justify-content: flex-end; }
 .filters-count { margin-left: auto; font-size: var(--font-size-sm); color: var(--text-2); align-self: flex-end; line-height: var(--control-h); }
 
 /* ---------- таблицы ---------- */
-.table-wrap { overflow-x: auto; background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.table-wrap { overflow-x: auto; background: var(--surface); border: var(--border-width) solid var(--card-edge); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--divider); vertical-align: top; text-align: left; }
 th {
@@ -697,6 +699,9 @@ h2 .badge, h3 .badge { margin-left: var(--space-2); }
 .tone-stop { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
 .tone-off { color: var(--text-2); border-color: var(--border); }
 .tone-unknown { color: var(--text-2); border-color: var(--border); border-style: dashed; }
+/* Шаг R1a (трек R, спека 1.2): тень — нейтральная пилюля с глазом. Янтарный — только «нужно ваше действие» */
+.tone-shadow { color: var(--text-2); border-color: var(--border); background: var(--control-bg-active); }
+.badge .badge-icon { flex: none; }
 /* Шаг 111 [Р-237]: чип площадки с буквой из data-letter, короткое имя витрины — приглушённо рядом. Шаг 112 [Р-238]: чип тихий — подложка
    muted оттенка Primer и строчная полужирная буква тёмным тоном того же оттенка: таблица на 15 строк не мигает цветом, чип читается
    вторым взглядом. Имя продукта и чип — через 6 px, по центру строки */
@@ -765,7 +770,7 @@ p.notice[role='status'] { background: var(--surface-muted); color: var(--text); 
 .sk-row { display: flex; gap: var(--space-5); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--divider); }
 .sk-row.sk-head { background: var(--surface-muted); border-bottom-color: var(--border); }
 .sk-row:last-child { border-bottom: 0; }
-.sk-card { background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius); padding: var(--space-4); flex: 1; }
+.sk-card { background: var(--surface); border: var(--border-width) solid var(--card-edge); border-radius: var(--radius); padding: var(--space-4); flex: 1; }
 .sk-cards { display: grid; gap: var(--space-3); }
 .sk-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
 .sk-trace { display: grid; gap: var(--space-3); }
@@ -1054,7 +1059,9 @@ section.stop-human + .stop-system-quiet, .stop-system-quiet + details { margin-t
 /* шаг 156 (#25): строка аккаунта — имя, пилюли режима и настройки, свежесть; разделы — внутри раскрытия, прежней сеткой */
 .account-row > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); cursor: pointer; list-style-position: inside; }
 .account-row > summary .account-title { margin: 0; }
-.account-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.account-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; max-width: 100%; }
+/* Шаг R1a: пилюля тени с глазом шире прежней — на 375 пилюли строки аккаунта переносят текст, а не выталкивают страницу (смоуки 85 и 103) */
+.account-pills .badge { white-space: normal; text-align: left; }
 .account-row[open] > summary { padding-bottom: var(--space-3); border-bottom: var(--border-width) solid var(--divider); margin-bottom: var(--space-3); }
 .account-row > .account { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.7fr); gap: var(--space-5); margin: 0; }
 .account-title { font-weight: var(--weight-heading); font-size: var(--font-size-md); margin-bottom: var(--space-2); word-break: break-word; }
@@ -1537,6 +1544,7 @@ output.field-value { display: flex; align-items: center; min-height: var(--contr
 .tone-text-warn { color: var(--warning); }
 .tone-text-stop { color: var(--danger); }
 .tone-text-off { color: var(--text-2); }
+.tone-text-shadow { color: var(--text-2); }
 .status-effect { font-size: var(--font-size-xs); color: var(--text-2); }
 /* Шаг 171 (#34, ярус 2): Daily Overview — четыре карточки-вопроса сеткой (две колонки на ≥ 1012 px), строки — точка тона и ссылка в выборку */
 .overview-window { margin: 0 0 var(--space-3); }
@@ -1552,6 +1560,8 @@ output.field-value { display: flex; align-items: center; min-height: var(--contr
 .overview-lines li { display: flex; align-items: baseline; gap: var(--space-2); }
 .overview-lines li + li { margin-top: var(--space-2); }
 .overview-lines .status-dot { transform: translateY(-1px); }
+/* Шаг R1a: строка с меткой внимания — не зелёная; цвет строки говорит метка, а ссылка — цветом текста и подчёркиванием при наведении */
+.overview-lines a, .overview-lines a:hover { color: var(--text); }
 .status-reasons { display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-2); }
 .status-reasons a { color: var(--text-2); }
 .status-reasons a + a::before { content: '·'; margin-right: var(--space-2); color: var(--text-3); }

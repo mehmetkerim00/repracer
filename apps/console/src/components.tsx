@@ -240,8 +240,9 @@ export function When({ value, zone = true }: { value: string | null | undefined;
 }
 
 /** `symbol` — пилюля из одного знака (✓, !, ✕): без точки тона перед ним */
+/** Шаг R1a (трек R, спека 1.2): пилюля тени — нейтральная, с глазом: «считаем, но не отправляем» узнаётся по иконке, а не по цвету внимания */
 export function Badge({ tone, children, symbol, title }: { tone: string; children: ReactNode; symbol?: boolean; title?: string | undefined }) {
-  return <span className={`badge tone-${tone}${symbol ? ' symbol' : ''}`} title={title}>{children}</span>;
+  return <span className={`badge tone-${tone}${symbol ? ' symbol' : ''}`} title={title}>{tone === 'shadow' ? <Octicon name="eye" size={14} className="badge-icon" /> : null}{children}</span>;
 }
 
 export function Cell({ cell }: { cell: StatusCell }) {

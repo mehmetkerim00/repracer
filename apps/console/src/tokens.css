@@ -17,6 +17,9 @@
   --surface: #ffffff; /* spruce: card */
   --surface-muted: #fbfaf6; /* spruce: table-head */
   --border: #e4e1d8; /* spruce: card-border */
+  /* Шаг R1a (трек R, спека 1.5): край карточки и рамки таблицы. В светлой теме — рамка эталона; в тёмной — сильнее (у карточки там нет
+     видимой тени, а подложка светлее канвы лишь на ступень): Primer dark --borderColor-default, 1,71:1 к карточке против 1,34:1 */
+  --card-edge: var(--border);
   --divider: #f0ede4; /* spruce: row-divider */
   --table-border: #e9e6dc; /* spruce: table-border */
   --shadow: 0 1px 2px rgba(15, 43, 29, 0.05); /* spruce: card-shadow */
@@ -152,6 +155,9 @@
   --font-size-md: 1rem; /* primer: --base-text-size-md */
   --font-size-lg: 1.25rem; /* primer: --base-text-size-lg */
   --font-size-xl: 2rem; /* primer: --base-text-size-xl */
+  /* Шаг R1a (трек R, спека 1.1): заголовок страницы — 24 px. Текстового размера 24 px в Primer нет (title medium 20, large 32) — значение из
+     шкалы размеров Primer */
+  --font-size-h1: 1.5rem; /* primer: --base-size-24 */
   --font-size-label: 0.65625rem; /* spruce: label-size */
   --tracking-section: 0.08em; /* spruce: section-tracking */
   --line-height: 1.5; /* primer: --base-text-lineHeight-normal */
@@ -198,6 +204,7 @@
     --surface: #13201a; /* spruce-dark: card */
     --surface-muted: #0f1a14; /* spruce-dark: table-head */
     --border: #24382c; /* spruce-dark: card-border */
+    --card-edge: #3d444d; /* primer-dark: --borderColor-default */
     --divider: #1d2e24; /* spruce-dark: table-border */
     --table-border: #1d2e24; /* spruce-dark: table-border */
     --shadow: 0 1px 2px rgba(15, 43, 29, 0.05); /* spruce: card-shadow */
@@ -310,6 +317,7 @@
   --surface: #13201a; /* spruce-dark: card */
   --surface-muted: #0f1a14; /* spruce-dark: table-head */
   --border: #24382c; /* spruce-dark: card-border */
+  --card-edge: #3d444d; /* primer-dark: --borderColor-default */
   --divider: #1d2e24; /* spruce-dark: table-border */
   --table-border: #1d2e24; /* spruce-dark: table-border */
   --shadow: 0 1px 2px rgba(15, 43, 29, 0.05); /* spruce: card-shadow */

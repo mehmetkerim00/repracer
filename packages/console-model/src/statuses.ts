@@ -16,7 +16,7 @@ import type { Tone } from './world.ts';
 export type PriceStatus = 'APPROVED_LIVE' | 'HELD_IN_SHADOW' | 'NO_CHANGE' | 'ADJUSTED_TO_LIMIT' | 'REJECTED' | 'BLOCKED';
 
 export const PRICE_STATUS_TONE: Readonly<Record<PriceStatus, Tone>> = {
-  APPROVED_LIVE: 'ok', HELD_IN_SHADOW: 'warn', NO_CHANGE: 'off', ADJUSTED_TO_LIMIT: 'progress', REJECTED: 'stop', BLOCKED: 'off',
+  APPROVED_LIVE: 'ok', HELD_IN_SHADOW: 'shadow', NO_CHANGE: 'off', ADJUSTED_TO_LIMIT: 'progress', REJECTED: 'stop', BLOCKED: 'off',
 };
 
 /**

@@ -248,7 +248,7 @@ export function enabledCell(scope: ConsoleScope, m: Messages, world?: StandWorld
   if (scope.channelHalt && scope.strategy && COMPETITOR_DERIVED_RULES.has(scope.strategy.params.type)) {
     return { tone: 'stop', label: e.halted, detail: e.haltedDetail(m.when(scope.channelHalt.haltedAt)) };
   }
-  if (shadow) return { tone: 'warn', label: e.onShadow, detail: e.onShadowDetail, short: e.onShadowShort };
+  if (shadow) return { tone: 'shadow', label: e.onShadow, detail: e.onShadowDetail, short: e.onShadowShort };
   if (scope.channelHalt) return { tone: 'ok', label: e.on, detail: e.haltedButWorks };
   return { tone: 'ok', label: e.on, detail: e.onDetail };
 }

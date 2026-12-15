@@ -43,7 +43,7 @@ test('step 148 (#27, UX-03): «On» only on a live account; on a shadow account 
   const live = rowOf(scope('a'), { writeModes: new Map([['acc-1', 'LIVE']]) }).enabled;
   assert.deepEqual([live.tone, live.label], ['ok', en.ui.enabled.on]);
   const shadow = rowOf(scope('a'), { writeModes: new Map([['acc-1', 'SHADOW']]) }).enabled;
-  assert.deepEqual([shadow.tone, shadow.label, shadow.short], ['warn', en.ui.enabled.onShadow, en.ui.enabled.onShadowShort]);
+  assert.deepEqual([shadow.tone, shadow.label, shadow.short], ['shadow', en.ui.enabled.onShadow, en.ui.enabled.onShadowShort]);
   const stopped = rowOf(scope('a', { priceStop: { stopId: 's', scope: 'TENANT', channelAccountId: null, marketplace: null, stoppedAt: '2026-11-17T09:12:00.000Z', stoppedByMembershipId: 'mb-manager' } })).enabled;
   assert.deepEqual([stopped.tone, stopped.label], ['stop', en.ui.enabled.stopped]);
   assert.match(stopped.short ?? '', /^by Manager, Nov 17, 2026, 09:12/, 'the stop names who and when in the cell');
