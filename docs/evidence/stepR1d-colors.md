@@ -58,3 +58,9 @@ knowing», а не в «What needs action?» (шаг 214, D-07); точка у �
 
 - Полный браузерный смоук — 85 из 85 (до правки тона «Worth knowing»); после неё — смоуки R2, 171, 172, R1a — 4 из 4.
 - Модель консоли — 198 из 198; консоль без базы (`console.test.ts`) — 66 из 66; типы консоли — 0 ошибок.
+
+## Снимки
+
+После — `stepR1d-R3a-ux/` (общий каталог с R3a, сняты на коде R3a): `all-workspaces-*`, `shadow-mode-*` (пилюля «Demo»), `overview-*`
+(точка распродажи в «Worth knowing»), `offers-*` (счётчики с нулём). 1440 светлая и тёмная, 375 светлая. До — `stepR1bc-ux/after-*`
+(All workspaces, Offers) и `stepR2-ux/` (Overview, Shadow mode): R2 Offers и All workspaces не менял.
