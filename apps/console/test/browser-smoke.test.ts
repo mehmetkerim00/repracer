@@ -40,7 +40,7 @@ function dictionaryStrings(value: unknown, out = new Set<string>()): Set<string>
   return out;
 }
 /** Имена, которые не переводятся (глоссарий): бренд, каналы, Buy Box, Omnibus, Price Gate; коды — заглавными буквами и цифрами */
-const KEPT_NAMES = /^(TMPrice|tmprice|Kaufland|Amazon|eBay|Otto|Walmart|Buy Box|Omnibus|Price Gate)$/;
+const KEPT_NAMES = /^(TMPrice|tmprice|Kaufland|Amazon|eBay|Otto|Walmart|Buy Box|Omnibus)$/;
 /** Английские тексты словаря, которых нет в словаре языка: на его экране такой текст — непереведённая строка */
 function englishOnly(target: typeof en): string[] {
   const own = dictionaryStrings(target);
@@ -140,7 +140,7 @@ function demoLikeFloorReport(worldId: string) {
 }
 function demoLikeRejected(worldId: string, dangerous = false) {
   const capped = { code: 'CAPPED_AT_MIN_PRICE', title: 'Target capped at your minimum price', text: 'The target from competitor prices was below your minimum price — capped at €14.00.', problems: [], limit: null, withheld: [] };
-  const below = { code: 'BELOW_MIN_PRICE', title: 'Below your minimum price', text: 'The price €12.20 is below your minimum price €14.00 — the Price Gate refused it.', problems: [], limit: null, withheld: [] };
+  const below = { code: 'BELOW_MIN_PRICE', title: 'Below your minimum price', text: 'The price €12.20 is below your minimum price €14.00 — the safety checks refused it.', problems: [], limit: null, withheld: [] };
   // Шаг 137 (BUG-03): отказ Gate — «Rejected», а не поправка; одно состояние у страницы теперь — две причины подтягивания к границе
   const margin = { code: 'CAPPED_AT_MARGIN_FLOOR', title: 'Target capped at the margin floor', text: 'The target from competitor prices was below your margin floor — capped at €15.00.', problems: [], limit: null, withheld: [] };
   const unit = (i: number) => ({ writeScopeId: `smoke-like-${i}`, channel: 'KAUFLAND', marketplace: 'de', externalUnitId: `l-${i}`, channelProductRef: `lp-${i}`, condition: 'NEW', gtin: null, label: `Synthetic clock ${i} · kaufland.de`, name: `Synthetic clock ${i}`, storefront: { channel: 'KAUFLAND', letter: 'k', full: 'kaufland.de', short: null } });
@@ -5642,7 +5642,8 @@ test('step 193 (item 2): the workspace card calls its 24-hour figure «price che
     labels: [...dl.querySelectorAll('dt')].map((x) => x.textContent.trim()), hint: dl.children[1]?.getAttribute('title') ?? '' }))`);
   assert.ok(cards.length > 1, 'several workspace cards');
   for (const card of cards) {
-    assert.deepEqual(card.labels, ['Offers', 'Price checks 24h', 'Interventions 7d'], JSON.stringify(card));
+    // Шаг R1c [Мердан] (спека 1.4): «Interventions 7d» с карточек пространств убрано
+    assert.deepEqual(card.labels, ['Offers', 'Price checks 24h'], JSON.stringify(card));
     assert.equal(card.hint, en.ui.app.metrics.checksHint);
   }
   assert.doesNotMatch(en.ui.app.metrics.checksHint, /Decisions 24h/);
@@ -5852,7 +5853,7 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
   // Мир цветов (шаг 112): 16 предложений одного пространства — строк хватает, чтобы сравнить галочки
   currentApi = colorsApi;
   type Seen = {
-    counters: Array<{ key: string; size: number; bg: string }>; tones: Record<string, string>; surface: string; muted: string; text: string;
+    counters: Array<{ key: string; size: number; bg: string }>; tones: Record<string, string>; surface: string; muted: string; text: string; text2: string;
     labels: Array<{ size: number; weight: number; transform: string; color: string }>;
     heads: Array<{ size: number; weight: number; transform: string; color: string; position: string }>;
     pick: { first: boolean; rows: number; xs: number[]; offerLeft: number; pickRight: number; offerPinned: boolean };
@@ -5869,6 +5870,7 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
       counters: [...document.querySelectorAll('.status-counters li')].map((li) => ({ key: li.dataset.count, size: parseFloat(getComputedStyle(li).fontSize), bg: getComputedStyle(li).backgroundColor })),
       tones: { on: resolve('backgroundColor', 'var(--accent-soft)'), applying: resolve('backgroundColor', 'var(--warning-soft)'), stopped: resolve('backgroundColor', 'var(--danger-soft)'), off: resolve('backgroundColor', 'var(--neutral-soft)') },
       surface: resolve('backgroundColor', 'var(--surface)'), muted: resolve('backgroundColor', 'var(--surface-muted)'), text: resolve('color', 'var(--text)'),
+      text2: resolve('color', 'var(--text-2)'),
       labels: [...document.querySelectorAll('form.filters .field-label')].map(font),
       heads: [...document.querySelectorAll('table.products thead th')].filter((th) => th.textContent.trim()).map((th) => ({ ...font(th), position: getComputedStyle(th).position })),
       pick: { first: !!pickTh?.classList.contains('pick') && rows.every((tr) => firstCell(tr)?.classList.contains('pick')), rows: rows.length,
@@ -5928,8 +5930,10 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
       check(seen.counters.map((c) => c.key).join() === 'total,on,applying,stopped,off', `${where}: five counters`);
       check(seen.counters.every((c) => c.size >= 14), `${where} #09: counters at least 14 px — ${seen.counters.map((c) => c.size).join(',')}`);
       check(JSON.stringify(bg) === JSON.stringify({ total: seen.surface, ...seen.tones }), `${where} #09: counters in the approved colours — ${JSON.stringify(bg)}`);
-      check(seen.labels.length >= 5 && seen.labels.every((l) => l.size >= 14 && l.weight >= 600 && l.transform === 'none' && l.color === seen.text),
-        `${where} #13: filter labels ~14 px, semibold, as written, text colour — ${JSON.stringify(seen.labels[0])}`);
+      // Шаг R1c [Мердан] (спека 1.1): подпись поля — 13/500 приглушённая; 13 px в Primer нет, ближайшее — 14 (размер #13 сохраняется),
+      // вес 500 и приглушённый цвет — вместо полужирной цветом текста (#13, шаг 198). В main — после «да» Мердана
+      check(seen.labels.length >= 5 && seen.labels.every((l) => l.size === 14 && l.weight === 500 && l.transform === 'none' && l.color === seen.text2),
+        `${where} #13 (R1c): filter labels 14 px, medium 500, as written, muted colour — ${JSON.stringify(seen.labels[0])}`);
       check(seen.heads.length >= 4 && seen.heads.every((h) => h.size >= 13 && h.size <= 14 && h.weight >= 600 && h.transform === 'none' && h.color === seen.text && h.position === 'sticky'),
         `${where} #21: column headers 13–14 px, semibold, as written, text colour, sticky — ${JSON.stringify(seen.heads[0])}`);
       check(e.bg === seen.muted, `${where} #14: the empty result is a neutral notice — ${e.bg}`);

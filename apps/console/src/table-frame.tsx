@@ -64,13 +64,14 @@ function useColumnWidths(table: TableKey | undefined): ColumnWidths & { reset: (
  * Подпись колонки таблицы в рамке с памятью ширин: ширина — переменной `--col-w` (применяет CSS, только от 1012 px), ручка у правого края —
  * разделитель окна: мышью, ← и → по COLUMN_STEP, Home и End — пределы, двойной щелчок — по умолчанию. Вне такой рамки — обычная подпись
  */
-export function ColHead({ col, label, className, sort, children }: {
-  col: string; label: string; className?: string; sort?: 'ascending' | 'descending' | 'none'; children?: ReactNode;
+export function ColHead({ col, label, className, sort, hint, children }: {
+  /** Шаг R1c [Мердан] (спека 1.4): подсказка шапки — что значит короткое имя колонки («Floor» — наибольшее из трёх) */
+  col: string; label: string; className?: string; sort?: 'ascending' | 'descending' | 'none'; hint?: string; children?: ReactNode;
 }) {
   const ctx = useContext(WidthsContext);
   const width = ctx?.widths[col];
   return (
-    <th data-col={col} className={className} aria-sort={sort} style={width ? ({ '--col-w': `${width}px` } as CSSProperties) : undefined}>
+    <th data-col={col} className={className} aria-sort={sort} title={hint} style={width ? ({ '--col-w': `${width}px` } as CSSProperties) : undefined}>
       {children ?? label}
       {ctx ? <ColGrip col={col} label={label} ctx={ctx} /> : null}
     </th>

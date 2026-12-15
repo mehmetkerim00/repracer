@@ -348,7 +348,7 @@ const values: Record<ValueKey, string> = {
   BUYBOX_PRICE: 'le prix de la Buy Box', SUGGESTED_PRICE: 'la suggestion du canal', OFFER_PRICE: 'le prix d’une offre', OFFER_SHIPPING: 'le prix de livraison d’une offre', OFFER_TOTAL: 'le total d’une offre', OBSERVED_AT: 'l’heure d’observation',
   GROSS: 'TTC (TVA incluse)', NET: 'HT (taxe de vente ajoutée au paiement)',
   OFFER_TOTAL_NOT_PRICE_PLUS_SHIPPING: 'le total de l’offre diffère du prix plus la livraison', MORE_OFFERS_THAN_TOP_N: 'plus d’offres que promis', BUYBOX_NOT_RANK_ONE_PRICE: 'la Buy Box diffère du rang 1',
-  INPUT: 'contrôle des entrées', GATE: 'Price Gate', DISPATCH: 'envoi', DATABASE: 'base de données',
+  INPUT: 'contrôle des données', GATE: 'contrôles de sécurité', DISPATCH: 'envoi', DATABASE: 'base de données',
   CHANNEL_MASS_SHIFT: 'variation massive des prix', UP: 'à la hausse', DOWN: 'à la baisse',
   PRICE_BASIS_MISMATCH: 'mauvaise base de prix', TAX_ADDED: 'ajouté en plus', TAX_REMOVED: 'retiré',
   COST: 'le coût unitaire', INTERNAL: 'les autres offres des mêmes données de la concurrence', CROSS_CHANNEL: 'le même EAN sur un autre canal', HISTORY: 'l’historique des prix', LAST_ACCEPTED: 'les dernières données de la concurrence acceptées',
@@ -427,7 +427,7 @@ const gaps: Record<GapCode, { what: string; why: string }> = {
   POSITION_STRATEGY: { what: 'Stratégie « position dans le classement »', why: 'Pas encore proposée : elle ne peut être ni rédigée ni prévisualisée.' },
   OMNIBUS_OUTSIDE_PRICES: { what: 'Prix définis en dehors de TMPrice', why: 'La fenêtre de 30 jours est construite à partir de notre historique des prix. Un prix défini dans l’espace vendeur du canal ou avant la connexion de l’offre n’y figure pas — une fenêtre qui commence avant notre premier prix est « non vérifiable », pas « correcte ».' },
   OMNIBUS_TIME_ZONE_TO_VERIFY: { what: 'Limite de journée du site', why: 'Les jours sont comptés dans le fuseau horaire du site. Pour Kaufland de et at, il est encore en cours de confirmation avec Kaufland.' },
-  DANGEROUS_THRESHOLD: { what: 'Pourquoi « dangereux »', why: 'Une proposition rejetée par le Price Gate qui dépasse de plus de 10% la limite enfreinte. Un rejet plus petit est « Rejeté » ; un objectif de la stratégie ramené à une limite est « Ajusté à la limite ».' },
+  DANGEROUS_THRESHOLD: { what: 'Pourquoi « dangereux »', why: 'Une proposition rejetée par les contrôles de sécurité qui dépasse de plus de 10% la limite enfreinte. Un rejet plus petit est « Rejeté » ; un objectif de la stratégie ramené à une limite est « Ajusté à la limite ».' },
 };
 
 export const fr: Messages = {
@@ -501,7 +501,7 @@ export const fr: Messages = {
         compliance: 'Preuves de vos prix antérieurs pour les remises sur les sites de l’UE (Omnibus).',
         products: 'Chaque offre avec son prix, ses limites et sa stratégie — une ligne par offre.',
         decisions: 'Chaque décision de prix, la plus récente en premier ; ouvrez-en une pour voir pourquoi le prix est celui-là.',
-        trace: 'Une décision, étape par étape : les données de la concurrence, les contrôles, la stratégie, le Price Gate et si le prix est parti vers votre boutique.',
+        trace: 'Une décision, étape par étape : les données de la concurrence, les contrôles, la stratégie, les contrôles de sécurité et si le prix est parti vers votre boutique.',
         strategies: 'Comment les prix sont calculés : vos stratégies, où elles s’appliquent et un aperçu avant tout enregistrement.',
         feed: 'Chaque prix envoyé à un canal ou retenu, et chaque décision qui le sous-tend — ouvrez-en une pour voir pourquoi le prix est celui-là.',
         rejected: 'Les changements que vos limites ont rejetés, bloqués ou ajustés à une limite — les dangereux sont présentés à part.',
@@ -512,7 +512,7 @@ export const fr: Messages = {
         jobs: 'Opérations groupées de cet espace de travail : avancement, résultat et fichiers à télécharger.',
         stop: 'Arrêtez les changements de prix de l’espace de travail, d’un compte du canal ou d’un site. Vos offres restent en vente.',
         costs: 'Prix minimum et maximum de chaque offre et coûts unitaires derrière son plancher ; ouvrez une offre pour voir d’où vient son plancher.',
-        protections: 'Changements de prix arrêtés par des personnes, ou empêchés par votre plancher, vos limites et le contrôle des entrées.',
+        protections: 'Changements de prix arrêtés par des personnes, ou empêchés par votre plancher, vos limites et le contrôle des données.',
         channels: 'Vos comptes des canaux — connexion, mises à jour du stock, langue et fuseau horaire — et la liste de configuration tant qu’elle n’est pas terminée.',
       },
       brand: 'tmprice',
@@ -542,10 +542,8 @@ export const fr: Messages = {
       maximizeTable: 'Agrandir le tableau', restoreTable: 'Rétablir le tableau',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Redimensionner la colonne « ${name} »`, resetColumns: 'Réinitialiser la largeur des colonnes',
-      metrics: { offers: 'Offres', decisions: 'Vérifications de prix 24 h', interventions: 'Interventions 7 j',
+      metrics: { offers: 'Offres', decisions: 'Vérifications de prix 24 h',
         checksHint: 'Chaque vérification de prix des dernières 24 heures, répétitions comprises. L’écran Aperçu compte les décisions du journal des prix, son nombre est donc plus petit.' },
-      counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
-        `Offres ${scopes} · décisions (24 h) ${decisionsLastDay} · interventions (7 jours) ${interventionsLastWeek}`,
       diverged: (n: number) => `le scénario s’écarte de ses attentes : ${n}`,
       activeStops: (n: number) => `arrêts ${n}`,
       activeHalts: (n: number) => `suspensions ${n}`,
@@ -1412,7 +1410,7 @@ export const fr: Messages = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Offres par état', total: 'Total', on: 'Activées', applying: 'En cours', stopped: 'Arrêtées', off: 'Désactivées', ofWorkspace: (n: number) => `sur ${n} dans l’espace de travail` },
       clock: (now: string) => `Heure simulée : ${now}.`,
-      columns: { margin: 'Marge', health: 'État', number: 'Numéro de ligne (#)', unit: 'Offre', current: 'Prix actuel', floor: 'Plancher effectif', ceiling: 'Prix maximum', strategy: 'Stratégie', enabled: 'Activé', applying: 'En cours', lastChange: 'Dernier changement', nextCheck: 'Prochain contrôle', channel: 'Problèmes signalés par le canal', status: 'Statut', bbHolder: 'Détenteur de la Buy Box', bbPrice: 'Prix de la Buy Box', bbGap: 'Écart', bbShare: 'Part de Buy Box (7 jours)', actions: 'Actions' },
+      columns: { margin: 'Marge', health: 'État', number: 'Numéro de ligne (#)', unit: 'Offre', current: 'Prix actuel', floor: 'Plancher', ceiling: 'Prix maximum', strategy: 'Stratégie', enabled: 'Activé', applying: 'En cours', lastChange: 'Dernier changement', nextCheck: 'Prochain contrôle', channel: 'Problèmes signalés par le canal', status: 'Statut', bbHolder: 'Détenteur de la Buy Box', bbPrice: 'Prix de la Buy Box', bbGap: 'Écart', bbShare: 'Part de Buy Box (7 jours)', actions: 'Actions' },
       // Шаг 96 (А6): у пилюли «снят с публикации» — короткое «что делать»
       whatToDo: 'Que faire',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
@@ -1427,6 +1425,7 @@ export const fr: Messages = {
       // «Item ID» Walmart и eBay — нет: «item» в глоссарии K9 — запрещённый синоним товара и предложения
       productId: (channel: string, ref: string, gtin: string | null) => [ref ? `${({ AMAZON: 'ASIN', WALMART: 'ID Walmart', EBAY: 'ID eBay', KAUFLAND: 'ID Kaufland' } as Record<string, string>)[channel] ?? 'ID produit'} ${ref}` : '', gtin ? `EAN ${gtin}` : ''].filter(Boolean).join(' · '),
       competitorBadge: 'données de la concurrence',
+      floorHint: 'le plus élevé entre votre prix minimum, votre plancher de marge et votre seuil de rentabilité',
       why: 'Pourquoi ce prix', bounds: 'Limites et plancher', noDecisions: 'Pas encore de décision', moreActions: 'Autres actions pour cette offre', enable: 'Activer',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
@@ -1686,7 +1685,7 @@ export const fr: Messages = {
       dangerousBadge: 'changement dangereux', limitNote: (text: string) => `Impossible d’expliquer davantage : ${text}`,
       status: { OK: 'réussi', STOP: 'arrêté', WARN: 'avec remarques', SKIPPED: 'non nécessaire', UNKNOWN: 'aucune donnée' },
       marks: { PASS: '✓ réussi', FAIL: '✗ échoué', SKIPPED: '– ignoré', NOT_RUN: '· non vérifié', INFO: '•' },
-      titles: { SNAPSHOT: 'Données de la concurrence', SANITY: 'Contrôle des entrées', ANCHORS: 'Repères de plausibilité', STRATEGY: 'Stratégie', GATE: 'Price Gate', WRITE_SHADOW: 'Non envoyé (mode fantôme)', WRITE: 'Envoi à votre boutique', CHANNEL: 'Confirmation du canal' },
+      titles: { SNAPSHOT: 'Données de la concurrence', SANITY: 'Contrôle des données', ANCHORS: 'Contrôles de cohérence', STRATEGY: 'Stratégie', GATE: 'Contrôles de sécurité', WRITE_SHADOW: 'Non envoyé (mode fantôme)', WRITE: 'Envoi à votre boutique', CHANNEL: 'Confirmation du canal' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число
       checkedSince: (n: number, when: string) => `Même état sur ${n} ${n === 1 ? 'vérification de plus' : 'vérifications de plus'}, la dernière le ${when}`,
       checkedBefore: (n: number) => `Après ${n} ${n === 1 ? 'vérification' : 'vérifications'} sans changement d’état`,
@@ -1701,9 +1700,9 @@ export const fr: Messages = {
       source: 'Source', observed: 'Observé', readingAge: 'Âge lors de la décision', ageValue: (min: number) => (min < 1 ? 'moins d’une minute' : `${min} min`),
       ageQuiet: (min: number) => `${min} min — plus de 15 minutes : une lecture aussi ancienne ne sert qu’à un palier de hausse tant que la Buy Box est à vous`,
       snapshotRef: 'Données de la concurrence complètes (conservées 18 mois)', refUntil: (when: string) => `conservées jusqu’au ${when}`, refExpired: 'lien expiré',
-      sanityMissing: 'Le résultat du contrôle des entrées n’a pas été enregistré avec les données de la concurrence',
+      sanityMissing: 'Le résultat du contrôle des données n’a pas été enregistré avec les données de la concurrence',
       warning: 'Avertissement',
-      sanityTitle: (_ruleset: string) => 'Contrôle des entrées',
+      sanityTitle: (_ruleset: string) => 'Contrôle des données',
       sanityAccepted: (checks: number, warnings: number) => `Données de la concurrence acceptées : ${checks} règles vérifiées${warnings ? `, ${warnings} avertissements` : ''}`,
       anchorNotRun: 'non vérifié : le contrôle s’est arrêté avant', anchorPassed: 'réussi',
       assignedHow: 'Comment elle a été attribuée', assignedByDefault: (account: string, who: string, when: string) => `Par la règle par défaut de ${account}, définie par ${who}, ${when}`,
@@ -1746,7 +1745,7 @@ export const fr: Messages = {
         `Ajustés à la limite : ${s.adjusted} · rejetés : ${s.rejected} (dangereux, plus de 10% au-delà d’une limite : ${s.dangerous}) · limite impossible à calculer : ${s.unresolvable} · limites de palier et de fréquence : ${s.limiterHolds} · arrêtés par une personne : ${s.stops} · données de la concurrence rejetées : ${s.inputRejects} · suspensions de site : ${s.halts}`,
       // Шаг 68 (K10): пустой экран объясняет, что значит пустота и когда здесь что-то появится
       none: 'Rien n’a été ajusté, rejeté ni bloqué ces 7 derniers jours. Chaque fois qu’une limite, une personne ou la vérification des données ajuste, rejette ou bloque un prix, il apparaît ici avec la raison.',
-      kinds: { GATE: 'Price Gate', STRATEGY_CAP: 'Stratégie ramenée à une limite', WRITE_RECHECK: 'Nouveau contrôle à l’envoi', STOP: 'Arrêté par une personne', INPUT: 'Contrôle des entrées', HALT: 'Suspension du site' },
+      kinds: { GATE: 'Contrôles de sécurité', STRATEGY_CAP: 'Stratégie ramenée à une limite', WRITE_RECHECK: 'Nouveau contrôle à l’envoi', STOP: 'Arrêté par une personne', INPUT: 'Contrôle des données', HALT: 'Suspension du site' },
       dangerousMark: 'dangereux',
       // Шаг 96.2: одна пилюля состояния, одна история цены, короткая причина с чипом «×N · период», счётчики чипами, фильтр по причине
       stateColumn: 'État', historyColumn: 'Prix', historyLegend: 'avant → voulu → fixé',
@@ -1757,7 +1756,7 @@ export const fr: Messages = {
       // решение владельца по G2: одно значение у всех строк страницы — фразой в подписи таблицы, а не колонкой
       uniformState: 'Toutes les lignes ci-dessous :', uniformReason: (category: string) => `Raison de toutes les lignes ci-dessous : ${category}`, eachRepeat: (chip: string) => `${chip} chacune`,
       columns: { when: 'Quand', where: 'Où', kind: 'Arrêté par', proposed: 'Proposé', before: 'Avant', change: 'Variation', limit: 'Limite', deviation: 'Au-delà de la limite', reason: 'Raison' },
-      path: 'Parcours de la décision',
+      path: 'Pourquoi ce prix',
       limitMin: (amount: string) => `votre prix minimum ${amount}`, limitFloor: (amount: string) => `plancher de marge ${amount}`, limitClearance: (amount: string) => `plancher de déstockage ${amount}`, limitMax: (amount: string) => `votre prix maximum ${amount}`,
       productRef: (marketplace: string, ref: string) => `${marketplace} · produit ${ref}`,
     },
@@ -2072,7 +2071,7 @@ export const fr: Messages = {
       whoStopped: 'Qui a arrêté quoi — Arrêter les prix',
       otherTitle: (phrase: string) => `Également rejetés, bloqués ou ajustés à une limite ${phrase}`,
       pageOf: (from: number, to: number, total: number) => `${from}–${to} sur ${total}`,
-      rulesNone: (phrase: string) => `Rien d’autre n’a été rejeté, bloqué ni ajusté à une limite ${phrase}. Chaque fois qu’une limite, le contrôle des entrées ou une suspension de site rejette, bloque ou ajuste un prix, cela apparaît ici avec la raison.`,
+      rulesNone: (phrase: string) => `Rien d’autre n’a été rejeté, bloqué ni ajusté à une limite ${phrase}. Chaque fois qu’une limite, le contrôle des données ou une suspension de site rejette, bloque ou ajuste un prix, cela apparaît ici avec la raison.`,
     },
     /** Шаг 96: период экранов — 24 часа, 7 и 30 дней или свой диапазон дат в поясе пространства */
     period: {
@@ -2303,7 +2302,7 @@ export const fr: Messages = {
       // Шаг 96.2: «как удержано» — свойство секции, одной фразой; строка отмечает только вид, который отличается от остальных
       floorCaption: { CAPPED: 'Chaque maintien a fixé le prix à votre plancher.', HELD: 'Chaque maintien a gardé le prix inchangé à votre plancher.', MIXED: 'Chaque maintien a fixé le prix à votre plancher ; les lignes marquées « maintenu inchangé » l’y ont gardé.' },
       floorColumns: { when: 'Quand', offer: 'Offre', kind: 'Type de maintien', target: 'Voulu par la stratégie', floor: 'Plancher', below: 'Moins cher de', reason: 'Raison' },
-      gateTitle: 'Rejetés par le Price Gate (normalement aucun)',
+      gateTitle: 'Rejetés par les contrôles de sécurité (normalement aucun)',
       headline: (n: number, phrase: string) => `Vos limites ont arrêté ${n} ${n === 1 ? 'changement dangereux' : 'changements dangereux'} ${phrase}`,
       period: (days: number) => `${days} ${days === 1 ? 'jour' : 'jours'}`,
       prevented: 'Écart à la limite, au total', worst: 'Le plus au-delà d’une limite', byUnit: 'Par offre', byBound: 'Par limite', none: 'Aucun sur cette période.',
@@ -2386,7 +2385,7 @@ export const fr: Messages = {
       humanTitle: 'Arrêt par une personne',
       humanIntro: 'Arrête TOUS les changements de prix sans exception — prix fixes et à marge compris. Un arrêt de tout l’espace de travail couvre aussi les comptes des canaux connectés plus tard. Seule une personne, avec une note, peut reprendre la tarification.',
       systemTitle: 'Suspensions de site par le système',
-      systemIntro: 'Le contrôle des entrées ne suspend que les prix basés sur la concurrence quand un site fournit des données défectueuses. Un nouvel échantillon lève la suspension automatiquement là où le canal permet l’interrogation ; sur Amazon, il n’y a pas d’interrogation des concurrents, seule une personne peut donc la lever.',
+      systemIntro: 'Le contrôle des données ne suspend que les prix basés sur la concurrence quand un site fournit des données défectueuses. Un nouvel échantillon lève la suspension automatiquement là où le canal permet l’interrogation ; sur Amazon, il n’y a pas d’interrogation des concurrents, seule une personne peut donc la lever.',
       distrustTitle: 'Défiance envers le canal par le système',
       distrustIntro: 'Le canal n’applique pas nos chiffres tels que nous les envoyons — par exemple, il a ajouté la taxe à un prix qui l’inclut déjà. Un prix fixe prendrait le même chemin défaillant ; TOUS les prix et le seuil de prix du canal sont donc bloqués. Seule une personne qui en a le droit, avec l’authentification à deux facteurs (2FA) et une note, peut lever ce blocage.',
       activeDistrusts: 'Défiances actives', distrustHistory: 'Défiances levées', releaseDistrust: 'Refaire confiance',

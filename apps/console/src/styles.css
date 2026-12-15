@@ -305,8 +305,10 @@ label { color: var(--text); }
  */
 .field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 /* шаг 167: подписи полей — заглавными 10.5px цветом подписей.
-   Шаг 198 (#13, утверждено): подпись поля не мельче названия предложения — 14 px, полужирная, как написана (без заглавных), цветом текста */
-.field-label { font-weight: var(--weight-heading); font-size: var(--font-size); color: var(--text); line-height: var(--line-height-tight); }
+   Шаг 198 (#13, утверждено): подпись поля не мельче названия предложения — 14 px, полужирная, как написана (без заглавных), цветом текста.
+   Шаг R1c [Мердан] (спека редизайна 1.1): подпись поля — 13/500 приглушённая; 13 px в Primer нет, ближайшее — 14 (размер #13 сохраняется),
+   вес — medium, цвет — приглушённый: подпись тише значения. В main — после «да» Мердана */
+.field-label { font-weight: var(--weight-medium); font-size: var(--font-size); color: var(--text-2); line-height: var(--line-height-tight); }
 .field > input:not([type='checkbox']):not([type='radio']), .field > select, .field > textarea { width: 100%; max-width: 100%; }
 .field-caption { margin: 0; font-size: var(--font-size-sm); color: var(--text-2); max-width: 80ch; }
 .field-error { margin: 0; font-size: var(--font-size-sm); color: var(--danger); }

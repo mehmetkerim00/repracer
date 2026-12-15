@@ -222,7 +222,8 @@ test('screens render from the dictionary: sign-in, products with the effective f
   const id = 'kaufland/pipeline/happy-path';
   const products = await html('/src/screens/Products.tsx', 'ProductsView', { view: await get<ProductListView>(auth, api(id, 'products')) });
   // Шаг 79: «Next check» — колонка по выбору (у всех предложений «нет данных», по умолчанию скрыта); её название — в выборе колонок
-  for (const text of ['Effective floor', 'Next check', 'Status', '€17.75', 'Why this price']) assert.ok(products.includes(text), text);
+  // Шаг R1c [Мердан] (спека 1.4): шапка колонки — «Floor», что это значит — подсказкой шапки
+  for (const text of ['>Floor<', 'title="the highest of your minimum price, margin floor and break-even"', 'Next check', 'Status', '€17.75', 'Why this price']) assert.ok(products.includes(text), text);
   // Шаг 68 (K10): предложение — SKU продавца и витрина словами, а не «Kaufland de · unit 4101»; шаг 111 [Р-237]: витрина — чипом площадки,
   // полное имя — подсказкой и доступным именем, длинного «· kaufland.de» в строке нет
   // Шаг 112 [Р-238]: имя и чип — соседние элементы через 6 px (зазор — стиль, а не пробел в тексте)
@@ -236,7 +237,8 @@ test('screens render from the dictionary: sign-in, products with the effective f
   // Шаг 137 (BUG-03): статус строки — словарём статусов; у аккаунта в бою одобренное — «Approved for sending»
   const approved = decisions.find((d) => d.outcome === 'Approved for sending')!;
   const trace = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: await get<DecisionTrace>(auth, api(id, 'decisions', approved.decisionId)) });
-  for (const text of ['Why this price', 'Competitor snapshot', 'Input check', 'Plausibility anchors', 'Strategy', 'Price Gate', 'Sending to your store', 'Channel confirmation']) {
+  // Шаг R1c [Мердан] (спека 1.4): станции квитанции — Data checks, Sanity checks, Safety checks
+  for (const text of ['Why this price', 'Competitor snapshot', 'Data checks', 'Sanity checks', 'Strategy', 'Safety checks', 'Sending to your store', 'Channel confirmation']) {
     assert.ok(trace.includes(text), text);
   }
   const noChange = decisions.find((d) => d.outcome === 'No change')!;
