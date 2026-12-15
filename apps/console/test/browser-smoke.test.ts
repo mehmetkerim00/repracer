@@ -446,6 +446,9 @@ test('step 76: the console page runs in a real browser — sign-in, workspace li
     for (const screen of ['products', 'feed', 'feed/decisions', 'strategies', 'costs', 'protections', 'protections/people', 'stop', 'inventory', 'products/bulk']) {
       await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${screen}`)}, true)`);
       await settled(b, `${scheme} ${screen}`);
+      // Шаг R3b (изменённое ожидание, решение владельца — вариант а): Offers не обязана помещаться — не поместившееся уходит под закреплённые
+      // колонки (правило шага 213), деньги на виду; остальные экраны — прежнее правило
+      if (screen === 'products') { assert.ok(await b.evaluate<boolean>(MONEY_IN_VIEW), `${scheme} products: price, floor and margin stay in view, left of the pinned columns`); continue; }
       for (const t of await stickyTables()) assert.ok(t.table <= t.wrap + 1, `${scheme} ${screen}: the table is ${t.table}px wide in a ${t.wrap}px frame — columns hide under the pinned action column`);
     }
   }
@@ -2274,7 +2277,8 @@ test('step 102 (C): the floor page enables clearance with the loss per piece; th
     await settled(b, 'offers with a floor above the ceiling');
     // Шаг 162 (#27): пометка «пол выше потолка» — первой в колонке Health (важнейшая)
     // Шаг 199 (#19): главная пометка — пилюлей прямо в ячейке Health
-    const frozen = await b.evaluate<string[]>(`[...document.querySelectorAll('.world-content td.health > .badge.tone-stop')].map((x) => x.textContent.trim())`);
+    // Шаг R3b (вариант а): пилюля — подпись раскрытия Health
+    const frozen = await b.evaluate<string[]>(`[...document.querySelectorAll('.world-content td.health > .badge.tone-stop, .world-content td.health details.health-details > summary .badge.tone-stop')].map((x) => x.textContent.trim())`);
     assert.ok(frozen.includes(en.ui.products.floorAboveCeiling), `the frozen offer is marked on Offers — ${JSON.stringify(frozen)}`);
     await b.evaluate(`(location.hash = ${JSON.stringify(boundsHref)}, true)`);
     await settled(b, 'floor page with a floor above the ceiling');
@@ -2479,7 +2483,8 @@ test('step 105 (D) [Р-230]: Offers — filter row with two exports, Buy Box col
   await b.evaluate(`(document.querySelector('details.column-picker').open = false, true)`);
   await waitFor(b, `${headers}.includes(${JSON.stringify(p.columns.bbShare)})`, 'the Buy Box columns are shown');
   await waitFor(b, `!!document.querySelector('td.bb-holder')`, 'the Buy Box cells are there');
-  assert.ok(await b.evaluate<boolean>(`[...document.querySelectorAll('td.bb-holder')].every((td) => td.title.length > 0)`), 'every holder cell says the snapshot age or why there is no data');
+  // Шаг R3b: возраст снимка или почему данных нет — подсказкой ячейки (при наведении и фокусе), а не атрибутом title
+  assert.ok(await b.evaluate<boolean>(`[...document.querySelectorAll('td.bb-holder')].every((td) => (td.querySelector('.tip')?.textContent.trim() ?? td.title).length > 0)`), 'every holder cell says the snapshot age or why there is no data');
   const sortState = `[...document.querySelectorAll('table.products thead th[aria-sort]')].map((h) => h.getAttribute('aria-sort'))`;
   assert.deepEqual(await b.evaluate<string[]>(sortState), ['none', 'none', 'none', 'none'], 'four sortable headers, nothing sorted yet');
   await b.evaluate(`(document.querySelectorAll('table.products thead th[aria-sort] button')[1].click(), true)`);
@@ -2822,7 +2827,9 @@ test('step 112 [Р-238]: quiet chips 6 px from the name on the middle of the lin
     const t = tr.querySelector('.unit-title'), c = tr.querySelector('.channel-chip'), tr0 = t.getBoundingClientRect(), cr = c.getBoundingClientRect();
     const lh = parseFloat(getComputedStyle(t).lineHeight), sw = tr.querySelector('.swatch'), v = tr.querySelector('.unit-variant');
     let surface = 'rgba(0, 0, 0, 0)'; for (let e = c.parentElement; e && /rgba\\(0, 0, 0, 0\\)|transparent/.test(surface); e = e.parentElement) surface = getComputedStyle(e).backgroundColor;
-    return { title: t.textContent, chipLeft: cr.left, titleRight: tr0.right, chipMid: cr.top + cr.height / 2, titleMid: tr0.top + tr0.height / 2, titleLines: Math.round(tr0.height / lh),
+    // Шаг R3b (изменённое ожидание): название, обрезанное «…», меряется по видимому краю обрезающего блока — внутренний текст длиннее
+    const shown = t.closest('.clip')?.getBoundingClientRect() ?? tr0;
+    return { title: t.textContent, chipLeft: cr.left, titleRight: Math.min(tr0.right, shown.right), chipMid: cr.top + cr.height / 2, titleMid: tr0.top + tr0.height / 2, titleLines: Math.round(tr0.height / lh),
       bg: getComputedStyle(c).backgroundColor, fg: getComputedStyle(c).color, surface,
       swatch: sw ? { kind: sw.dataset.swatch, w: sw.getBoundingClientRect().width, h: sw.getBoundingClientRect().height } : null,
       variant: v ? v.textContent : null, ref: tr.querySelector('.product-ref')?.textContent ?? null };
@@ -2866,7 +2873,8 @@ test('step 112 [Р-238]: quiet chips 6 px from the name on the middle of the lin
       await b.evaluate(`(localStorage.setItem('repracer.products.view', JSON.stringify({ compact: true })), true)`);
       await go('costs');
       await go('products');
-      const compact = await b.evaluate<Array<{ variant: boolean; hasIds: boolean; ids: boolean }>>(`[...document.querySelectorAll('table.products tbody tr .product-ref')].map((p) => ({
+      // Шаг R3b: копия в подсказке названия — не строка таблицы
+      const compact = await b.evaluate<Array<{ variant: boolean; hasIds: boolean; ids: boolean }>>(`[...document.querySelectorAll('table.products tbody tr .product-ref')].filter((p) => !p.closest('.tip')).map((p) => ({
         variant: !!p.querySelector('.unit-variant') && p.querySelector('.unit-variant').getBoundingClientRect().height > 0,
         hasIds: !!p.querySelector('.channel-ids'),
         ids: !!p.querySelector('.channel-ids') && p.querySelector('.channel-ids').getBoundingClientRect().height > 0 }))`);
@@ -3162,7 +3170,8 @@ test('step 148 (#27): Offers — the Buy Box holder by default, no maximum price
       assert.deepEqual(seen.first, [{ text: p.noPriceYet, mono: false }, { text: p.notSet, mono: false }], `${width}: empty values are words in the body font`);
       assert.deepEqual(seen.debug, [], `${width}: no debug placeholder in the table`);
       if (width === 1440) {
-        assert.ok(await b.evaluate<boolean>(`(() => { const t = document.querySelector('table.products'); return t.scrollWidth <= t.parentElement.clientWidth + 1; })()`), '1440: the table fits its frame');
+        // Шаг R3b (изменённое ожидание, решение владельца — вариант а): вместо «таблица помещается» — деньги на виду, остальное под закреплёнными
+        assert.ok(await b.evaluate<boolean>(MONEY_IN_VIEW), '1440: price, floor and margin stay in view, left of the pinned columns');
       } else {
         assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), '375: no sideways scroll');
       }
@@ -4673,14 +4682,15 @@ test('step 162 (#27): Offers — Margin at the current price by default; Health 
         // Шаг 199 (#19): остальные пометки — в «Details» той же ячейки, сводка называет «+N more»
         const more = first.querySelector('td.health details.health-details');
         return { heads: [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim()), margins: [...t.querySelectorAll('tbody td.margin')].map((td) => td.textContent.trim()),
-          health: first.querySelector('td.health > .badge')?.textContent.trim() ?? '', more: more ? more.querySelector('summary').textContent.trim() : '',
+          // Шаг R3b (вариант а): пилюля — подпись раскрытия, рядом «+N more»
+          health: first.querySelector('td.health summary .badge')?.textContent.trim() ?? '', more: more?.querySelector('summary .health-more')?.textContent.trim() ?? '',
           moreTitle: more ? [...more.querySelectorAll('.health-item .badge')].map((x) => x.textContent.trim()).join('; ') : '',
           offerBadges: [...first.querySelectorAll('td.offer .badge')].map((x) => x.textContent.trim()) }; })()`);
       assert.ok(seen.heads.includes(p.columns.margin) && seen.heads.includes(p.columns.health), `${width}: Margin by default, Health with something to say — ${seen.heads.join(' | ')}`);
       assert.ok(seen.margins.length > 0 && seen.margins.every((x) => /%$/.test(x) || x === p.noUnitCost || x === '–'), `${width}: margins — ${seen.margins.slice(0, 5).join(' | ')}`);
-      assert.deepEqual([seen.health, seen.more, seen.moreTitle], [p.floorAboveCeiling, `${p.healthDetails} · ${p.healthMore(1)}`, p.clearancePill], `${width}: the most important mark first, the rest in «Details» (+N more) with the same content`);
+      assert.deepEqual([seen.health, seen.more, seen.moreTitle], [p.floorAboveCeiling, p.healthMore(1), p.clearancePill], `${width}: the most important mark first and it opens the rest (+N more) with the same content`);
       assert.deepEqual(seen.offerBadges, [], `${width}: the marks left the offer cell`);
-      if (width === 1440) assert.ok(await b.evaluate<boolean>(`(() => { const t = document.querySelector('table.products'); return t.scrollWidth <= t.parentElement.clientWidth + 1; })()`), '1440: the table fits its frame');
+      if (width === 1440) assert.ok(await b.evaluate<boolean>(MONEY_IN_VIEW), '1440: price, floor and margin stay in view, left of the pinned columns');
       else assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), '375: no sideways scroll');
     }
   } finally {
@@ -6052,22 +6062,26 @@ test('step 199 (#19, #08, #12, #10, #22): Health in short with details, row numb
       await settled(b, 'Offers');
       await waitFor(b, `!!document.querySelector('table.products td.health .badge')`, 'a Health warning');
       await shot(`${scheme}-1440-health-closed`);
-      const health = await b.evaluate<{ visible: string; pill: string; summary: string; open: string; explainColor: string; text2: string; panelBg: string; warningBgs: string[] }>(`(() => {
+      const health = await b.evaluate<{ visible: string; pill: string; summary: string; shown: string; open: string; explainColor: string; text2: string; panelBg: string; warningBgs: string[] }>(`(() => {
         const resolve = (prop, value) => { const d = document.createElement('div'); d.style[prop] = value; document.body.append(d); const c = getComputedStyle(d)[prop]; d.remove(); return c; };
         const td = document.querySelector('table.products td.health');
         const copy = td.cloneNode(true);
         copy.querySelectorAll('details:not([open])').forEach((d) => [...d.childNodes].forEach((n) => { if (n.nodeName !== 'SUMMARY') n.remove(); }));
         const details = td.querySelector('details.health-details');
-        const pill = td.querySelector(':scope > .badge, :scope > .cell > .badge');
+        // Шаг R3b (вариант а): пилюля — подпись раскрытия; текст для чтения с экрана («· Details») на виду не считается
+        copy.querySelectorAll('.visually-hidden').forEach((x) => x.remove());
+        const pill = td.querySelector(':scope > .badge, :scope > .cell > .badge, details.health-details > summary .badge');
         if (details) details.open = true;
         const explain = details?.querySelector('.health-explain');
         return { visible: copy.textContent.replace(/\\s+/g, ' ').trim(), pill: pill?.textContent.trim() ?? '', summary: details?.querySelector('summary')?.textContent.trim() ?? '',
+          shown: (() => { const c = details?.querySelector('summary')?.cloneNode(true); c?.querySelectorAll('.visually-hidden').forEach((x) => x.remove()); return c?.textContent.replace(/\\s+/g, ' ').trim() ?? ''; })(),
           open: details?.textContent.replace(/\\s+/g, ' ').trim() ?? '', explainColor: explain ? getComputedStyle(explain).color : '', text2: resolve('color', 'var(--text-2)'),
           panelBg: details ? getComputedStyle(details).backgroundColor : '', warningBgs: [resolve('backgroundColor', 'var(--warning-soft)'), resolve('backgroundColor', 'var(--danger-soft)')] };
       })()`);
       await shot(`${scheme}-1440-health-open`);
-      check(health.pill !== '' && health.visible.replace(/\s/g, '') === `${health.pill}${health.summary}`.replace(/\s/g, ''), `${scheme} #19: only the primary warning and «${health.summary}» are visible — «${health.visible}»`);
-      check(health.summary.startsWith(en.ui.products.healthDetails), `${scheme} #19: the details are behind «Details» — «${health.summary}»`);
+      // Шаг R3b (вариант а): на виду — пилюля и «+N more» (подпись раскрытия); «· Details» — только для чтения с экрана
+      check(health.pill !== '' && health.shown.startsWith(health.pill) && health.visible.replace(/\s/g, '') === health.shown.replace(/\s/g, ''), `${scheme} #19: only the primary warning (and «+N more») is visible — «${health.visible}»`);
+      check(health.summary.startsWith(health.pill) && health.summary.includes(en.ui.products.healthDetails), `${scheme} #19: the pill itself opens the details — «${health.summary}»`);
       check(health.open.includes('Cheaper elsewhere') && health.open.includes(en.ui.products.whatToDo), `${scheme} #19: the details hold the explanation and what to do — «${health.open.slice(0, 120)}»`);
       check(health.explainColor === health.text2 && !health.warningBgs.includes(health.panelBg), `${scheme} #08: the channel's explanation is neutral text — ${health.explainColor} on ${health.panelBg}`);
     }
@@ -6138,7 +6152,7 @@ test('step 199 (#19, #08, #12, #10, #22): Health in short with details, row numb
         if (!pressed) continue;
         await new Promise((r) => setTimeout(r, 300));
         heights[density] = await b.evaluate<number>(`(() => { const hs = [...document.querySelectorAll('table.products tbody tr')].map((tr) => tr.getBoundingClientRect().height).sort((a, b) => a - b); return Math.round(hs[Math.floor(hs.length / 2)]); })()`);
-        fits[density] = await b.evaluate<boolean>(`(() => { const t = document.querySelector('table.products'); return t.scrollWidth <= t.parentElement.clientWidth + 1; })()`);
+        fits[density] = await b.evaluate<boolean>(MONEY_IN_VIEW);
         await shot(`${scheme}-1440-density-${density.toLowerCase()}`);
         if (density === 'Compact') {
           const safety = await b.evaluate<string[]>(`(() => { const tr = document.querySelector('table.products tbody tr');
@@ -6149,11 +6163,14 @@ test('step 199 (#19, #08, #12, #10, #22): Health in short with details, row numb
       if (Object.keys(heights).length === 3) {
         check(heights.Compact! < heights.Standard! && heights.Standard! < heights.Comfortable!, `${scheme} #22: Compact < Standard < Comfortable — ${JSON.stringify(heights)}`);
         check(heights.Compact! <= 56, `${scheme} #22: Compact about 40–48 px (≤ 56) — ${heights.Compact}`);
+        // Шаг R3b: строка в одну строку стала ниже — нижний край ориентира Мердана держится отдельной проверкой
+        check(heights.Compact! >= 40, `${scheme} #22: Compact not below the 40 px guide — ${heights.Compact}`);
         // #10: строки по умолчанию (Standard) ниже прежних — до шага ~96 px в этом мире (снимок «до»); ориентир Мердана 56–64 px при колонках по
         // умолчанию в 1440 не совмещается с «таблица помещается» — расхождение и вариант — в пакете решений (docs/qa/DECISIONS.md, #22)
         check(heights.Standard! <= 84, `${scheme} #10: Standard rows shorter than before the step (~96 px) — ${heights.Standard}`);
         check(heights.Comfortable! >= 72, `${scheme} #22: Comfortable about 72–80 px (≥ 72) — ${heights.Comfortable}`);
-        check(fits.Standard === true && fits.Comfortable === true, `${scheme} #10: with the default columns Standard and Comfortable fit the 1440 frame — ${JSON.stringify(fits)}`);
+        // Шаг R3b (изменённое ожидание, вариант а): не поместившееся — под закреплёнными колонками, деньги на виду в любой плотности
+        check(fits.Standard === true && fits.Comfortable === true, `${scheme} #10: in Standard and Comfortable price, floor and margin stay in view at 1440 — ${JSON.stringify(fits)}`);
         // Выбор помнит браузер: уход с экрана и возврат (перезагрузка в стенде — снова вход, Р-78) — Comfortable
         const here = (await b.evaluate<string>('location.hash')).split('/')[2]!;
         await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${here}/channels`)}, true)`);
@@ -6508,15 +6525,16 @@ test('step 213 (D-06, #19): Offers — the effective floor shows a short line an
     await b.evaluate(`(localStorage.removeItem('repracer.products.view'), sessionStorage.clear(), location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
     await settled(b, 'products');
     await waitFor(b, `document.querySelectorAll('table.products tbody tr td.health .badge').length > 0`, 'Health pills on Offers');
-    // Пояснение пола: на виду — короткая строка; полный текст — только в закрытом раскрытии этой ячейки
-    const floor = await b.evaluate<{ visible: string; folded: boolean; summary: string }>(`(() => {
+    // Пояснение пола. Шаг R3b (изменённое ожидание, спека R3 новее шага 213): на виду — только сумма; полный текст — подсказкой ячейки
+    // (при наведении и фокусе), а не раскрытием; строку он по-прежнему не раздувает
+    const floor = await b.evaluate<{ visible: string; folded: boolean }>(`(() => {
       const td = document.querySelector('table.products tbody tr td.floor');
-      const d = td.querySelector('details');
-      return { visible: td.innerText, folded: !!d && !d.open && d.textContent.includes(${JSON.stringify(LONG)}), summary: d?.querySelector('summary')?.textContent.trim() ?? '' };
+      const copy = td.cloneNode(true); copy.querySelectorAll('.tip').forEach((x) => x.remove());
+      const tip = td.querySelector('.tip');
+      return { visible: copy.textContent, folded: !!tip && getComputedStyle(tip).opacity === '0' && tip.textContent.includes(${JSON.stringify(LONG)}) };
     })()`);
     if (floor.visible.includes('the channel fee estimate is missing')) problems.push(`the full floor text is on the row — ${JSON.stringify(floor.visible)}`);
-    if (!floor.folded) problems.push(`the full floor text is not behind a closed disclosure of the floor cell — ${JSON.stringify(floor)}`);
-    if (floor.summary !== 'margin floor unavailable') problems.push(`the floor disclosure is named by the short line — «${floor.summary}»`);
+    if (!floor.folded) problems.push(`the full floor text is not in the hidden tip of the floor cell — ${JSON.stringify(floor)}`);
     // Health: каждая пилюля целиком в видимой части рамки и левее закреплённой колонки Actions — на каждой ширине от 1280
     for (const width of [1280, 1366, 1440, 1920]) {
       await b.setViewport(width, 900);
@@ -6581,6 +6599,13 @@ test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, m
         buybox: { holder: { kind: 'OTHER', text: 'Old Mill Trading' }, seller: 'Old Mill Trading', sellerUrl: null, currency: 'USD', price: '$18.75', priceMinor: 1875,
           priceLanded: true, priceNote: null, gap: '-$0.25', gapMinor: -25, share: '40%', shareBp: 4000, observedAt: null, title: 'Buy Box snapshot' },
       });
+    }
+    // Шаг R3b (находка снимка «после»): самая широкая строка настоящего «QA scenarios» — длинное имя с ASIN и самая длинная пилюля Health
+    // («Unavailable for purchase on Amazon»); в мире смоука строки были уже, и деньги под закреплённой группой смоук не видел
+    const widest = body.rows[0];
+    if (widest) {
+      widest.unit = { ...widest.unit, name: 'Stainless steel kitchen scale with timer, small II', channelProductRef: 'B0DEMOUS05' };
+      widest.health = { tone: 'stop', text: en.ui.channelNotes.notBuyable, more: [] };
     }
   };
   const problems: string[] = [];
@@ -6650,6 +6675,9 @@ test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, m
       for (const width of widths) {
         await b.setViewport(width, 900);
         await new Promise((r) => setTimeout(r, 200));
+        // Шаг R3b: на открытии экрана деньги не под закреплённой группой — цена и пол на 1280–1920 (шаг 213), маржа — от 1440 (вариант (а))
+        const hidden = await b.evaluate<string[]>(MONEY_HIDDEN(width >= 1440 ? ['current', 'floor', 'margin'] : ['current', 'floor']));
+        if (hidden.length > 0) problems.push(`${width}, ${label}, on open: under the pinned group or outside the frame — ${hidden.join(', ')}`);
         // На открытии экрана (рамка не прокручена) и при прокрутке рамки вбок — до середины и до конца: края закреплённых групп с обеих сторон
         for (const at of ['start', 'middle', 'end'] as const) {
           const got = await b.evaluate<{ out: string[]; shown: string }>(cutMoney(at));
@@ -7365,6 +7393,100 @@ test('step R3c-2 (track R, [Merdan]): «Turn off» is the first item under «·�
     for (const r of rows) check(r.tops === 1, `${r.name}: the actions are one line — ${r.tops} lines`);
     assert.deepEqual(problems, [], problems.join('\n'));
   } finally {
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R3b (трек R, решение владельца — вариант а): таблица Offers не обязана помещаться в рамку — не поместившееся уходит под закреплённые
+ * Health и действия (правило шага 213); деньги — на виду: заголовки цены, пола и маржи целиком в рамке и левее закреплённой группы
+ */
+/** Шаг R3b: какие из денежных колонок на открытии экрана (рамка не прокручена) лежат не целиком между левым краем рамки и закреплённой группой */
+const MONEY_HIDDEN = (cols: readonly string[]) => `(() => { const t = document.querySelector('table.products'); const w = t.closest('.table-wrap') ?? t.parentElement;
+  w.scrollLeft = 0; w.dispatchEvent(new Event('scroll')); const f = w.getBoundingClientRect();
+  const pin = t.querySelector('thead th.pin-start'); const edge = pin ? Math.min(pin.getBoundingClientRect().left, f.right) : f.right;
+  return ${JSON.stringify(cols)}.filter((c) => { const h = t.querySelector('thead th[data-col="' + c + '"]'); if (!h) return true; const r = h.getBoundingClientRect();
+    return !(r.left >= f.left - 0.5 && r.right <= edge + 0.5); }); })()`;
+const MONEY_IN_VIEW = `(() => { const t = document.querySelector('table.products'); const f = (t.closest('.table-wrap') ?? t.parentElement).getBoundingClientRect();
+  const pin = t.querySelector('thead th.pin-start'); const edge = pin ? Math.min(pin.getBoundingClientRect().left, f.right) : f.right;
+  const money = [...t.querySelectorAll('thead th')].filter((h) => ['current', 'floor', 'margin'].includes(h.dataset.col));
+  return money.length >= 2 && money.every((h) => { const r = h.getBoundingClientRect(); return r.left >= f.left - 0.5 && r.right <= edge + 0.5; }); })()`;
+
+/*
+ * Шаг R3b (трек R, спека «R3 Offers»): каждая строка Offers — одна линия; длинное название и держатель Buy Box — «…» и полный текст
+ * подсказкой при наведении и фокусе; статус — пилюлей, пояснение — подсказкой; пол — суммой, источник — подсказкой; заголовки — одной
+ * строкой; деньги не обрезаются никогда. Колонку действий делает R3c — её здесь не меряем
+ */
+test('step R3b (track R, Offers rows): every cell one line, headers one line, money never cut; long names end with … and show in full on focus; status and floor explain themselves on focus', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = colorsApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  // Число линий текста в элементе: различные верхние края прямоугольников текста (подсказки и закрытые «Details» не в счёт)
+  const LINES = `((el) => { const tops = []; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (!n.textContent.trim() || n.parentElement.closest('.tip, .visually-hidden, details:not([open]) > :not(summary)')) continue;
+      const r = document.createRange(); r.selectNodeContents(n); for (const x of r.getClientRects()) { if (x.width > 0 && !tops.some((t) => Math.abs(t - x.top) < 6)) tops.push(x.top); } }
+    return tops.length; })`;
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const density of ['COMPACT', 'STANDARD', 'COMFORTABLE'] as const) {
+        await b.evaluate(`(sessionStorage.clear(), localStorage.setItem('repracer.products.view', JSON.stringify({ density: ${JSON.stringify(density)} })), location.hash = '#/workspaces', true)`);
+        await settled(b, 'workspaces');
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+        await settled(b, 'Offers');
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 1`, 'Offers rows');
+        const seen = await b.evaluate<{ cells: string[]; heads: string[]; money: string[] }>(`(() => {
+          const lines = ${LINES};
+          const heads = [...document.querySelectorAll('table.products thead th')].map((th) => ({ t: th.textContent.trim(), n: lines(th) })).filter((h) => h.t && h.n > 1).map((h) => h.t + ': ' + h.n);
+          const cols = [...document.querySelectorAll('table.products thead th')].map((th) => th.textContent.trim());
+          const cells = [];
+          for (const tr of document.querySelectorAll('table.products tbody tr')) {
+            [...tr.cells].forEach((td, i) => { if (td.classList.contains('pick') || td.classList.contains('actions')) return; const n = lines(td); if (n > 1) cells.push((cols[i] || '#' + i) + ' «' + td.innerText.replace(/\\s+/g, ' ').trim().slice(0, 40) + '»: ' + n + ' lines'); });
+          }
+          const money = [...document.querySelectorAll('table.products tbody td.num')].filter((td) => td.scrollWidth > td.clientWidth + 1 || /…/.test(td.innerText) || getComputedStyle(td).textOverflow === 'ellipsis').map((td) => td.innerText.trim());
+          return { cells: [...new Set(cells)].slice(0, 8), heads, money };
+        })()`);
+        check(seen.cells.length === 0, `${scheme} ${density}: every cell one line — ${seen.cells.join(' | ')}`);
+        check(seen.heads.length === 0, `${scheme} ${density}: headers one line — ${seen.heads.join(' | ')}`);
+        check(seen.money.length === 0, `${scheme} ${density}: money is never cut — ${seen.money.join(' | ')}`);
+      }
+    }
+    await b.setColorScheme('light');
+    await b.emulateFocus(true);
+    // Название: «…» стилем, полный текст — подсказкой по фокусу; статус и пол — пояснение подсказкой по фокусу
+    const tips = await b.evaluate<{ name: { ellipsis: boolean; tip: string; full: string; shown: boolean } | null; status: { tip: string; shown: boolean } | null; floor: { tip: string; shown: boolean } | null }>(`(() => {
+      const row = document.querySelector('table.products tbody tr');
+      const shownOf = (host) => { host.focus(); const tip = host.querySelector(':scope > .tip'); const s = tip && getComputedStyle(tip); const ok = !!s && s.opacity === '1' && s.clipPath === 'none'; host.blur(); return ok; };
+      const nameHost = row.querySelector('td.offer .tip-host'); const clip = nameHost?.querySelector('.clip');
+      const statusHost = row.querySelector('td.status-cell .tip-host'); const floorHost = row.querySelector('td.floor .tip-host');
+      return {
+        name: nameHost ? { ellipsis: !!clip && getComputedStyle(clip).textOverflow === 'ellipsis' && getComputedStyle(clip).whiteSpace === 'nowrap', tip: nameHost.querySelector('.tip')?.textContent.trim() ?? '', full: row.querySelector('td.offer .unit-title')?.textContent.trim() ?? '', shown: shownOf(nameHost) } : null,
+        status: statusHost ? { tip: statusHost.querySelector('.tip')?.textContent.trim() ?? '', shown: shownOf(statusHost) } : null,
+        floor: floorHost ? { tip: floorHost.querySelector('.tip')?.textContent.trim() ?? '', shown: shownOf(floorHost) } : null,
+      };
+    })()`);
+    check(!!tips.name && tips.name.ellipsis && tips.name.full.length > 0 && tips.name.tip.includes(tips.name.full) && tips.name.shown, `the offer name ends with … and shows in full on focus — ${JSON.stringify(tips.name)}`);
+    check(!!tips.status && tips.status.tip.length > 0 && tips.status.shown, `the status pill explains itself on focus — ${JSON.stringify(tips.status)}`);
+    check(!!tips.floor && tips.floor.tip.length > 0 && tips.floor.shown, `the floor amount explains its source on focus — ${JSON.stringify(tips.floor)}`);
+    // Наведение — настоящим курсором: подсказка названия видна, пока курсор над ячейкой
+    const at = await b.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector('table.products tbody tr td.offer .tip-host').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; })()`);
+    await b.mouseMove(at.x, at.y);
+    check(await b.evaluate<boolean>(`getComputedStyle(document.querySelector('table.products tbody tr td.offer .tip-host > .tip')).opacity === '1'`), 'the offer name shows in full on hover');
+    await b.mouseMove(1, 1);
+    assert.deepEqual(problems, [], problems.join('\n'));
+  } finally {
+    await b.emulateFocus(false);
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
+    await b.setColorScheme(null);
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');

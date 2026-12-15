@@ -648,7 +648,7 @@ export const en = {
     enabled: {
       off: 'Off', offDetail: 'The price is not changed automatically', smart: 'Kaufland Smart Pricing', smartDetail: 'Our engine is off for this offer',
       // Шаг 148 (#27, UX-03): включено, но аккаунт в тени — цена считается и не уходит; кто остановил — в ячейке
-      onShadow: 'On · shadow mode', onShadowShort: 'Calculated, not sent to your store', onShadowDetail: 'The price is calculated automatically; nothing is sent to your store — the channel account is in shadow mode.',
+      onShadow: 'On · shadow', onShadowShort: 'Calculated, not sent to your store', onShadowDetail: 'The price is calculated automatically; nothing is sent to your store — the channel account is in shadow mode.',
       stoppedBy: (who: string, when: string) => `by ${who}, ${when}`,
       stopped: 'Stopped', stoppedDetail: (scope: string, when: string) => `A person stopped all price changes for ${scope} since ${when}`,
       inactive: (status: string) => `On, but ${status}`, inactiveDetail: 'New prices are not applied until the offer is active',
@@ -1433,7 +1433,7 @@ export const en = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Offers by status', total: 'Total', on: 'On', applying: 'In progress', stopped: 'Stopped', off: 'Off', ofWorkspace: (n: number) => `of ${n} in the workspace` },
       clock: (now: string) => `Simulated time: ${now}.`,
-      columns: { margin: 'Margin', health: 'Health', number: 'Row number (#)', unit: 'Offer', current: 'Current price', floor: 'Floor', ceiling: 'Maximum price', strategy: 'Strategy', enabled: 'On', applying: 'In progress', lastChange: 'Last change', nextCheck: 'Next check', channel: 'Issues from the channel', status: 'Status', bbHolder: 'Buy Box holder', bbPrice: 'Buy Box price', bbGap: 'Gap', bbShare: 'Buy Box share (7 days)', actions: 'Actions' },
+      columns: { margin: 'Margin', health: 'Health', number: 'Row number (#)', unit: 'Offer', current: 'Price', floor: 'Floor', ceiling: 'Maximum price', strategy: 'Strategy', enabled: 'On', applying: 'In progress', lastChange: 'Last change', nextCheck: 'Next check', channel: 'Issues from the channel', status: 'Status', bbHolder: 'Buy Box holder', bbPrice: 'Buy Box price', bbGap: 'Gap', bbShare: 'Buy Box share (7 days)', actions: 'Actions' },
       // Шаг 96 (А6): у пилюли «снят с публикации» — короткое «что делать»
       whatToDo: 'What to do',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */

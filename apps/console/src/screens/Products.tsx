@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { canPickMore, NO_SELECTION, selectAllMatching, toggleOffer, type OfferSelection, ATTENTION_FILTERS, LIST_PAGE_DEFAULT, OFFER_HOLDER_FILTERS, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type AttentionFilter, type BuyboxCells, type MissingSetup, type ListQuery, type OfferSort, type OfferSortKeyValue, type ProductListView, type ProductRow } from '@repracer/console-model';
 import { PRICING_SWITCH_NOTE_MAX, type DisableRequest, type DisableResult, type EnableResult, type ResumeResult } from '../api-types.ts';
 import { requestJson, useResource, worldPath } from '../api.ts';
-import { Badge, Cell, ColorVariant, ErrorBox, errorText, Gaps, Help, href, Load, Pager, ProductRef, ReasonLine, SellerName, UnitName, useMessages } from '../components.tsx';
+import { Badge, Cell, ColorVariant, ErrorBox, errorText, Gaps, Help, href, Load, Pager, ProductRef, ReasonLine, SellerName, StatusPill, StorefrontTag, Tip, UnitName, useMessages } from '../components.tsx';
 import { CheckField, Field, FormActions, RowCheck } from '../forms.tsx';
 import { ExportMenu, exportQuery } from '../export.tsx';
 import { Octicon } from '../icons.tsx';
@@ -150,7 +150,8 @@ function defaultColumns(view: ProductListView): Record<OptionalColumn, boolean> 
   // называют окно включения, страница пола и выгрузка)
   // Шаг 162 (#27): маржа при текущей цене — по умолчанию; Health (с заметками канала — прежней колонкой «Issues from the channel») — когда на
   // странице есть что сказать: колонка из прочерков — находка шага 96.2
-  return { number: false, margin: true, ceiling: false, strategy: true, health: view.rows.some((r) => r.health !== null), lastChange: false, nextCheck: false, ...BUYBOX_DEFAULTS };
+  // Шаг R3b (трек R, решение владельца — вариант а): Strategy — за «Columns», по умолчанию скрыта: строка Offers — одна линия
+  return { number: false, margin: true, ceiling: false, strategy: false, health: view.rows.some((r) => r.health !== null), lastChange: false, nextCheck: false, ...BUYBOX_DEFAULTS };
 }
 /** Выбор колонок и плотность — удобство одного зрителя: браузерное хранилище, без него — умолчания (шаг 79) */
 /** Шаг 175 (QA-A Testing 2.0, этап 4): компактные строки — постоянный стандарт; выбора плотности больше нет.
@@ -294,7 +295,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const dash = <span className="muted">–</span>;
   const bbCells = (b: BuyboxCells | null | undefined) => (
     <>
-      {col.bbHolder ? <td className="bb-holder" title={b?.title}>{b ? (b.holder.kind === 'NO_DATA' || b.holder.kind === 'NO_SNAPSHOT' ? dash : b.holder.kind === 'OTHER' ? <SellerName name={b.holder.text} url={b.sellerUrl} /> : b.holder.text) : dash}</td> : null}
+      {/* Шаг R3b (трек R): длинное имя держателя — «…», полное имя и возраст снимка — подсказкой при наведении и фокусе */}
+      {col.bbHolder ? <td className="bb-holder">{b && b.holder.kind !== 'NO_DATA' && b.holder.kind !== 'NO_SNAPSHOT'
+        ? <Tip tip={<>{b.holder.text}{b.title ? <><br />{b.title}</> : null}</>}><span className="clip">{b.holder.kind === 'OTHER' ? <SellerName name={b.holder.text} url={b.sellerUrl} /> : b.holder.text}</span></Tip>
+        : b?.title ? <Tip tip={b.title}>{dash}</Tip> : dash}</td> : null}
       {col.bbPrice ? <td className="num cur" title={b?.title}>{b?.price ? <>{b.price}{b.priceNote ? <div className="muted small">{b.priceNote}</div> : null}</> : dash}</td> : null}
       {col.bbGap ? <td className="num cur" title={b?.title}>{b?.gap ?? dash}</td> : null}
       {col.bbShare ? <td className="num" title={b?.title}>{b?.share ?? dash}</td> : null}
@@ -377,7 +381,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                   disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)}
                   {...(pick.waits?.(r.unit.writeScopeId) ? { title: m.ui.selection.waiting } : {})} /></td> : null}
                 <td className="offer">
-                  <strong><UnitName unit={r.unit} variant={false} /></strong>
+                  {/* Шаг R3b (трек R): одна линия — название («…» у длинного), чип витрины, цвет и идентификатор; полный текст — подсказкой при
+                      наведении и фокусе (в ней то же, что на экране, — для чтения с экрана не повторяется) */}
+                  <Tip className="offer-line" repeat tip={<><strong>{r.unit.name}</strong> <ProductRef unit={r.unit} /></>}>
+                  <strong className="unit-name"><span className="clip"><span className="unit-title">{r.unit.name}</span></span> <StorefrontTag chip={r.unit.storefront} /></strong>
                   {/*
                     * Шаг 162 (#27): пометки строки (распродажа — шаг 102, истёкшая комиссия — шаг 142, пол выше потолка — шаг 102, рамки канала —
                     * шаг 107) переехали в колонку Health: важнейшая первой, остальные — «+N». Колонка скрыта — пометки остаются у названия
@@ -388,19 +395,19 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                   {/* Шаг 112 [Р-238]: вторая строка — цвет товара (кружок и слово), затем идентификатор товара в канале его именем (ASIN,
                       Item ID); пустой идентификатор не показывается — прежде у eBay висело голое «product». В компактных строках — только цвет */}
                   <ProductRef unit={r.unit} />
+                  </Tip>
                 </td>
-                {/* Шаг 79: «On» и «In progress» — одна колонка: включённость всегда, ход — только когда что-то идёт */}
-                <td className="status-cell"><Cell cell={r.enabled} />{r.applying.tone !== 'ok' ? <Cell cell={r.applying} /> : null}</td>
+                {/* Шаг 79: «On» и «In progress» — одна колонка: включённость всегда, ход — только когда что-то идёт.
+                    Шаг R3b: пилюли одной линией, пояснение — подсказкой */}
+                <td className="status-cell"><StatusPill cell={r.enabled} />{r.applying.tone !== 'ok' ? <StatusPill cell={r.applying} /> : null}</td>
                 {/* Шаг 148 (#27, UX-04): пустое — словами и обычным шрифтом; моноширинный — только у сумм */}
                 <td className={`num money${r.currentPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.currentPrice}</td>
                 {/* Шаг 188 (§2): незаданный пол — одно «Not set», причина — подсказкой (вторая строка повторяла «not set») */}
                 {/* Шаг 213 (D-06, #19): на виду — сумма и короткая строка источника; длинное пояснение — в раскрытии ячейки (как Details у Health),
                     оно не раздувает строку и не выталкивает Health под закреплённую колонку действий; в компактных строках — подсказкой */}
-                <td className={`num floor${r.floor.missing ? '' : ' cur'}`} title={r.floor.missing ? undefined : r.floor.parts}>
-                  {r.floor.missing ? <span className="muted empty-value" title={r.floor.parts}>{r.floor.amount}</span>
-                    : <><strong>{r.floor.amount}</strong>{r.floor.short === r.floor.parts
-                      ? <div className="muted small floor-parts">{r.floor.parts}</div>
-                      : <details className="floor-details"><summary className="muted small">{r.floor.short}</summary><div className="muted small floor-parts">{r.floor.parts}</div></details>}</>}
+                {/* Шаг R3b (трек R, спека R3 новее шага 213): на виду — только сумма; источник и разбивка — подсказкой при наведении и фокусе */}
+                <td className={`num floor${r.floor.missing ? '' : ' cur'}`}>
+                  <Tip tipClassName="floor-parts" tip={r.floor.parts}>{r.floor.missing ? <span className="muted empty-value">{r.floor.amount}</span> : <strong>{r.floor.amount}</strong>}</Tip>
                 </td>
                 {/* Шаг 162 (#27): маржа при текущей цене — функцией Gate; пусто — словами и обычным шрифтом */}
                 {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`}>{r.margin.text}</td> : null}
@@ -421,16 +428,19 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                 {/* Шаг 198/199 (#19, #08, утверждено): на виду — только главное предупреждение пилюлей (критичное видно сразу); пояснение,
                     ограничения и что делать — по раскрытию «Details»; остальные пункты — там же, сводка называет «+N more». Пояснение канала —
                     нейтральным текстом */}
-                {col.health ? <td className="health pin-start">{r.health ? <>
-                  <Badge tone={r.health.tone} title={r.health.detail ?? undefined}>{r.health.text}</Badge>{' '}
+                {/* Шаг R3b (трек R, решение владельца — вариант а): пилюля сама раскрывает подробности — отдельной ссылки «Details» нет;
+                    сколько ещё пунктов — «+N» рядом с пилюлей, одной линией; имена пунктов (#18) — прежние */}
+                {col.health ? <td className="health pin-start">{r.health ? (
                   <details className="health-details">
-                    <summary>{r.health.more.length > 0 ? `${p.healthDetails} · ${p.healthMore(r.health.more.length)}` : p.healthDetails}</summary>
+                    <summary title={r.health.detail ?? undefined}><Badge tone={r.health.tone}>{r.health.text}</Badge>
+                      {r.health.more.length > 0 ? <span className="health-more"> {p.healthMore(r.health.more.length)}</span> : null}
+                      <span className="visually-hidden"> · {p.healthDetails}</span></summary>
                     <HealthExplain item={r.health} worldId={view.worldId} />
                     {r.health.more.map((x) => (
                       <div key={x.text} className="health-item"><Badge tone={x.tone}>{x.text}</Badge><HealthExplain item={x} worldId={view.worldId} /></div>
                     ))}
                   </details>
-                </> : <span className="muted">–</span>}</td> : null}
+                ) : <span className="muted">–</span>}</td> : null}
                 {/*
                   * Шаг R3c (трек R, спека «R3 Offers»): одно главное действие и «···». Главное — первое подходящее: Resume (блок Automate
                   * Pricing снимает человек, шаг 196.1), Add cost (без себестоимости движок не стартует [Р-131] — ввод на странице пола, шаг 187),

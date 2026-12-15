@@ -645,7 +645,7 @@ export const es: Messages = {
     enabled: {
       off: 'Desactivado', offDetail: 'El precio no se cambia automáticamente', smart: 'Kaufland Smart Pricing', smartDetail: 'Nuestro motor está desactivado para esta oferta',
       // Шаг 148 (#27, UX-03): включено, но аккаунт в тени — цена считается и не уходит; кто остановил — в ячейке
-      onShadow: 'Activado · modo sombra', onShadowShort: 'Calculado, no enviado a su tienda', onShadowDetail: 'El precio se calcula automáticamente; no se envía nada a su tienda: la cuenta del canal está en modo sombra.',
+      onShadow: 'Activado · sombra', onShadowShort: 'Calculado, no enviado a su tienda', onShadowDetail: 'El precio se calcula automáticamente; no se envía nada a su tienda: la cuenta del canal está en modo sombra.',
       stoppedBy: (who: string, when: string) => `por ${who}, ${when}`,
       stopped: 'Detenido', stoppedDetail: (scope: string, when: string) => `Una persona detuvo todos los cambios de precio para ${scope} desde ${when}`,
       inactive: (status: string) => `Activado, pero la oferta está ${status}`, inactiveDetail: 'Los precios nuevos no se aplican hasta que la oferta esté activa',
@@ -1421,7 +1421,7 @@ export const es: Messages = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Ofertas por estado', total: 'Total', on: 'Activadas', applying: 'En curso', stopped: 'Detenidas', off: 'Desactivadas', ofWorkspace: (n: number) => `de ${n} en el espacio de trabajo` },
       clock: (now: string) => `Hora simulada: ${now}.`,
-      columns: { margin: 'Margen', health: 'Estado', number: 'Número de fila (#)', unit: 'Oferta', current: 'Precio actual', floor: 'Piso', ceiling: 'Precio máximo', strategy: 'Estrategia', enabled: 'Activado', applying: 'En curso', lastChange: 'Último cambio', nextCheck: 'Próxima revisión', channel: 'Problemas del canal', status: 'Estado', bbHolder: 'Titular de la Buy Box', bbPrice: 'Precio de la Buy Box', bbGap: 'Diferencia', bbShare: 'Cuota de Buy Box (7 días)', actions: 'Acciones' },
+      columns: { margin: 'Margen', health: 'Estado', number: 'Número de fila (#)', unit: 'Oferta', current: 'Precio', floor: 'Piso', ceiling: 'Precio máximo', strategy: 'Estrategia', enabled: 'Activado', applying: 'En curso', lastChange: 'Último cambio', nextCheck: 'Próxima revisión', channel: 'Problemas del canal', status: 'Estado', bbHolder: 'Titular de la Buy Box', bbPrice: 'Precio de la Buy Box', bbGap: 'Diferencia', bbShare: 'Cuota de Buy Box (7 días)', actions: 'Acciones' },
       // Шаг 96 (А6): у пилюли «снят с публикации» — короткое «что делать»
       whatToDo: 'Qué hacer',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */

@@ -79,6 +79,30 @@ lever for one offer.
 "···". "Stop pricing" for everything is still one click from the menu, as before. Nothing else changes: who may turn an offer off, the
 optional note, the audit entry and "Enable" to switch it back on.
 
+## 6. Offers rows on one line (your observations #19, #10 and #22)
+
+**Before.** An Offers row could take two or three lines: the floor showed its source under the amount, Health showed the warning pill
+and a separate "Details" link, and the Status cell said "On · shadow mode". In #22 the Standard row was 77 px high; your guide was
+56–64 px.
+
+**After.** Every row is one line, in every density.
+
+- **Health.** The warning pill itself opens the details. There is no separate "Details" link. "+1 more" stays next to the pill. The
+  details are the same as before: the explanation, what to do and the other items. The names of the reasons do not change (#18).
+- **Floor.** The amount stays on the row. Its source and breakdown show on hover and on keyboard focus.
+- **Status.** "On · shadow" instead of "On · shadow mode". The explanation shows on hover and on keyboard focus.
+- **Price column.** The header is "Price" instead of "Current price".
+- **Strategy column.** It is off by default. You can turn it on under "Columns".
+- **Long names.** A long offer name or Buy Box holder ends with "…". The full text, with the ASIN, shows on hover and on keyboard focus.
+  If space is short, the ASIN is shortened first, so the product name stays readable.
+- **Money is never cut.** Price and floor stay in view from 1280 px, and margin from 1440 px. If the table is wider than the screen, the
+  other columns scroll under the pinned Health and Actions columns, as in the floor fix of 15 December. Between 1280 and 1439 px the
+  margin is under the pinned columns until you scroll; this is an open decision on our side.
+- **Row height.** Measured at 1440 px in both themes: 41 px (Compact), 57 px (Standard) and 73 px (Comfortable). All three are
+  within your guides from #22 (40–48, 56–64 and 72–80 px).
+
+**Why.** On a 1440 px screen the old rows pushed the table wider than its frame, and the two-line cells made the table hard to scan.
+
 ## What we checked
 
 - Automated checks in all four languages: the new names are present, and no old name is left in any text.
