@@ -455,7 +455,7 @@ export const de: Messages = {
       demoClientViewDescription: 'Synthetischer US-Händler auf dem Kanalsimulator, so wie ihn ein Kunde sieht: Angebote nur auf amazon.com, im Schattenmodus.',
       /** Шаг 121 (QA-A): подвал страницы — какой код работает; SHA короткий, полный — подсказкой */
       build: (sha: string, when: string | null) => `Version ${sha}${when ? ` · ${when}` : ''}`,
-      demoBadge: 'Demo', demoBanner: 'Demo-Arbeitsbereich: synthetische Daten, echter Weg. Alle Beträge sind erfunden.',
+      demoBadge: 'Demo', demoBanner: 'Demo-Arbeitsbereich: synthetische Daten, echter Weg. Alle Beträge sind erfunden.', demoBannerShort: 'Synthetische Daten',
       languages: { de: 'Deutsch', en: 'English', es: 'Español', fr: 'Français' },
       // Шаг 100 (C): кнопка меню языков — глобус и код текущего; подпись для диктора — «Language: English»
       languageMenu: 'Sprache',
@@ -473,7 +473,7 @@ export const de: Messages = {
       signIn: 'Anmelden',
       navGroups: { start: 'Start', overview: 'Überblick', pricing: 'Preise', stock: 'Lagerbestand', account: 'Arbeitsbereich' },
       subtitles: {
-        overview: 'Vier Fragen zu Ihrem Arbeitsbereich — beantwortet aus dem Gespeicherten, nichts wird erraten.',
+        overview: 'Drei Fragen zu Ihrem Arbeitsbereich — beantwortet aus dem Gespeicherten, nichts wird erraten.',
         shadow: 'Was die Preisautomatik in Ihren Kanälen tun würde — bevor etwas an Ihre Shops gesendet wird.',
         compliance: 'Nachweise Ihrer früheren Preise für Rabatte auf EU-Storefronts (Omnibus).',
         products: 'Jedes Angebot mit Preis, Grenzen und Strategie — eine Zeile pro Angebot.',
@@ -1444,8 +1444,12 @@ export const de: Messages = {
         unread: (account: string, n: number) => `${n} ${n === 1 ? 'Angebot' : 'Angebote'} auf ${account} haben noch keine Wettbewerbsdaten. Preise, die den Wettbewerbern folgen, starten nach der ersten Abfrage; feste und Margenpreise sind nicht betroffen. Dauert es länger als eine Stunde, prüfen Sie das Kanalkonto unter Channels.`,
       },
       channelsLine: (text: string, level: string) => `Wettbewerbsdaten: ${text} – ${level}`,
-      nothing: 'Nichts erfordert Aufmerksamkeit',
-      attention: (n: number) => (n === 1 ? '1 Angebot erfordert Aufmerksamkeit' : `${n} Angebote erfordern Aufmerksamkeit`),
+      nothing: 'Nichts wartet auf Sie',
+      attention: (n: number) => (n === 1 ? '1 Angebot wartet auf Sie' : `${n} Angebote warten auf Sie`),
+      accountShadow: 'Schattenmodus · es wird nichts gesendet',
+      dataAge: (age: string) => `Daten · ${age} alt`,
+      unreadShort: (n: number) => `${n} ${n === 1 ? 'Angebot' : 'Angebote'} noch nicht gelesen`,
+      showAll: 'Status des Arbeitsbereichs anzeigen', hideAll: 'Status des Arbeitsbereichs ausblenden',
       reasonNames: { NO_UNIT_COST: 'ohne Stückkosten oder Gebühren', AUTOMATED_PRICING: 'Amazon Automate Pricing an', CHANNEL_BOUNDS: 'Amazon-Preisgrenzen unbekannt', NOT_BUYABLE: 'nicht zum Kauf verfügbar', TURNED_OFF: 'ausgeschaltet', BELOW_BREAK_EVEN: 'unter Break-even' },
     },
     rules: {
@@ -1477,7 +1481,7 @@ export const de: Messages = {
     /** Шаг 97 [Р-218…Р-221]: страница Competition предложения — не пункт меню, ссылка из Offers */
     // Шаг 171 (#34, ярус 2): Daily Overview — четыре вопроса из сохранённого, без генерации текста
     overview: {
-      questions: { working: 'Läuft alles?', changed: 'Was hat sich geändert und warum?', risk: 'Wo liegt das Risiko?', action: 'Was erfordert eine Aktion?' },
+      questions: { changed: 'Was hat sich geändert und warum?', risk: 'Wo liegt das Risiko?', action: 'Was erfordert eine Aktion?' },
       window: (period: string) => `Gezählt ${period}.`,
       windowNote: 'Wir kennen hier noch keinen früheren Besuch von Ihnen, daher sind es die letzten 24 Stunden.',
       windowSinceNote: 'Seit Ihrem letzten Besuch — ein Besuch ist das Öffnen der Übersicht mindestens 30 Minuten nach dem vorigen.',
@@ -2209,7 +2213,6 @@ export const de: Messages = {
       kind: { label: 'Art', writes: 'Vorgeschlagene Änderungen', decisions: 'Preisentscheidungen', writesCaption: 'Preisänderungen, die die Engine vorgeschlagen hat: an einen Shop gesendet, im Schattenmodus zurückgehalten oder gestoppt.', decisionsCaption: 'Jede Preisentscheidung, mit oder ohne vorgeschlagene Änderung. Den Status gibt es nur bei Änderungen.' },
       countsLead: (phrase: string) => `Änderungen ${phrase}, nach Status:`,
       outcome: { label: 'Ergebnis', all: 'alle', CHANGED: 'freigegeben (gesendet oder im Schattenmodus zurückgehalten)', NO_CHANGE: 'keine Änderung', REJECTED: 'abgelehnt oder blockiert' },
-      trialWeek: 'Probewoche: Preise wurden berechnet, aber nichts wurde an Ihre Shops gesendet.',
       searchLimited: (shown: number, total: number) => `${total} Angebote passen — die Liste zeigt die ersten ${shown} davon.`,
       pageTitle: 'Preisänderungen', empty: 'Noch keine Preisänderungen. Sie erscheinen, sobald Repricing eingeschaltet ist und ein Preis an einen Kanal gesendet wird.',
       // Р-142 (шаг 31): весь период уносится файлом — на экране страница не больше 200 записей

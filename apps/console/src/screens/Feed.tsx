@@ -63,16 +63,17 @@ export function FeedScreenView({ view, onQuery, query = {} }: { view: PriceFeedV
   const reasonCount = new Map<string, number>();
   for (const i of view.items) if (i.reason) reasonCount.set(i.reason.text, (reasonCount.get(i.reason.text) ?? 0) + 1);
   const shared = [...reasonCount].filter(([, n]) => n > 1).map(([text]) => text);
-  // Шаг 96 (А5): в тени нули сводки объясняет фраза над ней — цены посчитаны, в магазины не ушло ничего
-  const counts = view.counts;
-  const trialWeek = counts.shadowHeld > 0 && counts.applied + counts.inFlight + counts.notSent + counts.superseded === 0;
+  /**
+   * Шаг R1b (трек R, спека 1.3): тень называет строка состояния — баннера «Trial week» и абзаца «Not sent: …shadow mode…» над таблицей
+   * нет. Общая причина тени остаётся общей (в строке — основание решения), но своей заметкой не печатается; статус строки — пилюлей
+   */
+  const shadowShared = new Set(view.items.filter((i) => i.reason?.code === 'WRITE_HELD_IN_SHADOW').map((i) => i.reason!.text));
   const open = (decisionId: string | null) => { if (decisionId) window.location.hash = href(view.worldId, 'decisions', decisionId); };
   return (
     <section className="journal-table">
       {onQuery ? null : <><h2>{f.pageTitle}</h2><p className="subtitle">{m.ui.app.subtitles.feed}</p></>}
       {view.clipped ? <p className="notice">{m.ui.period.clipped(90)}</p> : null}
       {view.search && view.search.total > view.search.shown ? <p className="notice">{f.searchLimited(view.search.shown, view.search.total)}</p> : null}
-      {trialWeek ? <p className="notice trial-week">{f.trialWeek}</p> : null}
       {/* Шаг 169 (#36): пустая выборка журнала — к ответу «Why didn't my price change?» выбранного предложения за тот же период */}
       {/* Шаг 196.3 (D-01): пустая выборка в развёрнутом виде — в рамке экрана, «Restore the table» на месте */}
       {view.items.length === 0 ? <EmptyInFrame screen={onQuery ? 'feed' : undefined}><p className="muted empty">{f.empty}</p>{onQuery ? <UnchangedHint worldId={view.worldId} writeScopeId={q.writeScopeId ?? undefined} period={query.period ?? { preset: '7d' }} /> : null}</EmptyInFrame> : (
@@ -84,7 +85,7 @@ export function FeedScreenView({ view, onQuery, query = {} }: { view: PriceFeedV
               <button key={group} type="button" className={`reason-filter${q.status === group ? ' on' : ''}`} aria-pressed={q.status === group}
                 onClick={() => onQuery({ ...current, status: q.status === group ? undefined : group, offset: 0 })}>{f.statusGroups[group]} <span className="count">{view.counts[key]}</span></button>
             ))}</span> : <span>{f.counts(view.counts)}</span>}
-          notes={shared.map((text) => <span key={text} className="head-note">{text}</span>)}>
+          notes={shared.filter((text) => !shadowShared.has(text)).map((text) => <span key={text} className="head-note">{text}</span>)}>
           <table className="feed dense sticky-end cardify clickable-rows">
             {/* Шаг 183 (#38): ручка ширины — у подписанных колонок */}
             <thead><tr><ColHead col="when" label={c.when}><WhenHead label={c.when} zone={zone} /></ColHead><ColHead col="offer" label={c.offer} /><ColHead col="from" label={c.from} className="num" /><ColHead col="to" label={c.to} className="num" /><ColHead col="change" label={c.change} className="num" /><ColHead col="status" label={c.status} /><ColHead col="reason" label={c.reason} /><th /></tr></thead>

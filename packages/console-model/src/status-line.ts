@@ -37,7 +37,7 @@ export interface FreshnessRow {
 export interface StatusLineInput {
   worldId: string;
   now: string;
-  /** Шаг 214 (D-08): имя аккаунта на Channels (`displayName`, иначе идентификатор в канале) — в подписи, только когда аккаунтов канала два (D-05) */
+  /** Шаг R1b (в main — шаг 214, D-08): имя аккаунта на Channels (`displayName`, иначе идентификатор в канале) — в подписи, только когда аккаунтов канала два (D-05) */
   accounts: ReadonlyArray<{ channelAccountId: string; channel: string; marketplaces: readonly string[]; authStatus: string; writeMode: 'SHADOW' | 'LIVE'; displayName?: string | null; externalAccountId?: string | null }>;
   /** Действующая остановка человеком всего пространства — кто и когда (как на Stop pricing) */
   tenantStop: { by: string; stoppedAt: string } | null;
@@ -66,7 +66,17 @@ export interface StatusLineView {
    */
   freshness: Array<{ channelAccountId: string; account: string; text: string; level: FreshnessLevel; levelText: string; tone: Tone; target: string[]; effect: string | null; detail: string | null }>;
   attention: { count: number; text: string; tone: Tone; target: string[]; reasons: Array<{ code: AttentionReason; count: number; text: string; target: string[] }> };
+  /**
+   * Шаг R1b (трек R, спека 1.3): одна запись на подключённый аккаунт — подпись (D-05), режим и свежесть его данных вместе. При остановке
+   * всего пространства режима у записи нет (`modeText` null): не уходит ничего, а режим аккаунта читался бы как «отправляем»
+   */
+  accounts: Array<{ channelAccountId: string; label: string; modeText: string | null; tone: Tone; target: string[]; data: StatusData | null }>;
+  /** Шаг R1b: телефон — строка свёрнута в одну сводку: режим, остановки, внимание; тон — худший */
+  summary: { text: string; tone: Tone };
 }
+
+/** Свежесть данных аккаунта на строке состояния: «data 5 min old» / «2 offers not read yet» и уровень */
+export interface StatusData { text: string; level: FreshnessLevel; levelText: string; tone: Tone; effect: string | null; detail: string | null }
 
 /** Возраст словами: «4 min», «2 h 2 min» */
 function ageText(seconds: number, m: Messages): string {
@@ -109,6 +119,15 @@ export function freshnessItems(input: Pick<StatusLineInput, 'now' | 'accounts' |
   });
 }
 
+/** Шаг R1b: подпись аккаунта — витрины словами; второй аккаунт того же канала — и имя аккаунта, как на Channels (правило D-05) */
+function accountText(a: StatusLineInput['accounts'][number], all: StatusLineInput['accounts'], m: Messages): string {
+  const storefronts = a.marketplaces.map((id) => storefrontName(a.channel, id, m)).join(', ');
+  const name = a.displayName ?? a.externalAccountId ?? null;
+  return name && all.some((b) => b.channel === a.channel && b.channelAccountId !== a.channelAccountId) ? `${storefronts} · ${name}` : storefronts;
+}
+
+const TONE_RANK: Readonly<Record<Tone, number>> = { stop: 5, warn: 4, shadow: 3, progress: 2, ok: 1, off: 0, unknown: 0 };
+
 export function statusLineView(input: StatusLineInput, m: Messages): StatusLineView {
   const t = m.ui.statusLine;
   const connected = input.accounts.filter((a) => a.authStatus === 'ACTIVE');
@@ -121,16 +140,32 @@ export function statusLineView(input: StatusLineInput, m: Messages): StatusLineV
           : { kind: 'MIXED', text: t.mode.mixed(live, connected.length, connected.length - live), tone: 'shadow', target: ['channels'] };
   const freshness = freshnessItems(input, m);
   const a = input.attention;
-  return {
-    worldId: input.worldId,
-    mode,
-    stops: { count: input.activeStops, text: input.activeStops === 0 ? t.noStops : t.stops(input.activeStops), tone: input.activeStops === 0 ? 'off' : 'stop', target: ['stop'] },
-    freshness,
-    attention: {
-      count: a.any, text: a.any === 0 ? t.nothing : t.attention(a.any), tone: a.any === 0 ? 'off' : 'warn', target: ['products', 'attention', 'ANY'],
-      reasons: ATTENTION_REASONS.filter((r) => a.byReason[r] > 0).map((r) => ({ code: r, count: a.byReason[r], text: `${a.byReason[r]} ${t.reasonNames[r]}`, target: ['products', 'attention', r] })),
-    },
+  const stops: StatusLineView['stops'] = { count: input.activeStops, text: input.activeStops === 0 ? t.noStops : t.stops(input.activeStops), tone: input.activeStops === 0 ? 'off' : 'stop', target: ['stop'] };
+  const attention: StatusLineView['attention'] = {
+    count: a.any, text: a.any === 0 ? t.nothing : t.attention(a.any), tone: a.any === 0 ? 'off' : 'warn', target: ['products', 'attention', 'ANY'],
+    reasons: ATTENTION_REASONS.filter((r) => a.byReason[r] > 0).map((r) => ({ code: r, count: a.byReason[r], text: `${a.byReason[r]} ${t.reasonNames[r]}`, target: ['products', 'attention', r] })),
   };
+  const nowMs = Date.parse(input.now);
+  const accounts: StatusLineView['accounts'] = connected.map((x) => {
+    const f = freshness.find((y) => y.channelAccountId === x.channelAccountId);
+    const row = (input.freshness ?? []).find((y) => y.channelAccountId === x.channelAccountId);
+    const age = row?.oldestAt ? Math.max(0, Math.round((nowMs - Date.parse(row.oldestAt)) / 1000)) : null;
+    const data: StatusData | null = f && row ? {
+      text: row.unread > 0 || age === null ? t.unreadShort(row.unread) : t.dataAge(ageText(age, m)),
+      level: f.level, levelText: f.levelText, tone: f.tone, effect: f.effect, detail: f.detail,
+    } : null;
+    const shadow = x.writeMode !== 'LIVE';
+    return {
+      channelAccountId: x.channelAccountId, label: accountText(x, connected, m),
+      modeText: input.tenantStop ? null : shadow ? t.accountShadow : t.mode.sending,
+      tone: input.tenantStop ? 'off' : shadow ? 'shadow' : 'ok', target: shadow ? ['shadow'] : ['channels'], data,
+    };
+  });
+  // Сводка телефона: режим (тень — словами записи аккаунта), остановки всегда, внимание — когда есть
+  const modeSummary = mode.kind === 'SHADOW' ? t.accountShadow : mode.text;
+  const worst = [mode.tone, stops.tone, attention.tone, ...freshness.map((x) => x.tone)].reduce((w, x) => (TONE_RANK[x] > TONE_RANK[w] ? x : w), 'off' as Tone);
+  const summary = { text: [modeSummary, stops.text, ...(a.any > 0 ? [attention.text] : [])].join(' · '), tone: worst };
+  return { worldId: input.worldId, mode, stops, freshness, attention, accounts, summary };
 }
 
 /**
