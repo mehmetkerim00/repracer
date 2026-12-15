@@ -65,10 +65,11 @@ export interface ConsoleConfig {
   /** Шаг 44 [Р-180]: промышленный профиль — поднимается ТОЛЬКО с настоящим поставщиком identity */
   profile: 'production' | 'default';
   /**
-   * Шаг 53 (OWASP A04): ограничение частоты запросов на клиента в минуту. `trustProxy` — адрес анонима из `X-Forwarded-For`:
-   * включается только за своим прокси (профиль production), иначе аноним выбирал бы себе адрес сам
+   * Шаг 53 (OWASP A04): ограничение частоты запросов на клиента в минуту. Шаг 218: источник адреса клиента — явно
+   * (`REPRACER_CONSOLE_CLIENT_ADDRESS`): socket — адрес сокета, cloudflare — только `CF-Connecting-IP` (пилот за туннелем), proxy —
+   * последний адрес `X-Forwarded-For`, дописанный нашим Caddy (промышленный профиль)
    */
-  rateLimit: { authorizedPerMinute: number; anonymousPerMinute: number; trustProxy: boolean };
+  rateLimit: { authorizedPerMinute: number; anonymousPerMinute: number; clientAddress: ClientAddressSource };
   /**
    * Р-127: отметка во внешнем сервисе. Консоль — такой же разворачиваемый процесс, как планировщик: остановившуюся
    * консоль публичного демо не заметит НИКТО, кроме посетителя, который просто уйдёт. Выключение — только явное.
@@ -204,7 +205,7 @@ export function loadConsoleConfig(env: Env = process.env, read: (path: string) =
     rateLimit: {
       authorizedPerMinute: intFromEnv(env, 'REPRACER_CONSOLE_RATE_AUTHORIZED', 600, 10, 100_000),
       anonymousPerMinute: intFromEnv(env, 'REPRACER_CONSOLE_RATE_ANONYMOUS', 120, 10, 100_000),
-      trustProxy: env.REPRACER_CONSOLE_TRUST_PROXY === 'on',
+      clientAddress: clientAddressSourceOf(env),
     },
   };
 }
@@ -226,4 +227,20 @@ function demoTimeZoneOf(raw: string | undefined): string | null {
   if (raw === undefined || raw.trim() === '') return null;
   if (!/^(UTC|[A-Z][A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2})$/.test(raw.trim())) throw new ConfigError(`REPRACER_CONSOLE_DEMO_TIME_ZONE must be an IANA time zone, got ${raw}`);
   return raw.trim();
+}
+
+/** Шаг 218: источник адреса клиента для ограничения частоты */
+export type ClientAddressSource = 'socket' | 'cloudflare' | 'proxy';
+
+/**
+ * Шаг 218 (P0 владельца): источник адреса клиента. Прежняя `REPRACER_CONSOLE_TRUST_PROXY=on` доверяла ПЕРВОМУ адресу `X-Forwarded-For`,
+ * а его выбирает клиент; старая настройка не работает молча — отказ при старте своей причиной.
+ */
+export function clientAddressSourceOf(env: Readonly<Record<string, string | undefined>>): ClientAddressSource {
+  if (env.REPRACER_CONSOLE_TRUST_PROXY !== undefined) {
+    throw new ConfigError('CONFIG_INVALID: REPRACER_CONSOLE_TRUST_PROXY is replaced by REPRACER_CONSOLE_CLIENT_ADDRESS (socket, cloudflare or proxy) — the first X-Forwarded-For address is chosen by the client (step 218)');
+  }
+  const v = env.REPRACER_CONSOLE_CLIENT_ADDRESS ?? 'socket';
+  if (v !== 'socket' && v !== 'cloudflare' && v !== 'proxy') throw new ConfigError('CONFIG_INVALID: REPRACER_CONSOLE_CLIENT_ADDRESS must be socket, cloudflare or proxy');
+  return v;
 }

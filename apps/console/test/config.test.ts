@@ -76,3 +76,18 @@ test('step 164: the slow request threshold — 2 s by default, off only explicit
   assert.equal(slowRequestMsOf('500'), 500);
   for (const bad of ['2s', '50', '0', '-1', '1.5', '700000']) assert.throws(() => slowRequestMsOf(bad), /REPRACER_SLOW_REQUEST_MS/, bad);
 });
+
+/**
+ * Шаг 218 (P0 владельца): источник адреса клиента для ограничения частоты называется явно. Прежняя `REPRACER_CONSOLE_TRUST_PROXY=on`
+ * доверяла первому адресу `X-Forwarded-For`, а его выбирает клиент; старая настройка не должна продолжить работать молча — отказ при
+ * старте своей причиной.
+ */
+test('step 218: the client address source is explicit — socket by default, cloudflare or proxy by name; the old trust-proxy switch refuses to start', () => {
+  assert.equal(loadConsoleConfig(base, read).rateLimit.clientAddress, 'socket');
+  assert.equal(loadConsoleConfig({ ...base, REPRACER_CONSOLE_CLIENT_ADDRESS: 'cloudflare' }, read).rateLimit.clientAddress, 'cloudflare');
+  assert.equal(loadConsoleConfig({ ...base, REPRACER_CONSOLE_CLIENT_ADDRESS: 'proxy' }, read).rateLimit.clientAddress, 'proxy');
+  assert.throws(() => loadConsoleConfig({ ...base, REPRACER_CONSOLE_CLIENT_ADDRESS: 'x-forwarded-for' }, read), /CONFIG_INVALID: REPRACER_CONSOLE_CLIENT_ADDRESS must be socket, cloudflare or proxy/);
+  for (const v of ['on', 'off']) {
+    assert.throws(() => loadConsoleConfig({ ...base, REPRACER_CONSOLE_TRUST_PROXY: v }, read), /CONFIG_INVALID: REPRACER_CONSOLE_TRUST_PROXY is replaced by REPRACER_CONSOLE_CLIENT_ADDRESS/);
+  }
+});

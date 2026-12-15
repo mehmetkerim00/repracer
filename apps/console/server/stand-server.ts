@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { DEFAULT_SCHEDULED_RECOMPUTE_SECONDS, systemClock } from '@repracer/channel-port';
 import type { TenantWorldIndex } from './tenant-worlds.ts';
-import { slowRequestMsOf } from './config.ts';
+import { slowRequestMsOf, type ClientAddressSource } from './config.ts';
 import { createServer, type ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { buildInfoFromEnv, ConfigError, createHeartbeat, secretFromEnv, type BuildInfo } from '@repracer/service-runtime';
 import { fileURLToPath } from 'node:url';
 import {
@@ -2421,8 +2422,11 @@ function send(res: ServerResponse, r: ApiResponse, route = '', method = 'GET'): 
  */
 /**
  * Шаг 53 (OWASP A04, самопроверка шага 52): ограничение частоты запросов консоли — страница, API и Inbound API идут через этот слой.
- * Скользящее окно в минуту на АДРЕС клиента. За прокси адрес — первый в `X-Forwarded-For`, только если это разрешено (`trustProxy`):
- * иначе все анонимы делили бы адрес прокси, а доверять заголовку без прокси — значит дать анониму выбирать себе адрес.
+ * Скользящее окно в минуту на АДРЕС клиента. Шаг 218 (P0 владельца): источник адреса назван явно (`clientAddress`). `socket` — адрес
+ * сокета (стенд, локальный запуск). `cloudflare` — только `CF-Connecting-IP`, его ставит край Cloudflare, а консоль за туннелем видит
+ * один сокет cloudflared; `X-Forwarded-For` клиент присылает сам, и прежний ключ по его ПЕРВОМУ адресу давал клиенту выбирать себе
+ * счётчик. `proxy` — ПОСЛЕДНИЙ адрес цепочки `X-Forwarded-For`, его дописал наш Caddy (промышленный профиль). Нет заголовка или он не
+ * адрес — сокет.
  *
  * Шаг 54 (ревью шага 53, находки 1–2): ключ — только адрес, а не отпечаток заголовка Authorization. Заголовок до проверки входа
  * ничего не доказывает: выдуманный токен на каждый запрос давал новый счётчик, и предел не действовал вовсе. Запрос с заголовком
@@ -2430,12 +2434,28 @@ function send(res: ServerResponse, r: ApiResponse, route = '', method = 'GET'): 
  * (вытесняется давно молчавший), просроченные убирает таймер, а не запрос — у атакующего нет способа сделать запрос дорогим.
  * Процессный счётчик: у нескольких реплик свой у каждой — поэтому реплика одна, и это держит страж конфигурации (шаг 54, п. 3)
  */
+/** Шаг 218: адрес клиента из доверенного источника; заголовок, присланный клиентом, нового клиента не создаёт */
+export function clientAddressOf(source: ClientAddressSource, headers: Record<string, string | string[] | undefined>, remoteAddress: string | undefined): string {
+  const socket = remoteAddress ?? 'unknown';
+  if (source === 'cloudflare') {
+    const cf = typeof headers['cf-connecting-ip'] === 'string' ? headers['cf-connecting-ip'].trim() : '';
+    return isIP(cf) ? cf : socket;
+  }
+  if (source === 'proxy') {
+    const chain = typeof headers['x-forwarded-for'] === 'string' ? headers['x-forwarded-for'].split(',').map((x) => x.trim()).filter(Boolean) : [];
+    const last = chain[chain.length - 1] ?? '';
+    return isIP(last) ? last : socket;
+  }
+  return socket;
+}
+
 export interface RateLimitConfig {
   /** Запросов в минуту на адрес, если запрос предъявляет вход (токен или ключ Inbound API) */
   authorizedPerMinute: number;
   /** Запросов в минуту на адрес без входа (страница, гость демо до входа) */
   anonymousPerMinute: number;
-  trustProxy: boolean;
+  /** Шаг 218: откуда адрес клиента — сокет, край Cloudflare или наш прокси */
+  clientAddress: ClientAddressSource;
   now?: () => number;
   /** Предел числа адресов в памяти; по умолчанию 20 000 */
   maxClients?: number;
@@ -2465,8 +2485,7 @@ export function createRateLimiter(config: RateLimitConfig) {
   timer.unref();
   const check = (headers: Record<string, string | string[] | undefined>, remoteAddress: string | undefined): { ok: true } | { ok: false; retryAfterSeconds: number } => {
     const auth = typeof headers.authorization === 'string' && headers.authorization.length > 0;
-    const forwarded = typeof headers['x-forwarded-for'] === 'string' ? headers['x-forwarded-for'].split(',')[0]!.trim() : '';
-    const address = clientKeyOf(config.trustProxy && forwarded ? forwarded : (remoteAddress ?? 'unknown'));
+    const address = clientKeyOf(clientAddressOf(config.clientAddress, headers, remoteAddress));
     /**
      * Шаг 55 (ревью шага 54, находка 4): у адреса ДВА счётчика — без входа и с заголовком входа. Общий счётчик ломал офис за одним NAT:
      * вкладка экрана заданий выбирала анонимный предел адреса, и перезагрузка страницы любым сотрудником получала 429. Выдуманные токены

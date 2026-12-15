@@ -55,7 +55,8 @@ services:
     environment:
       REPRACER_PROFILE: production
       # Шаг 53: консоль стоит за Caddy профиля — адрес клиента для ограничения частоты берётся из X-Forwarded-For
-      REPRACER_CONSOLE_TRUST_PROXY: "on"
+      # Шаг 218: за нашим Caddy адрес клиента — последний в X-Forwarded-For (его дописал Caddy)
+      REPRACER_CONSOLE_CLIENT_ADDRESS: proxy
       REPRACER_CONSOLE_OIDC_ISSUER: ${REPRACER_CONSOLE_OIDC_ISSUER:?set REPRACER_CONSOLE_OIDC_ISSUER (Р-180)}
       REPRACER_CONSOLE_OIDC_AUDIENCE: ${REPRACER_CONSOLE_OIDC_AUDIENCE:?set REPRACER_CONSOLE_OIDC_AUDIENCE (Р-180)}
       REPRACER_CONSOLE_OIDC_JWKS_URL: ${REPRACER_CONSOLE_OIDC_JWKS_URL:?set REPRACER_CONSOLE_OIDC_JWKS_URL (Р-180)}

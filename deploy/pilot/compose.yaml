@@ -86,7 +86,8 @@ services:
       # Пилот — не витрина: публичного демо на нём нет [Р-160]
       REPRACER_CONSOLE_PUBLIC_DEMO: "off"
       # Консоль видит только туннель: адрес клиента для ограничения частоты — из X-Forwarded-For, который ставит cloudflared
-      REPRACER_CONSOLE_TRUST_PROXY: "on"
+      # Шаг 218: за туннелем адрес клиента — только CF-Connecting-IP (X-Forwarded-For присылает клиент)
+      REPRACER_CONSOLE_CLIENT_ADDRESS: cloudflare
       REPRACER_MARKET_PROFILE: us
       REPRACER_CONSOLE_LOCALE: en
       # Шаг 176 [Р-256]: клиент пилота — только amazon.com; открыть другие каналы — решение владельца (README, §6а)
