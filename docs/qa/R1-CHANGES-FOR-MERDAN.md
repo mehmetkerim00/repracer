@@ -1,0 +1,63 @@
+# Console redesign, step R1: changes that need your approval
+
+**For:** Merdan (QA lead).
+**Status:** built on a branch, not in main and not on QA-A. Nothing here ships until you approve it.
+
+The owner approved a redesign specification for the seller console on 15 December 2026. Step R1 covers type, colour, the status
+line and wording. Most of R1 is new. The items below change things you already approved, so they wait for your answer.
+
+Please answer each item with **yes**, **no**, or **yes with a change**.
+
+## 1. Renamed terms
+
+The receipt ("Why this price") and the Protections screen used internal names for our checks. The new names say what each check does.
+
+| # | Where you see it | Before | After (EN) | DE | ES | FR |
+|---|---|---|---|---|---|---|
+| 1.1 | Receipt step; Protections, "Stopped by" | Input check | **Data checks** | Datenprüfung | Revisión de datos | Contrôle des données |
+| 1.2 | Receipt step | Plausibility anchors | **Sanity checks** | Plausibilitätsprüfung | Comprobaciones de coherencia | Contrôles de cohérence |
+| 1.3 | Receipt step; Protections, "Stopped by" | Price Gate | **Safety checks** | Sicherheitsprüfung | Controles de seguridad | Contrôles de sécurité |
+| 1.4 | Offers, column header | Effective floor | **Floor** | Untergrenze | Piso | Plancher |
+| 1.5 | Protections and Price changes, row link | Decision path | **Why this price** | Warum dieser Preis | Por qué este precio | Pourquoi ce prix |
+| 1.6 | Workspace cards on "All workspaces" | Interventions 7d | **removed** | — | — | — |
+
+Notes:
+- **1.3.** "Price Gate" no longer appears anywhere a seller can read it, in any language. The glossary check now fails the build if
+  the word "Gate" returns.
+- **1.4.** Hovering the header shows: "the highest of your minimum price, margin floor and break-even". The floor page keeps
+  "Effective floor", because the specification changes only the column header.
+- **1.5.** The receipt now has one name everywhere: "Why this price".
+- **1.6.** The two other figures stay on the card: Offers and Price checks 24h.
+- Sentences that used the old names now use the new ones. Examples: "Rejected by the safety checks", "prevented by your floor,
+  your bounds and the data checks".
+
+## 2. Field labels (your observation #13)
+
+| | Your #13 (step 198) | Proposed |
+|---|---|---|
+| Size | 14 px | 14 px (unchanged) |
+| Weight | Semibold (600) | Medium (500) |
+| Colour | Main text colour | Muted text colour |
+
+The specification asks for 13 px, medium and muted, so the label is quieter than the value it names. Our design system has no
+13 px size: the nearest sizes are 12 px and 14 px. We kept 14 px, so the size you approved in #13 does not change. Only the weight
+and the colour change.
+
+The muted colour passes the 4.5:1 contrast check in the light and the dark theme.
+
+## 3. Attention reasons on the status line (your observation #18)
+
+**Before.** The status line showed up to five reason links, for example "2 missing cost or fees".
+
+**After.** The status line shows one badge, "N things need you →". The badge opens Offers filtered to those offers.
+
+The names of the reasons do not change. They are the names from your #18 table. They now appear:
+- in the tooltip of the badge, each reason with its count;
+- on each row of the filtered Offers list;
+- in the Offers filter.
+
+## What we checked
+
+- Automated checks in all four languages: the new names are present, and no old name is left in any text.
+- The browser smoke test passes on every screen. It checks the field labels in light and dark mode, at 1440 px and 375 px.
+- Screenshots, before and after, will be attached to the R1 package.

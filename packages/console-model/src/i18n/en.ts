@@ -349,7 +349,7 @@ const values: Record<ValueKey, string> = {
   BUYBOX_PRICE: 'the Buy Box price', SUGGESTED_PRICE: 'the channel suggestion', OFFER_PRICE: 'an offer price', OFFER_SHIPPING: 'an offer shipping price', OFFER_TOTAL: 'an offer total', OBSERVED_AT: 'the observation time',
   GROSS: 'gross (VAT included)', NET: 'net (sales tax added at checkout)',
   OFFER_TOTAL_NOT_PRICE_PLUS_SHIPPING: 'offer total differs from price plus shipping', MORE_OFFERS_THAN_TOP_N: 'more offers than promised', BUYBOX_NOT_RANK_ONE_PRICE: 'Buy Box differs from rank 1',
-  INPUT: 'input check', GATE: 'Price Gate', DISPATCH: 'dispatch', DATABASE: 'database',
+  INPUT: 'data checks', GATE: 'safety checks', DISPATCH: 'dispatch', DATABASE: 'database',
   CHANNEL_MASS_SHIFT: 'mass price shift', UP: 'up', DOWN: 'down',
   PRICE_BASIS_MISMATCH: 'wrong price basis', TAX_ADDED: 'added on top', TAX_REMOVED: 'taken out',
   COST: 'unit cost', INTERNAL: 'other offers in the snapshot', CROSS_CHANNEL: 'the same EAN on another channel', HISTORY: 'price history', LAST_ACCEPTED: 'the last accepted snapshot',
@@ -428,7 +428,7 @@ const gaps: Record<GapCode, { what: string; why: string }> = {
   POSITION_STRATEGY: { what: 'Strategy “position in the ranking”', why: 'Not offered yet: it cannot be drafted or previewed.' },
   OMNIBUS_OUTSIDE_PRICES: { what: 'Prices set outside TMPrice', why: 'The 30-day window is built from our price history. A price set in the channel back office or before the offer was connected is not in it — a window that starts before our first price is “not verifiable”, not “correct”.' },
   OMNIBUS_TIME_ZONE_TO_VERIFY: { what: 'Storefront day boundary', why: 'Days are counted in the time zone of the storefront. For Kaufland de and at it is still being confirmed with Kaufland.' },
-  DANGEROUS_THRESHOLD: { what: 'Why “dangerous”', why: 'A proposal the Price Gate rejected that is more than 10% beyond the bound it broke. A smaller rejection is “Rejected”; a strategy target set to a bound is “Adjusted to limit”.' },
+  DANGEROUS_THRESHOLD: { what: 'Why “dangerous”', why: 'A proposal the safety checks rejected that is more than 10% beyond the bound it broke. A smaller rejection is “Rejected”; a strategy target set to a bound is “Adjusted to limit”.' },
 };
 
 export const en = {
@@ -503,7 +503,7 @@ export const en = {
         compliance: 'Evidence of your prior prices for discounts on EU storefronts (Omnibus).',
         products: 'Every offer with its price, bounds and strategy — one row per offer.',
         decisions: 'Every price decision, newest first; open one to see why the price is what it is.',
-        trace: 'One decision, step by step: the competitor snapshot, the checks, the strategy, the Price Gate and whether the price went to your store.',
+        trace: 'One decision, step by step: the competitor snapshot, the checks, the strategy, the safety checks and whether the price went to your store.',
         strategies: 'How prices are computed: your strategies, where they apply and a preview before anything is saved.',
         feed: 'Every price sent to a channel or held, and every decision behind it — open one to see why the price is what it is.',
         rejected: 'Changes your bounds rejected, blocked or adjusted to a limit — dangerous ones are shown separately.',
@@ -515,7 +515,7 @@ export const en = {
         // Шаг 145 (решение владельца по аудиту UX, «Your listings remain for sale»): что остановка НЕ делает — предложения продаются дальше по нынешним ценам; «listing» вне eBay запрещён глоссарием (K9) — «offers»
         stop: 'Stop price changes of the workspace, a channel account or a storefront. Your offers remain for sale.',
         costs: 'Minimum and maximum price of every offer and the unit costs behind its floor; open an offer to see where its floor comes from.',
-        protections: 'Price changes stopped by people, or prevented by your floor, your bounds and the input check.',
+        protections: 'Price changes stopped by people, or prevented by your floor, your bounds and the data checks.',
         channels: 'Your channel accounts — connection, stock updates, language and time zone — and the setup checklist until it is done.',
       },
       brand: 'tmprice',
@@ -545,11 +545,9 @@ export const en = {
       maximizeTable: 'Maximize the table', restoreTable: 'Restore the table',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Resize the column “${name}”`, resetColumns: 'Reset column widths',
-      metrics: { offers: 'Offers', decisions: 'Price checks 24h', interventions: 'Interventions 7d',
+      metrics: { offers: 'Offers', decisions: 'Price checks 24h',
         // Шаг 193 (п. 2): число — проверки цены с повторами [Р-241]; Overview считает строки журнала решений
         checksHint: 'Every price check of the last 24 hours, repeats included. Overview counts decisions in the price journal, so its number is smaller.' },
-      counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
-        `Offers ${scopes} · decisions (24 h) ${decisionsLastDay} · interventions (7 days) ${interventionsLastWeek}`,
       diverged: (n: number) => `scenario differs from its expectations: ${n}`,
       activeStops: (n: number) => `stops ${n}`,
       activeHalts: (n: number) => `halts ${n}`,
@@ -1433,7 +1431,7 @@ export const en = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Offers by status', total: 'Total', on: 'On', applying: 'In progress', stopped: 'Stopped', off: 'Off', ofWorkspace: (n: number) => `of ${n} in the workspace` },
       clock: (now: string) => `Simulated time: ${now}.`,
-      columns: { margin: 'Margin', health: 'Health', number: 'Row number (#)', unit: 'Offer', current: 'Current price', floor: 'Effective floor', ceiling: 'Maximum price', strategy: 'Strategy', enabled: 'On', applying: 'In progress', lastChange: 'Last change', nextCheck: 'Next check', channel: 'Issues from the channel', status: 'Status', bbHolder: 'Buy Box holder', bbPrice: 'Buy Box price', bbGap: 'Gap', bbShare: 'Buy Box share (7 days)', actions: 'Actions' },
+      columns: { margin: 'Margin', health: 'Health', number: 'Row number (#)', unit: 'Offer', current: 'Current price', floor: 'Floor', ceiling: 'Maximum price', strategy: 'Strategy', enabled: 'On', applying: 'In progress', lastChange: 'Last change', nextCheck: 'Next check', channel: 'Issues from the channel', status: 'Status', bbHolder: 'Buy Box holder', bbPrice: 'Buy Box price', bbGap: 'Gap', bbShare: 'Buy Box share (7 days)', actions: 'Actions' },
       // Шаг 96 (А6): у пилюли «снят с публикации» — короткое «что делать»
       whatToDo: 'What to do',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
@@ -1451,6 +1449,7 @@ export const en = {
       // «Item ID» Walmart и eBay — нет: «item» в глоссарии K9 — запрещённый синоним товара и предложения
       productId: (channel: string, ref: string, gtin: string | null) => [ref ? `${({ AMAZON: 'ASIN', WALMART: 'Walmart ID', EBAY: 'eBay ID', KAUFLAND: 'Kaufland ID' } as Record<string, string>)[channel] ?? 'Product ID'} ${ref}` : '', gtin ? `EAN ${gtin}` : ''].filter(Boolean).join(' · '),
       competitorBadge: 'competitor data',
+      floorHint: 'the highest of your minimum price, margin floor and break-even',
       why: 'Why this price', bounds: 'Bounds and floor', noDecisions: 'No decisions yet', moreActions: 'More actions for this offer', enable: 'Enable',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
@@ -1716,7 +1715,7 @@ export const en = {
       dangerousBadge: 'dangerous change', limitNote: (text: string) => `Cannot be explained further: ${text}`,
       status: { OK: 'passed', STOP: 'stopped', WARN: 'with remarks', SKIPPED: 'not needed', UNKNOWN: 'no data' },
       marks: { PASS: '✓ passed', FAIL: '✗ failed', SKIPPED: '– skipped', NOT_RUN: '· not checked', INFO: '•' },
-      titles: { SNAPSHOT: 'Competitor snapshot', SANITY: 'Input check', ANCHORS: 'Plausibility anchors', STRATEGY: 'Strategy', GATE: 'Price Gate', WRITE_SHADOW: 'Not sent (shadow mode)', WRITE: 'Sending to your store', CHANNEL: 'Channel confirmation' },
+      titles: { SNAPSHOT: 'Competitor snapshot', SANITY: 'Data checks', ANCHORS: 'Sanity checks', STRATEGY: 'Strategy', GATE: 'Safety checks', WRITE_SHADOW: 'Not sent (shadow mode)', WRITE: 'Sending to your store', CHANNEL: 'Channel confirmation' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число
       checkedSince: (n: number, when: string) => `Same state on ${n} more ${n === 1 ? 'check' : 'checks'}, last ${when}`,
       checkedBefore: (n: number) => `After ${n} ${n === 1 ? 'check' : 'checks'} with no change of state`,
@@ -1731,9 +1730,9 @@ export const en = {
       source: 'Source', observed: 'Observed', readingAge: 'Age at the decision', ageValue: (min: number) => (min < 1 ? 'under a minute' : `${min} min`),
       ageQuiet: (min: number) => `${min} min — older than 15 minutes: such a reading serves only a raise step while the Buy Box is yours`,
       snapshotRef: 'Full market snapshot (kept 18 months)', refUntil: (when: string) => `kept until ${when}`, refExpired: 'reference expired',
-      sanityMissing: 'The input check result was not stored with the snapshot',
+      sanityMissing: 'The result of the data checks was not stored with the snapshot',
       warning: 'Warning',
-      sanityTitle: (_ruleset: string) => 'Input check',
+      sanityTitle: (_ruleset: string) => 'Data checks',
       sanityAccepted: (checks: number, warnings: number) => `Snapshot accepted: ${checks} rules checked${warnings ? `, ${warnings} warnings` : ''}`,
       anchorNotRun: 'not checked: the check stopped earlier', anchorPassed: 'passed',
       assignedHow: 'How it was assigned', assignedByDefault: (account: string, who: string, when: string) => `By the default rule of ${account}, set by ${who}, ${when}`,
@@ -1779,8 +1778,8 @@ export const en = {
       summary: (s: { dangerous: number; adjusted: number; rejected: number; unresolvable: number; limiterHolds: number; stops: number; inputRejects: number; halts: number }) =>
         `Adjusted to limit: ${s.adjusted} · rejected: ${s.rejected} (dangerous, over 10% beyond a bound: ${s.dangerous}) · bound not computable: ${s.unresolvable} · step and frequency limits: ${s.limiterHolds} · stopped by a person: ${s.stops} · rejected snapshots: ${s.inputRejects} · storefront halts: ${s.halts}`,
       // Шаг 68 (K10): пустой экран объясняет, что значит пустота и когда здесь что-то появится
-      none: 'Nothing was adjusted, rejected or blocked in the last 7 days. Every time a bound, a person or the input check adjusts, rejects or blocks a price, it appears here with the reason.',
-      kinds: { GATE: 'Price Gate', STRATEGY_CAP: 'Strategy capped at a bound', WRITE_RECHECK: 'Recheck at dispatch', STOP: 'Stopped by a person', INPUT: 'Input check', HALT: 'Storefront halt' },
+      none: 'Nothing was adjusted, rejected or blocked in the last 7 days. Every time a bound, a person or the data checks adjust, reject or block a price, it appears here with the reason.',
+      kinds: { GATE: 'Safety checks', STRATEGY_CAP: 'Strategy capped at a bound', WRITE_RECHECK: 'Recheck at dispatch', STOP: 'Stopped by a person', INPUT: 'Data checks', HALT: 'Storefront halt' },
       dangerousMark: 'dangerous',
       // Шаг 96.2: одна пилюля состояния, одна история цены, короткая причина с чипом «×N · период», счётчики чипами, фильтр по причине
       stateColumn: 'State', historyColumn: 'Price', historyLegend: 'was → wanted → set',
@@ -1792,7 +1791,7 @@ export const en = {
       // решение владельца по G2: одно значение у всех строк страницы — фразой в подписи таблицы, а не колонкой
       uniformState: 'Every row below:', uniformReason: (category: string) => `Reason of every row below: ${category}`, eachRepeat: (chip: string) => `${chip} each`,
       columns: { when: 'When', where: 'Where', kind: 'Stopped by', proposed: 'Proposed', before: 'Before', change: 'Change', limit: 'Bound', deviation: 'Beyond bound', reason: 'Reason' },
-      path: 'Decision path',
+      path: 'Why this price',
       limitMin: (amount: string) => `your minimum price ${amount}`, limitFloor: (amount: string) => `minimum-margin floor ${amount}`, limitClearance: (amount: string) => `clearance floor ${amount}`, limitMax: (amount: string) => `your maximum price ${amount}`,
       productRef: (marketplace: string, ref: string) => `${marketplace} · product ${ref}`,
     },
@@ -2109,7 +2108,7 @@ export const en = {
       whoStopped: 'Who stopped what — Stop pricing',
       otherTitle: (phrase: string) => `Also rejected, blocked or adjusted to a limit ${phrase}`,
       pageOf: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
-      rulesNone: (phrase: string) => `Nothing else was rejected, blocked or adjusted to a limit ${phrase}. Every time a bound, the input check or a storefront halt rejects, blocks or adjusts a price, it appears here with the reason.`,
+      rulesNone: (phrase: string) => `Nothing else was rejected, blocked or adjusted to a limit ${phrase}. Every time a bound, the data checks or a storefront halt rejects, blocks or adjusts a price, it appears here with the reason.`,
     },
     /** Шаг 96: период экранов — 24 часа, 7 и 30 дней или свой диапазон дат в поясе пространства */
     period: {
@@ -2346,7 +2345,7 @@ export const en = {
       // Шаг 96.2: «как удержано» — свойство секции, одной фразой; строка отмечает только вид, который отличается от остальных
       floorCaption: { CAPPED: 'Each hold set the price to your floor.', HELD: 'Each hold kept the price unchanged at your floor.', MIXED: 'Each hold set the price to your floor; rows marked “kept unchanged” kept it there.' },
       floorColumns: { when: 'When', offer: 'Offer', kind: 'Held how', target: 'Strategy wanted', floor: 'Floor', below: 'Cheaper by', reason: 'Reason' },
-      gateTitle: 'Rejected by the Price Gate (normally none)',
+      gateTitle: 'Rejected by the safety checks (normally none)',
       headline: (n: number, phrase: string) => `Your bounds stopped ${n} dangerous ${n === 1 ? 'change' : 'changes'} ${phrase}`,
       period: (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`,
       prevented: 'Distance to the bound, in total', worst: 'Furthest beyond a bound', byUnit: 'By offer', byBound: 'By bound', none: 'None in this period.',
@@ -2429,7 +2428,7 @@ export const en = {
       humanTitle: 'Stop by a person',
       humanIntro: 'Stops ALL price changes without exceptions — fixed and margin prices too. A stop of the whole workspace also covers channel accounts connected later. Only a person with a note can resume it.',
       systemTitle: 'Storefront halts by the system',
-      systemIntro: 'The input check halts only competitor-derived prices when a storefront delivers broken data. A fresh sample releases it automatically where the channel allows polling; on Amazon there is no competitor polling, so only a person releases it.',
+      systemIntro: 'The data checks halt only competitor-derived prices when a storefront delivers broken data. A fresh sample releases the halt automatically where the channel allows polling; on Amazon there is no competitor polling, so only a person releases it.',
       distrustTitle: 'Channel distrusted by the system',
       distrustIntro: 'The channel does not apply our numbers as we send them — for example it added tax to a price that already includes it. A fixed price would take the same broken path, so ALL prices and the channel price threshold are held. Only a person with the right, two-factor authentication (2FA) and a note releases it.',
       activeDistrusts: 'Active distrusts', distrustHistory: 'Released distrusts', releaseDistrust: 'Trust again',

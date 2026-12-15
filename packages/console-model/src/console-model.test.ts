@@ -337,7 +337,8 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     // Шаг 139 (Р-252): «corrected» — не статус цены: цель на границе — Adjusted to limit, отказ Gate — Rejected (BUG-03)
     { pattern: /\bcorrected\b/i, use: 'Adjusted to limit (the price became the bound) or Rejected (the price did not change)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
-    { pattern: /(?<!Price )\bGate\b/, use: 'the final price check (Price Gate — only as the name of the receipt step)' },
+    // Шаг R1c [Мердан] (спека 1.4): «Price Gate» → «Safety checks»; «Gate» в тексте продавца — нигде, и в имени станции тоже
+    { pattern: /\bGate\b/, use: 'safety checks (the receipt step: Safety checks)' },
     // Шаг 191 (отчёт Мердана 2 декабря, B): одно имя второго фактора на всех экранах и в письмах
     { pattern: /\bsecond[- ]factor\b/i, use: 'two-factor authentication (2FA)' },
   ],
@@ -360,7 +361,8 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /\b(?!TMPrice\b|tmprice\b)[Tt]\.?[Mm]\.? ?[Pp][Rr][Ii][Cc][Ee]\b/, use: 'TMPrice (das Wortzeichen tmprice ist klein geschrieben)' },
     { pattern: /\bkorrigiert\b/, use: 'An die Grenze angepasst oder Abgelehnt (Р-252)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
-    { pattern: /(?<!Price )\bGate\b/, use: 'abschließende Preisprüfung (Price Gate — nur als Name des Schritts der Quittung)' },
+    // Шаг R1c [Мердан] (спека 1.4): «Price Gate» → «Sicherheitsprüfung»
+    { pattern: /\bGate\b/, use: 'Sicherheitsprüfung (Schritt der Quittung: Sicherheitsprüfung)' },
     { pattern: /zweite[nmrs]? Faktor/i, use: 'Zwei-Faktor-Authentifizierung (2FA)' },
   ],
   // Шаг 98 [Р-223]: испанский и французский — тот же глоссарий (docs/console-glossary.md, раздел «Испанский и французский»)
@@ -373,7 +375,8 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /\bcostes?\b/i, use: 'costo (español de los vendedores de EE. UU.)' },
     { pattern: /\bcorregid[oa]s?\b|\bcorrigi(?:ó|eron)/i, use: 'Ajustado al límite o Rechazado (Р-252)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
-    { pattern: /(?<!Price )\bGate\b/, use: 'revisión final del precio (Price Gate — solo como nombre del paso del recibo)' },
+    // Шаг R1c [Мердан] (спека 1.4): «Price Gate» → «Controles de seguridad»
+    { pattern: /\bGate\b/, use: 'controles de seguridad (paso del recibo: Controles de seguridad)' },
     { pattern: /segundo factor/i, use: 'autenticación de dos factores (2FA)' },
     { pattern: /\brepracer\b/i, use: 'TMPrice' },
     { pattern: /\bprice ?trail\b/i, use: 'TMPrice' },
@@ -387,7 +390,8 @@ export const GLOSSARY_FORBIDDEN: Readonly<Record<'en' | 'de' | 'es' | 'fr', Read
     { pattern: /snapshots?|instantan[ée]s?/i, use: 'données de la concurrence' },
     { pattern: /\bcorrig(?:ée?s?)(?![a-zà-ÿ])/i, use: 'Ajusté à la limite ou Rejeté (Р-252)' },
     // Шаг 174 (QA-A Testing 2.0, BUG-02): «Gate» — внутреннее имя; продавцу — «final price check» словами. «Price Gate» — только имя станции квитанции
-    { pattern: /(?<!Price )\bGate\b/, use: 'contrôle final du prix (Price Gate — seulement comme nom de l’étape du reçu)' },
+    // Шаг R1c [Мердан] (спека 1.4): «Price Gate» → «Contrôles de sécurité»
+    { pattern: /\bGate\b/, use: 'contrôles de sécurité (étape du reçu : Contrôles de sécurité)' },
     { pattern: /second facteur/i, use: 'authentification à deux facteurs (2FA)' },
     { pattern: /\brepracer\b/i, use: 'TMPrice' },
     { pattern: /\bprice ?trail\b/i, use: 'TMPrice' },
@@ -496,13 +500,14 @@ test('шаг 69 (K9), шаг 98 (Р-223): словари EN, DE, ES и FR гов
   assert.equal(es('corrija el stock en la fuente'), 0);
   for (const bad of ['Les plus petits sont « corrigés »', 'arrêtés ou corrigés', 'un prix corrigé']) assert.equal(fr(bad), 1, bad);
   assert.equal(fr('corrigez le stock dans la source'), 0);
-  // Шаг 174 (BUG-02): голое «Gate» — нет ни на одном языке; «Price Gate» как имя станции квитанции — да
+  // Шаг 174 (BUG-02): голое «Gate» — нет ни на одном языке; шаг R1c [Мердан] (спека 1.4): «Price Gate» — тоже нет, станция квитанции — «Safety checks»
   assert.equal(en('rejected by Gate 3'), 1);
   assert.equal(de('vom Gate abgelehnt'), 1);
   assert.equal(de('die exakte Gate-Berechnung'), 1);
   assert.equal(es('rechazados por el Gate'), 1);
   assert.equal(fr('Après Gate'), 1);
-  for (const lang of ['en', 'de', 'es', 'fr'] as const) assert.equal(glossaryViolations(lang, ['Price Gate', 'the Price Gate rejected it']).length, 0, `${lang}: «Price Gate» is the step name`);
+  for (const lang of ['en', 'de', 'es', 'fr'] as const) assert.equal(glossaryViolations(lang, ['Price Gate', 'the Price Gate rejected it']).length, 2, `${lang}: «Price Gate» is no longer a step name`);
+  for (const [lang, ok] of [['en', 'Safety checks'], ['de', 'Sicherheitsprüfung'], ['es', 'Controles de seguridad'], ['fr', 'Contrôles de sécurité']] as const) assert.equal(glossaryViolations(lang, [ok]).length, 0, `${lang}: «${ok}»`);
   for (const lang of ['en', 'de', 'es', 'fr'] as const) {
     const texts = dictionaryTexts(readFileSync(new URL(`./i18n/${lang}.ts`, import.meta.url), 'utf8'));
     assert.ok(texts.length > 1000, `${lang}: тексты словаря прочитаны — ${texts.length}`);
@@ -625,7 +630,7 @@ test('step 84: the shadow summary as «metric — value» says what the sentence
  * не переводит, и французские слова, которые пишутся так же); новая непереведённая строка — красная сборка
  */
 const SAME_AS_ENGLISH: Readonly<Record<'es' | 'fr', readonly string[]>> = {
-  es: ['Price Gate', 'Kaufland', 'Amazon', 'eBay', 'Otto', 'Walmart', 'Kaufland Smart Pricing', 'Demo', 'Deutsch', 'English', 'Español', 'Français',
+  es: ['Kaufland', 'Amazon', 'eBay', 'Otto', 'Walmart', 'Kaufland Smart Pricing', 'Demo', 'Deutsch', 'English', 'Español', 'Français',
     'tmprice', 'TMPrice', 'Omnibus', 'Ad', 'Op', 'Buy Box', 'amazon.de', 'amazon.com', 'ebay.de', 'ebay.com', 'walmart.com',
     // Шаг 99: код SKU — как в глоссарии, во всех языках; шаг 104: форматы файла
     'SKU', 'CSV', 'XLSX',
@@ -635,7 +640,7 @@ const SAME_AS_ENGLISH: Readonly<Record<'es' | 'fr', readonly string[]>> = {
     'Kaufland, Buy Box', 'Walmart, Buy Box',
     // Шаг 191 (E1): счётчик «Total» Offers — испанское слово, которое пишется так же
     'Total'],
-  fr: ['Price Gate', 'Kaufland', 'Amazon', 'eBay', 'Otto', 'Walmart', 'Kaufland Smart Pricing', 'Deutsch', 'English', 'Español', 'Français',
+  fr: ['Kaufland', 'Amazon', 'eBay', 'Otto', 'Walmart', 'Kaufland Smart Pricing', 'Deutsch', 'English', 'Español', 'Français',
     'tmprice', 'TMPrice', 'Omnibus', 'Ad', 'Op', 'Buy Box', 'amazon.de', 'amazon.com', 'ebay.de', 'ebay.com', 'walmart.com', 'SKU', 'CSV', 'XLSX',
     // Французские слова, которые пишутся так же
     'position', 'active', 'Stock', 'stock', 'Protections', 'Menu', 'Note', 'Sources', 'Source', 'Mode', 'urgent', 'attention', 'Attention', 'Type', 'Versions',

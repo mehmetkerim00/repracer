@@ -333,7 +333,7 @@ const values: Record<ValueKey, string> = {
   BUYBOX_PRICE: 'der Buy-Box-Preis', SUGGESTED_PRICE: 'der Preisvorschlag des Kanals', OFFER_PRICE: 'ein Angebotspreis', OFFER_SHIPPING: 'ein Versandpreis', OFFER_TOTAL: 'ein Angebotsgesamtpreis', OBSERVED_AT: 'der Beobachtungszeitpunkt',
   GROSS: 'brutto (inkl. USt.)', NET: 'netto (Sales Tax an der Kasse)',
   OFFER_TOTAL_NOT_PRICE_PLUS_SHIPPING: 'Gesamtpreis ungleich Preis plus Versand', MORE_OFFERS_THAN_TOP_N: 'mehr Angebote als zugesagt', BUYBOX_NOT_RANK_ONE_PRICE: 'Buy Box ungleich Rang 1',
-  INPUT: 'Eingangsprüfung', GATE: 'Price Gate', DISPATCH: 'Versand', DATABASE: 'Datenbank',
+  INPUT: 'Datenprüfung', GATE: 'Sicherheitsprüfung', DISPATCH: 'Versand', DATABASE: 'Datenbank',
   CHANNEL_MASS_SHIFT: 'massenhafte Preisverschiebung', UP: 'nach oben', DOWN: 'nach unten',
   PRICE_BASIS_MISMATCH: 'falsche Preisbasis',
   TAX_ADDED: 'aufgeschlagen', TAX_REMOVED: 'abgezogen',
@@ -413,7 +413,7 @@ const gaps: Record<GapCode, { what: string; why: string }> = {
   POSITION_STRATEGY: { what: 'Strategie „Platz im Ranking“', why: 'Noch nicht verfügbar: Sie lässt sich weder entwerfen noch in der Vorschau prüfen.' },
   OMNIBUS_OUTSIDE_PRICES: { what: 'Preise außerhalb von TMPrice', why: 'Der 30-Tage-Zeitraum wird aus unserer Preishistorie gebildet. Ein Preis aus dem Kanal-Backoffice oder vor der Anbindung des Angebots fehlt darin — ein Zeitraum vor unserem ersten Preis ist „nicht prüfbar“, nicht „korrekt“.' },
   OMNIBUS_TIME_ZONE_TO_VERIFY: { what: 'Tagesgrenze der Storefront', why: 'Tage zählen in der Zeitzone der Storefront. Für Kaufland de und at wird sie noch mit Kaufland bestätigt.' },
-  DANGEROUS_THRESHOLD: { what: 'Warum „gefährlich“', why: 'Ein vom Price Gate abgelehnter Vorschlag, der mehr als 10 % jenseits der verletzten Grenze liegt. Eine kleinere Ablehnung heißt „Abgelehnt“; ein Strategieziel, das auf eine Grenze gesetzt wurde, heißt „An die Grenze angepasst“.' },
+  DANGEROUS_THRESHOLD: { what: 'Warum „gefährlich“', why: 'Ein von der Sicherheitsprüfung abgelehnter Vorschlag, der mehr als 10 % jenseits der verletzten Grenze liegt. Eine kleinere Ablehnung heißt „Abgelehnt“; ein Strategieziel, das auf eine Grenze gesetzt wurde, heißt „An die Grenze angepasst“.' },
 };
 
 export const de: Messages = {
@@ -479,7 +479,7 @@ export const de: Messages = {
         compliance: 'Nachweise Ihrer früheren Preise für Rabatte auf EU-Storefronts (Omnibus).',
         products: 'Jedes Angebot mit Preis, Grenzen und Strategie — eine Zeile pro Angebot.',
         decisions: 'Jede Preisentscheidung, die neueste zuerst; öffnen Sie eine, um zu sehen, warum der Preis so ist.',
-        trace: 'Eine Entscheidung Schritt für Schritt: Wettbewerbsdaten, Prüfungen, Strategie, Price Gate und ob der Preis an Ihren Shop ging.',
+        trace: 'Eine Entscheidung Schritt für Schritt: Wettbewerbsdaten, Prüfungen, Strategie, Sicherheitsprüfung und ob der Preis an Ihren Shop ging.',
         strategies: 'Wie Preise berechnet werden: Ihre Strategien, wo sie gelten, und eine Vorschau, bevor etwas gespeichert wird.',
         feed: 'Jeder Preis, der an einen Kanal ging oder zurückgehalten wurde, und jede Entscheidung dahinter — öffnen Sie eine, um zu sehen, warum der Preis so ist.',
         rejected: 'Änderungen, die Ihre Grenzen abgelehnt, blockiert oder an eine Grenze angepasst haben — gefährliche getrennt.',
@@ -490,7 +490,7 @@ export const de: Messages = {
         jobs: 'Massenvorgänge dieses Arbeitsbereichs: Fortschritt, Ergebnis und Dateien zum Herunterladen.',
         stop: 'Preisänderungen des Arbeitsbereichs, eines Kanalkontos oder einer Storefront stoppen. Ihre Angebote bleiben verkäuflich.',
         costs: 'Mindest- und Höchstpreis jedes Angebots und die Stückkosten hinter seiner Untergrenze; öffnen Sie ein Angebot, um zu sehen, woher seine Untergrenze kommt.',
-        protections: 'Preisänderungen, die Menschen gestoppt oder Ihre Untergrenze, Ihre Grenzen und die Eingangsprüfung verhindert haben.',
+        protections: 'Preisänderungen, die Menschen gestoppt oder Ihre Untergrenze, Ihre Grenzen und die Datenprüfung verhindert haben.',
         channels: 'Ihre Kanalkonten — Verbindung, Bestandsaktualisierungen, Sprache und Zeitzone — und die Einrichtungsliste, bis sie erledigt ist.',
       },
       brand: 'tmprice',
@@ -517,10 +517,8 @@ export const de: Messages = {
       maximizeTable: 'Tabelle maximieren', restoreTable: 'Tabelle wiederherstellen',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Breite der Spalte „${name}“ ändern`, resetColumns: 'Spaltenbreiten zurücksetzen',
-      metrics: { offers: 'Angebote', decisions: 'Preisprüfungen 24 h', interventions: 'Eingriffe 7 Tage',
+      metrics: { offers: 'Angebote', decisions: 'Preisprüfungen 24 h',
         checksHint: 'Jede Preisprüfung der letzten 24 Stunden, Wiederholungen eingeschlossen. Der Überblick zählt Entscheidungen im Preisjournal, seine Zahl ist daher kleiner.' },
-      counts: (scopes: number, decisionsLastDay: number, interventionsLastWeek: number) =>
-        `Angebote ${scopes} · Entscheidungen (24 h) ${decisionsLastDay} · Eingriffe (7 Tage) ${interventionsLastWeek}`,
       diverged: (n: number) => `Szenario weicht von seinen Erwartungen ab: ${n}`,
       activeStops: (n: number) => `Stopps ${n}`,
       activeHalts: (n: number) => `Anhaltungen ${n}`,
@@ -1384,6 +1382,7 @@ export const de: Messages = {
       // «Item ID» Walmart и eBay — нет: «item» в глоссарии K9 — запрещённый синоним товара и предложения
       productId: (channel: string, ref: string, gtin: string | null) => [ref ? `${({ AMAZON: 'ASIN', WALMART: 'Walmart-ID', EBAY: 'eBay-ID', KAUFLAND: 'Kaufland-ID' } as Record<string, string>)[channel] ?? 'Produkt-ID'} ${ref}` : '', gtin ? `EAN ${gtin}` : ''].filter(Boolean).join(' · '),
       competitorBadge: 'Wettbewerbsdaten',
+      floorHint: 'der höchste Wert aus Mindestpreis, Mindestmargen-Untergrenze und Gewinnschwelle',
       why: 'Warum dieser Preis', bounds: 'Grenzen und Untergrenze', noDecisions: 'Noch keine Entscheidungen', moreActions: 'Weitere Aktionen für dieses Angebot', enable: 'Aktivieren',
       // Шаг 148 (#27, UX-04, UX-05): пустое — словами; что добавить для включения; распродажа с истёкшей комиссией
       // Шаг 162 (#27): маржа без себестоимости — словами
@@ -1643,7 +1642,7 @@ export const de: Messages = {
       dangerousBadge: 'gefährliche Änderung', limitNote: (text: string) => `Nicht weiter erklärbar: ${text}`,
       status: { OK: 'bestanden', STOP: 'gestoppt', WARN: 'mit Hinweisen', SKIPPED: 'nicht nötig', UNKNOWN: 'keine Daten' },
       marks: { PASS: '✓ bestanden', FAIL: '✗ nicht bestanden', SKIPPED: '– übersprungen', NOT_RUN: '· nicht geprüft', INFO: '•' },
-      titles: { SNAPSHOT: 'Wettbewerbsdaten', SANITY: 'Eingangsprüfung', ANCHORS: 'Plausibilitätsanker', STRATEGY: 'Strategie', GATE: 'Price Gate', WRITE_SHADOW: 'Nicht gesendet (Schattenmodus)', WRITE: 'Übertragung an Ihren Shop', CHANNEL: 'Bestätigung des Kanals' },
+      titles: { SNAPSHOT: 'Wettbewerbsdaten', SANITY: 'Datenprüfung', ANCHORS: 'Plausibilitätsprüfung', STRATEGY: 'Strategie', GATE: 'Sicherheitsprüfung', WRITE_SHADOW: 'Nicht gesendet (Schattenmodus)', WRITE: 'Übertragung an Ihren Shop', CHANNEL: 'Bestätigung des Kanals' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число
       checkedSince: (n: number, when: string) => `Gleicher Zustand bei ${n} weiteren ${n === 1 ? 'Prüfung' : 'Prüfungen'}, zuletzt ${when}`,
       checkedBefore: (n: number) => `Nach ${n} ${n === 1 ? 'Prüfung' : 'Prüfungen'} ohne Zustandsänderung`,
@@ -1658,9 +1657,9 @@ export const de: Messages = {
       source: 'Quelle', observed: 'Beobachtet', readingAge: 'Alter bei der Entscheidung', ageValue: (min: number) => (min < 1 ? 'unter einer Minute' : `${min} Min.`),
       ageQuiet: (min: number) => `${min} Min. — älter als 15 Minuten: solche Wettbewerbsdaten dienen nur einem Anhebungsschritt, solange die Buy Box Ihnen gehört`,
       snapshotRef: 'Vollständige Wettbewerbsdaten (18 Monate aufbewahrt)', refUntil: (when: string) => `aufbewahrt bis ${when}`, refExpired: 'Verweis abgelaufen',
-      sanityMissing: 'Das Ergebnis der Eingangsprüfung wurde nicht mit den Wettbewerbsdaten gespeichert',
+      sanityMissing: 'Das Ergebnis der Datenprüfung wurde nicht mit den Wettbewerbsdaten gespeichert',
       warning: 'Hinweis',
-      sanityTitle: (_ruleset: string) => 'Eingangsprüfung',
+      sanityTitle: (_ruleset: string) => 'Datenprüfung',
       sanityAccepted: (checks: number, warnings: number) => `Wettbewerbsdaten angenommen: ${checks} Regeln geprüft${warnings ? `, ${warnings} Hinweise` : ''}`,
       anchorNotRun: 'nicht geprüft: die Prüfung endete vorher', anchorPassed: 'bestanden',
       assignedHow: 'Wie sie zugewiesen wurde', assignedByDefault: (account: string, who: string, when: string) => `Durch die Standardregel von ${account}, festgelegt von ${who}, ${when}`,
@@ -1703,8 +1702,8 @@ export const de: Messages = {
       headline: (adjusted: number, rejected: number, dangerous: number) => `Ihre Grenzen haben ${adjusted} ${adjusted === 1 ? 'Preis' : 'Preise'} an eine Grenze angepasst und ${rejected} ${rejected === 1 ? 'Vorschlag' : 'Vorschläge'} abgelehnt${dangerous > 0 ? `, davon ${dangerous} gefährlich` : ''}`,
       summary: (s: { dangerous: number; adjusted: number; rejected: number; unresolvable: number; limiterHolds: number; stops: number; inputRejects: number; halts: number }) =>
         `An die Grenze angepasst: ${s.adjusted} · abgelehnt: ${s.rejected} (gefährlich, mehr als 10 % jenseits einer Grenze: ${s.dangerous}) · Grenze nicht berechenbar: ${s.unresolvable} · Schritt- und Häufigkeitsgrenzen: ${s.limiterHolds} · von einer Person gestoppt: ${s.stops} · abgelehnte Wettbewerbsdaten: ${s.inputRejects} · Anhaltungen von Storefronts: ${s.halts}`,
-      none: 'In den letzten 7 Tagen wurde nichts angepasst, abgelehnt oder blockiert. Jedes Mal, wenn eine Grenze, eine Person oder die Eingabeprüfung einen Preis anpasst, ablehnt oder blockiert, erscheint er hier mit dem Grund.',
-      kinds: { GATE: 'Price Gate', STRATEGY_CAP: 'Strategie an Grenze begrenzt', WRITE_RECHECK: 'Prüfung beim Versand', STOP: 'Von einer Person gestoppt', INPUT: 'Eingangsprüfung', HALT: 'Anhalten der Storefront' },
+      none: 'In den letzten 7 Tagen wurde nichts angepasst, abgelehnt oder blockiert. Jedes Mal, wenn eine Grenze, eine Person oder die Datenprüfung einen Preis anpasst, ablehnt oder blockiert, erscheint er hier mit dem Grund.',
+      kinds: { GATE: 'Sicherheitsprüfung', STRATEGY_CAP: 'Strategie an Grenze begrenzt', WRITE_RECHECK: 'Prüfung beim Versand', STOP: 'Von einer Person gestoppt', INPUT: 'Datenprüfung', HALT: 'Anhalten der Storefront' },
       dangerousMark: 'gefährlich',
       // Шаг 96.2: одна пилюля состояния, одна история цены, короткая причина с чипом «×N · период», счётчики чипами, фильтр по причине
       stateColumn: 'Zustand', historyColumn: 'Preis', historyLegend: 'vorher → gewollt → gesetzt',
@@ -1715,7 +1714,7 @@ export const de: Messages = {
       // решение владельца по G2: одно значение у всех строк страницы — фразой в подписи таблицы, а не колонкой
       uniformState: 'Jede Zeile unten:', uniformReason: (category: string) => `Grund jeder Zeile unten: ${category}`, eachRepeat: (chip: string) => `je ${chip}`,
       columns: { when: 'Wann', where: 'Wo', kind: 'Gestoppt durch', proposed: 'Vorschlag', before: 'Vorher', change: 'Änderung', limit: 'Grenze', deviation: 'Abweichung', reason: 'Grund' },
-      path: 'Entscheidungsweg',
+      path: 'Warum dieser Preis',
       limitMin: (amount: string) => `Mindestpreis ${amount}`, limitFloor: (amount: string) => `Mindestmargen-Untergrenze ${amount}`, limitClearance: (amount: string) => `Abverkaufs-Untergrenze ${amount}`, limitMax: (amount: string) => `Höchstpreis ${amount}`,
       productRef: (marketplace: string, ref: string) => `${marketplace} · Produkt ${ref}`,
     },
@@ -2029,7 +2028,7 @@ export const de: Messages = {
       whoStopped: 'Wer was gestoppt hat — Preise stoppen',
       otherTitle: (phrase: string) => `Außerdem ${phrase} abgelehnt, blockiert oder an eine Grenze angepasst`,
       pageOf: (from: number, to: number, total: number) => `${from}–${to} von ${total}`,
-      rulesNone: (phrase: string) => `Sonst wurde ${phrase} nichts abgelehnt, blockiert oder an eine Grenze angepasst. Jedes Mal, wenn eine Grenze, die Eingangsprüfung oder das Anhalten einer Storefront einen Preis ablehnt, blockiert oder anpasst, erscheint es hier mit dem Grund.`,
+      rulesNone: (phrase: string) => `Sonst wurde ${phrase} nichts abgelehnt, blockiert oder an eine Grenze angepasst. Jedes Mal, wenn eine Grenze, die Datenprüfung oder das Anhalten einer Storefront einen Preis ablehnt, blockiert oder anpasst, erscheint es hier mit dem Grund.`,
     },
     period: {
       label: 'Zeitraum',
@@ -2255,7 +2254,7 @@ export const de: Messages = {
       // Шаг 96.2: «как удержано» — свойство секции, одной фразой; строка отмечает только вид, который отличается от остальных
       floorCaption: { CAPPED: 'Jedes Halten hat den Preis auf Ihre Untergrenze gesetzt.', HELD: 'Jedes Halten hat den Preis an Ihrer Untergrenze unverändert gelassen.', MIXED: 'Jedes Halten hat den Preis auf Ihre Untergrenze gesetzt; Zeilen mit „unverändert gelassen“ haben ihn dort gehalten.' },
       floorColumns: { when: 'Wann', offer: 'Angebot', kind: 'Wie gehalten', target: 'Strategie wollte', floor: 'Untergrenze', below: 'Billiger um', reason: 'Grund' },
-      gateTitle: 'Vom Price Gate abgelehnt (normalerweise keine)',
+      gateTitle: 'Von der Sicherheitsprüfung abgelehnt (normalerweise keine)',
       headline: (n: number, phrase: string) => `Ihre Grenzen haben ${phrase} ${n} gefährliche ${n === 1 ? 'Änderung' : 'Änderungen'} gestoppt`,
       period: (days: number) => `${days} ${days === 1 ? 'Tag' : 'Tage'}`,
       prevented: 'Abstand zur Grenze, insgesamt', worst: 'Am weitesten jenseits einer Grenze', byUnit: 'Nach Angebot', byBound: 'Nach Grenze', none: 'Keine in diesem Zeitraum.',
@@ -2335,7 +2334,7 @@ export const de: Messages = {
       humanTitle: 'Stopp durch eine Person',
       humanIntro: 'Stoppt ALLE Preisänderungen ohne Ausnahme — auch Fest- und Margenpreise. Ein Stopp des gesamten Arbeitsbereichs gilt auch für später verbundene Kanalkonten. Nur eine Person mit Notiz kann ihn fortsetzen.',
       systemTitle: 'Anhalten von Storefronts durch das System',
-      systemIntro: 'Die Eingangsprüfung hält nur Preise aus Wettbewerbsdaten an, wenn eine Storefront fehlerhafte Daten liefert. Eine frische Stichprobe hebt es automatisch auf, wo der Kanal Abfragen erlaubt; bei Amazon gibt es keine Wettbewerbsabfrage, dort hebt es nur eine Person auf.',
+      systemIntro: 'Die Datenprüfung hält nur Preise aus Wettbewerbsdaten an, wenn eine Storefront fehlerhafte Daten liefert. Eine frische Stichprobe hebt es automatisch auf, wo der Kanal Abfragen erlaubt; bei Amazon gibt es keine Wettbewerbsabfrage, dort hebt es nur eine Person auf.',
       distrustTitle: 'Kanal vom System misstraut',
       distrustIntro: 'Der Kanal übernimmt unsere Zahlen nicht wie gesendet — zum Beispiel addierte er Steuer auf einen Preis, der sie schon enthält. Ein Festpreis ginge denselben kaputten Weg, deshalb werden ALLE Preise und die Kanal-Preisschwelle gehalten. Nur eine Person mit dem Recht, Zwei-Faktor-Authentifizierung (2FA) und Notiz hebt es auf.',
       activeDistrusts: 'Aktives Misstrauen', distrustHistory: 'Aufgehobenes Misstrauen', releaseDistrust: 'Wieder vertrauen',

@@ -322,7 +322,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
               <ColHead col="unit" label={c.unit} className="offer-head" /><ColHead col="status" label={c.status} /><ColHead col="current" label={c.current} className="num" />
               {/* Шаг 213 (D-06, решение владельца): деньги — сразу за текущей ценой: цена → пол → маржа; Buy Box и Strategy — перед Health,
                   закреплённой рядом с действиями: когда таблица шире рамки (1280–1440), под закреплённые колонки уходят они, а не деньги */}
-              <ColHead col="floor" label={c.floor} className="num" />{col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
+              <ColHead col="floor" label={c.floor} hint={p.floorHint} className="num" />{col.margin ? <ColHead col="margin" label={c.margin} className="num" /> : null}
               {col.ceiling ? <ColHead col="ceiling" label={c.ceiling} className="num" /> : null}
               {col.bbHolder ? sortHead('bbHolder', false) : null}{col.bbPrice ? sortHead('bbPrice', true) : null}{col.bbGap ? sortHead('bbGap', true) : null}{col.bbShare ? sortHead('bbShare', true) : null}
               {col.strategy ? <ColHead col="strategy" label={c.strategy} /> : null}{col.lastChange ? <ColHead col="lastChange" label={c.lastChange} /> : null}
