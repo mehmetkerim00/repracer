@@ -1186,6 +1186,11 @@ export interface PricingStore {
   /** Шаг 171 (#34): решения окна [since, until) по причине — тем же правилом, что фильтр причины журнала */
   decisionCauses(tenantId: string, since: Instant, until?: Instant): Promise<DecisionCauseCount[]>;
   /**
+   * Шаг R2 (трек R): проверки цены окна [since, until) — строки журнала, повторы, которые они несут, и повторы ещё открытых строк [Р-241]; то же
+   * выражение, что плитка тени, но в тени и в бою. По часам UTC — строки с их повторами (у открытых повторов часа нет), как график тени
+   */
+  priceChecks(tenantId: string, since: Instant, until?: Instant): Promise<PriceChecks>;
+  /**
    * Шаг 172 (#34): визит Daily Overview человека. Открытие Overview — новый визит, если прошлый старше `OVERVIEW_VISIT_GAP_MINUTES`; ответ — момент
    * визита ДО нынешнего (начало окна «Since your last visit»), прежних визитов нет — null. Членство — того человека, что в сессии (держит база)
    */
@@ -1622,6 +1627,9 @@ export const OVERVIEW_VISIT_GAP_MINUTES = 30;
 
 /** Шаг 171: решения окна по причине — строк журнала и уникальных предложений */
 export interface DecisionCauseCount { cause: DecisionCause; decisions: number; offers: number }
+
+/** Шаг R2: проверки цены окна с повторами и их распределение по часам UTC */
+export interface PriceChecks { checks: number; byHour: Array<{ hour: Instant; checks: number }> }
 
 export interface DecisionPageQuery {
   offset: number;

@@ -331,7 +331,8 @@ function WorldScreen({ route, worlds }: { route: Route & { worldId: string }; wo
         : route.screen === 'shadow' ? <ShadowScreen key={route.param ?? ''} worldId={world.id} focus={route.param === 'properties' ? 'properties' : null} />
         // Шаг 145: `feed/held/<период>` — клик по плитке «Held back» тени: журнал с группой «Held by shadow mode» и тем же периодом
         : route.screen === 'feed' ? <FeedScreen key={`${route.param}|${route.param2}|${route.param3}`} worldId={world.id} kind={route.param === 'decisions' ? 'decisions' : 'writes'}
-            initialStatus={route.param === 'held' ? 'SHADOW_HELD' : undefined} initialPeriod={periodOfPath(route.param2)}
+            // Шаг R2: `feed/applied/<период>` — карточка «Prices sent» Overview: журнал с группой «Applied» и тем же периодом
+            initialStatus={route.param === 'held' ? 'SHADOW_HELD' : route.param === 'applied' ? 'APPLIED' : undefined} initialPeriod={periodOfPath(route.param2)}
             // Шаг 171 (#34): `feed/decisions/<период>/<причина>` — группа карточки «What changed» Daily Overview
             initialCause={route.param === 'decisions' && (DECISION_CAUSES as readonly string[]).includes(route.param3 ?? '') ? route.param3 as DecisionCause : undefined} />
         : route.screen === 'decisions' && route.param ? <TraceScreen worldId={world.id} decisionId={route.param} />

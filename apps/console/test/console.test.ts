@@ -505,9 +505,14 @@ test('step 166: the stock screen and its export take sort=to_publish only with a
 test('step 171 (#34): Overview without a database — every cause group is the journal of that cause in the same window; bad cause or Money is 400', async () => {
   const id = 'kaufland/pipeline/happy-path';
   const owner = await login('OWNER');
-  const view = await get<OverviewView>(owner, api(id, 'overview'));
-  // Шаг R1b (спека 1.3): «всё ли работает» — строка состояния, у Overview три вопроса
-  assert.deepEqual(Object.keys(view).filter((k) => ['working', 'changed', 'risk', 'action'].includes(k)).sort(), ['action', 'changed', 'risk']);
+  // Шаг R2: период 24 часа — выбором заголовка; по умолчанию — 7 дней
+  const view = await get<OverviewView>(owner, `${api(id, 'overview')}?period=24h`);
+  assert.equal(view.period, '24h');
+  assert.equal((await get<OverviewView>(owner, api(id, 'overview'))).period, '7d', 'the default period is 7 days');
+  const badPeriod = await call(owner, 'GET', `${api(id, 'overview')}?period=30d`);
+  assert.deepEqual([badPeriod.status, (badPeriod.body as { error: { code: string } }).error.code], [400, 'BAD_PERIOD'], 'only Today, 24 hours and 7 days');
+  // Шаг R2 (эталон): четыре KPI-карточки, «Needs you», «What changed and why»; вопросов шага 171 больше нет
+  assert.deepEqual(view.kpis.map((k) => k.key), ['CHECKS', view.kpis[1]!.key, 'FLOOR', 'STOPS']);
   assert.ok(view.changed.groups.length > 0, `the world has decisions in the last 24 hours: ${view.changed.empty}`);
   for (const g of view.changed.groups) {
     const page = await get<DecisionListView>(owner, `${api(id, 'decisions')}?offset=0&limit=1&period=24h&cause=${g.cause}`);
@@ -518,7 +523,8 @@ test('step 171 (#34): Overview without a database — every cause group is the j
     assert.deepEqual([bad.status, (bad.body as { error: { code: string } }).error.code], [400, 'BAD_PAGE'], url);
   }
   const markup = await html('/src/screens/Overview.tsx', 'OverviewView', { view }, 'en');
-  for (const q of Object.values(messagesFor('en').ui.overview.questions)) assert.ok(markup.includes(q.replace(/'/g, '&#x27;')), q);
+  const t = messagesFor('en').ui.overview;
+  for (const q of [t.needsTitle, t.kpi.checks, view.changed.title, ...view.kpis.map((k) => k.value)]) assert.ok(markup.includes(q.replace(/'/g, '&#x27;')), q);
 });
 
 /**
@@ -530,18 +536,23 @@ test('step 172 (#34): Overview since the last visit — the first open is the la
   const owner = await login('OWNER');
   const live = liveOf(id);
   const t = messagesFor('en').ui.overview;
-  const first = await get<OverviewView>(owner, api(id, 'overview'));
-  // Шаг R1c (спека 1.4, п. 1): без прежнего визита — «Last 24 hours · from <дата, время>», заметки нет
-  assert.equal(first.windowNote, null, 'no earlier visit — the honest 24 hours, named in the line itself');
+  const url = `${api(id, 'overview')}?period=24h`;
+  const first = await get<OverviewView>(owner, url);
+  // Шаг R2 (эталон): окно — выбранный период; визит — второй строкой «since your last visit: N new decisions», без прежнего визита её нет
+  assert.equal(first.visit, null, 'no earlier visit — no visit line');
   assert.match(first.windowText, /^Last 24 hours · from /);
   const visitedAt = live.clock.iso();
-  assert.equal((await get<OverviewView>(owner, api(id, 'overview'))).windowNote, null, 'opened again within 30 minutes — the same visit');
+  assert.equal((await get<OverviewView>(owner, url)).visit, null, 'opened again within 30 minutes — the same visit');
   live.clock.advance(2 * 3_600_000);
-  const later = await get<OverviewView>(owner, api(id, 'overview'));
-  assert.equal(later.windowNote, t.windowSinceNote);
+  const later = await get<OverviewView>(owner, url);
+  assert.ok(later.visit, 'two hours later — the visit before is named');
+  assert.equal(later.visit!.text, t.visit(later.visit!.decisions));
+  assert.deepEqual(later.visit!.target, ['feed', 'decisions', `since=${visitedAt}`], 'the line links to the journal from the visit before');
+  const sinceVisit = await get<DecisionListView>(owner, `${api(id, 'decisions')}?offset=0&limit=1&since=${encodeURIComponent(visitedAt)}`);
+  assert.equal(sinceVisit.page.total, later.visit!.decisions, 'N new decisions = the journal since the visit before');
   for (const g of later.changed.groups) {
-    assert.equal(g.target[2], `since=${visitedAt}`, `${g.cause}: the link carries the moment of the visit before`);
-    const page = await get<DecisionListView>(owner, `${api(id, 'decisions')}?offset=0&limit=1&since=${encodeURIComponent(visitedAt)}&cause=${g.cause}`);
+    assert.equal(g.target[2], 'period=24h', `${g.cause}: the link carries the chosen period`);
+    const page = await get<DecisionListView>(owner, `${api(id, 'decisions')}?offset=0&limit=1&period=24h&cause=${g.cause}`);
     assert.equal(page.page.total, g.decisions, `${g.cause}: the group is the journal of that window`);
   }
   const bad = await call(owner, 'GET', `${api(id, 'decisions')}?since=2026-13-01T00:00:00.000Z`);

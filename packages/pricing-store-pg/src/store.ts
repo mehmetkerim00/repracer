@@ -57,7 +57,7 @@ import type {
   ClearanceRef, ClearanceChangeRow, ClearanceEnableInput, ClearanceEnableResult, ClearanceDisableResult, ClearanceState, ClearanceEnded, FeeExpiryNotice,
   DefaultStrategyResult, DefaultStrategyRow, StrategyAssignmentRef, DefaultRuleReason, PricingSwitchRef } from '@repracer/pricing-pipeline';
 import { ATTENTION_REASONS, CREEP_PAUSE_PERIODS, CREEP_STALE_PERIODS, DATA_QUALITY_CODES, DECISION_CAUSES, DECISION_OUTCOME_GROUPS, FLOOR_REJECTIONS, OFFER_MONEY_FILTERS, OVERVIEW_VISIT_GAP_MINUTES, FEED_IN_FLIGHT_STATUSES, FEED_NOT_SENT_STATUSES, INTERVENTION_SLICE_LIMIT, PRICING_MODE_OF_FILTER, requestedFirstWindow } from '@repracer/pricing-pipeline';
-import type { AttentionCounts, AttentionFilter, AttentionReason, DecisionCauseCount, FreshnessRow, OfferMoneyFilter, OfferSetupFilter, ReadinessFacts } from '@repracer/pricing-pipeline';
+import type { AttentionCounts, AttentionFilter, AttentionReason, DecisionCauseCount, PriceChecks, FreshnessRow, OfferMoneyFilter, OfferSetupFilter, ReadinessFacts } from '@repracer/pricing-pipeline';
 import { inSequence, inTenant, RollbackWith, type PgPool, type Tx } from './db.ts';
 import { PgWriteQueueStore } from './write-queue.ts';
 import { IMPORT_RUN_COLUMNS, importRunRow, insertImportRun } from './import-runs.ts';
@@ -3587,6 +3587,26 @@ export class PgPricingStore implements PricingStore {
           GROUP BY cause`, [tenantId, since, until ?? null]);
       const by = new Map(rows.map((r) => [String(r.cause), r]));
       return DECISION_CAUSES.flatMap((cause) => { const r = by.get(cause); return r ? [{ cause, decisions: Number(r.decisions), offers: Number(r.offers) }] : []; });
+    });
+  }
+
+  /** Шаг R2 (трек R): проверки цены окна с повторами [Р-241] — выражение плитки тени (shadow.ts) без условия «только тень»; график — по часам UTC */
+  async priceChecks(tenantId: string, since: Instant, until?: Instant): Promise<PriceChecks> {
+    // Без верхней границы — окно открыто сверху, как у журнала решений за пресет (шаг 96): `$3 IS NULL`
+    const upper = until ?? null;
+    return inTenant(this.admin('priceChecks'), tenantId, async (tx) => {
+      const total = await tx.query(
+        `SELECT (count(*) + coalesce(sum(d.repeats_before), 0))::int
+                  + (SELECT coalesce(sum(st.repeats), 0)::int FROM tenant_data.price_no_change_state st
+                      WHERE st.tenant_id = $1 AND st.last_evaluated_at >= $2 AND ($3::timestamptz IS NULL OR st.last_evaluated_at < $3)) AS checks
+           FROM channel_data.price_decision d
+          WHERE d.tenant_id = $1 AND d.decided_at >= $2 AND ($3::timestamptz IS NULL OR d.decided_at < $3)`, [tenantId, since, upper]);
+      const hours = await tx.query(
+        `SELECT to_char(date_trunc('hour', d.decided_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:00:00"Z"') AS hour, (count(*) + coalesce(sum(d.repeats_before), 0))::int AS checks
+           FROM channel_data.price_decision d
+          WHERE d.tenant_id = $1 AND d.decided_at >= $2 AND ($3::timestamptz IS NULL OR d.decided_at < $3)
+          GROUP BY 1 ORDER BY 1`, [tenantId, since, upper]);
+      return { checks: Number(total.rows[0]?.checks ?? 0), byHour: hours.rows.map((r) => ({ hour: String(r.hour) as Instant, checks: Number(r.checks) })) };
     });
   }
 

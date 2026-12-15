@@ -11,7 +11,7 @@ import {
   type Locale, type Messages, type StandWorld, type StopTarget, type Viewer,
   productPage, clampOffset, feedPageQuery, stockView, stockDivergencesView, stockReturnsView, shadowView, liveRefusalText,
   FEED_MAX_DAYS, HOT_DECISIONS_DAYS, parsePeriod, periodPhrase, periodRange, SEARCH_FILTER_LIMIT, type Period,
-  BUYBOX_SHARE_KEEP_DAYS, channelOf, competitionView, unchangedView, readinessFactsOf, readinessView, moneyCounts, overviewView, DECISION_CAUSES, OFFER_MONEY_FILTERS, type DecisionCause, type OfferMoneyFilter, effectiveFloor, shareNamedBy, filterActive, OFFER_HOLDER_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, OFFER_SHARE_PERIOD, OFFER_SORT_KEYS, type OfferPricingFilterValue, type OfferSetupFilter,
+  BUYBOX_SHARE_KEEP_DAYS, channelOf, competitionView, unchangedView, readinessFactsOf, readinessView, moneyCounts, overviewView, OVERVIEW_PERIODS, type OverviewPeriod, DECISION_CAUSES, OFFER_MONEY_FILTERS, type DecisionCause, type OfferMoneyFilter, effectiveFloor, shareNamedBy, filterActive, OFFER_HOLDER_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, OFFER_SHARE_PERIOD, OFFER_SORT_KEYS, type OfferPricingFilterValue, type OfferSetupFilter,
   AUDIT_KEEP_DAYS, IMPORTS_KEEP_DAYS, EXPORT_FORMATS, EXPORT_MAX_ROWS, EXPORT_SCREENS, exportPeriodName, pageInfo, type ExportFormat, type ExportScreen,
   ATTENTION_FILTERS, attentionCounts, freshnessItems, statusLineView, statusStops, type AttentionFilter,
 } from '@repracer/console-model';
@@ -869,6 +869,28 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
         attention: f?.attention ?? attentionCounts(targeted ? await load(null) : world, m),
       }, m);
     };
+    /** Шаг 170 (#35): чеклист готовности к бою — одна функция у его маршрута и у Overview (шаг R2): те же пункты тем же расчётом */
+    const readinessNow = async () => {
+      const now = live.clock.iso();
+      const offered = services.connect?.(live.id) ?? null;
+      const [accounts, freshness, f, shadowPage, connections] = await Promise.all([
+        live.store.channelAccounts(live.tenantId),
+        live.store.competitorFreshness ? live.store.competitorFreshness(live.tenantId) : Promise.resolve(null),
+        facts({ readiness: { now: now as never } }),
+        // Шаг 173: только свойства витрин и закрытая база — без сводки недели; у тени без лёгкого чтения — страница тени, как прежде
+        live.shadow ? (live.shadow.readinessInputs ? live.shadow.readinessInputs(live.tenantId) : live.shadow.shadowPage(live.tenantId, now, { offset: 0, limit: 1 })) : Promise.resolve(null),
+        offered ? offered.connections(live.tenantId) : Promise.resolve(null),
+      ]);
+      const answers = connections ? new Map(connections.accounts.map((c) => [c.channelAccountId, c.otherTools] as const)) : null;
+      return readinessView({
+        worldId: live.id, now,
+        accounts: accounts.map((a) => ({ channelAccountId: a.channelAccountId, channel: a.channel, marketplaces: a.marketplaces, authStatus: a.authStatus, writeMode: a.writeMode,
+          ...(answers ? { otherTools: answers.get(a.channelAccountId) ?? null } : {}) })),
+        facts: f?.readiness ?? readinessFactsOf(await load(null), m),
+        properties: shadowPage?.properties ?? [], liveWritesRefused: shadowPage?.liveWritesRefused === true, freshness,
+        viewer: { canSwitch: holdsOwnerActions(viewer.role), secondFactor: hasSecondFactor(principal.amr) },
+      }, m);
+    };
     const catalogPageFor = (query: ListQuery): Promise<ConsoleCatalogPage | null> =>
       targeted ? targeted.consoleCatalogPage!(live.tenantId, live.clock.iso() as never, query) : Promise.resolve(null);
     /**
@@ -1123,23 +1145,38 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
         case 'overview': {
           if (param !== null) return fail(404, 'NOT_FOUND', s.notFound);
           /**
-           * Шаг 172 (#34): окно — от визита до нынешнего (журнал визитов, 0237), не глубже хранения решений; прежнего визита нет или визит не
-           * записался (роль без права видеть цены) — честные последние 24 часа
+           * Шаг R2 (трек R): окно — выбранный период Today / 24 hours / 7 days (по умолчанию неделя, как в эталоне); иное — 400. Визит (0237) —
+           * вторая строка: строки журнала решений от прошлого визита (не глубже хранения решений); прошлого визита нет или визит не записался
+           * (роль без права видеть цены) — второй строки нет. Каждое число — тем же источником, что выборка его ссылки
            */
+          const preset = url.searchParams.get('period') ?? '7d';
+          if (!(OVERVIEW_PERIODS as readonly string[]).includes(preset)) return fail(400, 'BAD_PERIOD', s.badRequest);
+          const period = { preset: preset as OverviewPeriod };
           const now = live.clock.iso();
+          const range = periodRange(period, now, display?.timeZone ?? null, HOT_DECISIONS_DAYS);
           const visit = live.store.overviewVisit
             ? await live.store.overviewVisit(live.tenantId, { membershipId: viewer.membershipId, userId: principal.userId, mfa: hasSecondFactor(principal.amr) }, now as never)
               .catch(() => ({ previous: null }))
             : { previous: null };
           const earliest = new Date(Date.parse(now) - HOT_DECISIONS_DAYS * 86_400_000).toISOString();
-          const period: Period = visit.previous ? { since: visit.previous < earliest ? earliest : visit.previous } : { preset: '24h' };
-          const range = periodRange(period, now, display?.timeZone ?? null, HOT_DECISIONS_DAYS);
-          const [status, causes, slice, f] = await Promise.all([
+          const visitSince = visit.previous ? (visit.previous < earliest ? earliest : visit.previous) : null;
+          const [status, causes, slice, f, checks, feed, readiness, sinceVisit] = await Promise.all([
+            // Журналы по ссылкам — окно пресета открыто сверху (`upperOf`, шаг 96); Protections — закрыто «сейчас», как у её маршрута
             statusLine(), live.store.decisionCauses(live.tenantId, range.since as never),
             live.store.interventions(live.tenantId, range.since as never, range.until as never), facts({ money: { now: live.clock.iso() as never } }),
+            live.store.priceChecks(live.tenantId, range.since as never),
+            live.store.feedPage(live.tenantId, now as never, { since: range.since as never, offset: 0, limit: 0 }),
+            readinessNow(),
+            visitSince ? live.store.decisionCauses(live.tenantId, visitSince as never) : Promise.resolve(null),
           ]);
-          const dangerous = dangerousReport(await load(sliceScopeIds(slice)), slice, range, periodPhrase(period, m), m).count;
-          return ok(overviewView({ worldId: live.id, period, since: range.since, status, causes, dangerous, money: f?.money ?? moneyCounts(await load(null)) }, m));
+          // Удержания пола и опасные предложения — отчёт Protections того же периода (ссылка карточки ведёт туда же)
+          const report = dangerousReport(await load(sliceScopeIds(slice)), slice, range, periodPhrase(period, m), m);
+          return ok(overviewView({
+            worldId: live.id, period, now, timeZone: display?.timeZone ?? null, range: { since: range.since, until: range.until },
+            visit: visitSince && sinceVisit ? { since: visitSince, decisions: sinceVisit.reduce((n, c) => n + c.decisions, 0) } : null,
+            status, checks, feed: feed.counts, floor: report.floorHolds, causes, dangerous: report.count, readiness,
+            money: f?.money ?? moneyCounts(await load(null)),
+          }, m));
         }
         /**
          * Шаг 170 (#35): чеклист готовности к бою — один ответ у блока Shadow mode и у формы перевода. «Нельзя» — правила стража журнала режимов
@@ -1148,25 +1185,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
          */
         case 'readiness': {
           if (param !== null) return fail(404, 'NOT_FOUND', s.notFound);
-          const now = live.clock.iso();
-          const offered = services.connect?.(live.id) ?? null;
-          const [accounts, freshness, f, shadowPage, connections] = await Promise.all([
-            live.store.channelAccounts(live.tenantId),
-            live.store.competitorFreshness ? live.store.competitorFreshness(live.tenantId) : Promise.resolve(null),
-            facts({ readiness: { now: now as never } }),
-            // Шаг 173: только свойства витрин и закрытая база — без сводки недели; у тени без лёгкого чтения — страница тени, как раньше
-            live.shadow ? (live.shadow.readinessInputs ? live.shadow.readinessInputs(live.tenantId) : live.shadow.shadowPage(live.tenantId, now, { offset: 0, limit: 1 })) : Promise.resolve(null),
-            offered ? offered.connections(live.tenantId) : Promise.resolve(null),
-          ]);
-          const answers = connections ? new Map(connections.accounts.map((c) => [c.channelAccountId, c.otherTools] as const)) : null;
-          return ok(readinessView({
-            worldId: live.id, now,
-            accounts: accounts.map((a) => ({ channelAccountId: a.channelAccountId, channel: a.channel, marketplaces: a.marketplaces, authStatus: a.authStatus, writeMode: a.writeMode,
-              ...(answers ? { otherTools: answers.get(a.channelAccountId) ?? null } : {}) })),
-            facts: f?.readiness ?? readinessFactsOf(await load(null), m),
-            properties: shadowPage?.properties ?? [], liveWritesRefused: shadowPage?.liveWritesRefused === true, freshness,
-            viewer: { canSwitch: holdsOwnerActions(viewer.role), secondFactor: hasSecondFactor(principal.amr) },
-          }, m));
+          return ok(await readinessNow());
         }
         case 'products': {
           const query = parseListQuery(url.searchParams);
