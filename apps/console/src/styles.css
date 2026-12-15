@@ -1764,3 +1764,64 @@ table.products:is(.density-compact, .density-standard) td.status-cell .cell { mi
 /* Standard: пилюля Health — одной строкой (поле не уже 10rem), «Details» — под ней; «No unit cost» у маржи переносится */
 table.products.density-standard td.health { min-width: 10rem; }
 table.products.density-standard td.margin.empty-value { white-space: normal; min-width: 4rem; }
+/*
+ * Шаг R3b (трек R, спека «R3 Offers»): строка Offers — одна линия в любой плотности (плотность — отступы); длинное название и держатель
+ * Buy Box — «…», полный текст — подсказкой; деньги — без переноса и без «…». Подсказка ячейки (`Tip`) — при наведении и фокусе
+ */
+.tip-host { position: relative; display: inline-flex; align-items: center; max-width: 100%; vertical-align: middle; border-radius: var(--radius-sm); }
+.tip-host:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.tip {
+  position: absolute; left: 0; top: calc(100% + var(--space-1)); z-index: 30; width: max-content; max-width: 20rem; padding: var(--space-1) var(--space-2);
+  background: var(--surface); color: var(--text); border: var(--border-width) solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  font-family: var(--font); font-size: var(--font-size-sm); font-weight: var(--weight-normal); line-height: var(--line-height); white-space: normal; text-align: left;
+  opacity: 0; clip-path: inset(50%); pointer-events: none;
+}
+.tip-host:is(:hover, :focus) > .tip { opacity: 1; clip-path: none; }
+td.num .tip { left: auto; right: 0; }
+/* Закреплённые ячейки — свой слой (sticky с z-index): ячейка с открытой подсказкой — над соседними строками */
+table.products td:has(.tip-host:is(:hover, :focus)) { z-index: 3; }
+table.products td:not(.offer, .health, .actions, .pick):has(.tip-host:is(:hover, :focus)) { position: relative; }
+table.products thead th { white-space: nowrap; }
+table.products td:is(.offer, .status-cell, .num, .health, .strategy, .bb-holder, .margin) { white-space: nowrap; }
+table.products.density-standard td.margin.empty-value { white-space: nowrap; }
+/*
+ * Шаг R3b (находка снимка «после» на «QA scenarios»): ширина предложения — по эталону (около 22 % таблицы), иначе деньги уходили под
+ * закреплённые Health и Actions (на 1440 — маржа, на 1280 — цена и пол, шаг 213). Сжимается сначала идентификатор в канале (не уже 4rem),
+ * затем название: продавец узнаёт строку по названию. Полный текст — название и ASIN — в подсказке строки при наведении и фокусе
+ */
+table.products .offer-line { display: flex; align-items: center; gap: var(--space-2); max-width: 10rem; }
+table.products .offer-line .unit-name { flex: 0 1 auto; min-width: 4rem; }
+table.products .clip { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.products .offer-line > .product-ref { margin-top: 0; flex: 0 1000 auto; min-width: 4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (width >= 87.5rem) { table.products .offer-line { max-width: 13rem; } }
+table.products td.bb-holder .clip { max-width: 12rem; }
+table.products td.status-cell .tip-host + .tip-host { margin: 0 0 0 var(--space-1); }
+table.products td.status-cell .tip.cell-detail, table.products td.floor .tip.floor-parts { display: block; margin: 0; min-width: 0; color: var(--text); }
+table.products td.health .badge { white-space: nowrap; max-width: none; }
+table.products details.health-details:not([open]) { display: inline-block; vertical-align: middle; margin: 0 0 0 var(--space-1); }
+table.products details.health-details[open] { white-space: normal; }
+/*
+ * Шаг R3b (трек R, решение владельца — вариант а): пилюля Health сама раскрывает подробности — она и есть подпись раскрытия; «+N more» —
+ * рядом, цветом ссылки. Отдельной «Details» нет; треугольника — тоже (пилюля и так нажимается). Раскрытое — ниже, во всю ячейку
+ */
+table.products details.health-details, table.products details.health-details:not([open]) { margin: 0; }
+/* position: relative — текст «· Details» для чтения с экрана держится в пилюле: на телефоне Health не закреплена, и без этого он уходил за
+   рамку таблицы и раздвигал страницу (смоук шагов 105, 148, 162, 189 на 375) */
+details.health-details > summary { position: relative; list-style: none; display: inline-flex; align-items: center; gap: var(--space-1); color: inherit; font-size: inherit; white-space: nowrap; }
+details.health-details > summary::-webkit-details-marker { display: none; }
+details.health-details > summary .health-more { color: var(--accent); font-size: var(--font-size-sm); }
+details.health-details > summary:hover .badge { text-decoration: underline; }
+details.health-details > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius); }
+/*
+ * Шаг R3b: скрытая подсказка не занимает места — иначе её ширина (до 20rem) переполняла ячейку и страницу на 375 (смоук шагов 189, 201).
+ * Свёрнута до 1 px, как текст для чтения с экрана; видна — по наведению и фокусу
+ */
+.tip { width: 1px; height: 1px; overflow: hidden; padding: 0; border-width: 0; white-space: nowrap; }
+.tip-host:is(:hover, :focus) > .tip { width: max-content; height: auto; overflow: visible; padding: var(--space-1) var(--space-2); border-width: var(--border-width); white-space: normal; }
+/*
+ * Шаг R3b: строка — одна линия, плотность — вертикальные отступы. Высоты — ориентиры Мердана #22 (Compact ~40–48, Standard ~56–64,
+ * Comfortable ~72–80 px); прежде высоту держали вторые строки ячеек
+ */
+table.products.density-compact td { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+table.products.density-standard td { padding-top: var(--space-4); padding-bottom: var(--space-4); }
+table.products.density-comfortable td { padding-top: var(--space-5); padding-bottom: var(--space-5); }

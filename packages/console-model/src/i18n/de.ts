@@ -618,7 +618,7 @@ export const de: Messages = {
     enabled: {
       off: 'Aus', offDetail: 'Der Preis wird nicht automatisch geändert', smart: 'Kaufland Smart Pricing', smartDetail: 'Unser Algorithmus ist für dieses Angebot aus',
       // Шаг 148 (#27, UX-03): включено, но аккаунт в тени — цена считается и не уходит; кто остановил — в ячейке
-      onShadow: 'An · Schattenmodus', onShadowShort: 'Berechnet, nicht an Ihren Shop gesendet', onShadowDetail: 'Der Preis wird automatisch berechnet; an Ihren Shop wird nichts gesendet — das Kanalkonto ist im Schattenmodus.',
+      onShadow: 'An · Schatten', onShadowShort: 'Berechnet, nicht an Ihren Shop gesendet', onShadowDetail: 'Der Preis wird automatisch berechnet; an Ihren Shop wird nichts gesendet — das Kanalkonto ist im Schattenmodus.',
       stoppedBy: (who: string, when: string) => `von ${who}, ${when}`,
       stopped: 'Gestoppt', stoppedDetail: (scope: string, when: string) => `Eine Person hat alle Preisänderungen für ${scope} seit ${when} gestoppt`,
       inactive: (status: string) => `An, aber ${status}`, inactiveDetail: 'Neue Preise werden erst übernommen, wenn das Angebot aktiv ist',
@@ -1359,7 +1359,7 @@ export const de: Messages = {
       // Шаг 191 (E1): счётчики статусов — отдельными пунктами; при фильтре рядом — итог всего пространства
       counters: { label: 'Angebote nach Status', total: 'Gesamt', on: 'An', applying: 'In Arbeit', stopped: 'Gestoppt', off: 'Aus', ofWorkspace: (n: number) => `von ${n} im Arbeitsbereich` },
       clock: (now: string) => `Simulierte Zeit: ${now}.`,
-      columns: { margin: 'Marge', health: 'Zustand', number: 'Zeilennummer (#)', unit: 'Angebot', current: 'Aktueller Preis', floor: 'Untergrenze', ceiling: 'Höchstpreis', strategy: 'Strategie', enabled: 'An', applying: 'In Arbeit', lastChange: 'Letzte Änderung', nextCheck: 'Nächste Prüfung', channel: 'Probleme vom Kanal', status: 'Status', bbHolder: 'Buy-Box-Inhaber', bbPrice: 'Buy-Box-Preis', bbGap: 'Abstand', bbShare: 'Buy-Box-Anteil (7 Tage)', actions: 'Aktionen' },
+      columns: { margin: 'Marge', health: 'Zustand', number: 'Zeilennummer (#)', unit: 'Angebot', current: 'Preis', floor: 'Untergrenze', ceiling: 'Höchstpreis', strategy: 'Strategie', enabled: 'An', applying: 'In Arbeit', lastChange: 'Letzte Änderung', nextCheck: 'Nächste Prüfung', channel: 'Probleme vom Kanal', status: 'Status', bbHolder: 'Buy-Box-Inhaber', bbPrice: 'Buy-Box-Preis', bbGap: 'Abstand', bbShare: 'Buy-Box-Anteil (7 Tage)', actions: 'Aktionen' },
       whatToDo: 'Was tun',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Erfassen Sie die Stückkosten und Gebühren dieses Angebots auf seiner Seite oder importieren Sie sie für viele Angebote unter Kosten & Untergrenzen.', healthNoUnitCostLink: 'Stückkosten und Gebühren erfassen',
