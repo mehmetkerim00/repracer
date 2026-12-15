@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ephemeralKeyringFiles } from '@repracer/channel-oauth';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -215,7 +216,8 @@ before(async () => {
     REPRACER_AMAZON_APP_ID: 'amzn1.sellerapps.app.pilot', REPRACER_AMAZON_LWA_CLIENT_ID: 'amzn1.application-oa2-client.pilot',
     REPRACER_AMAZON_LWA_CLIENT_SECRET: 'syn-pilot-client-secret', REPRACER_AMAZON_APP_DRAFT: 'on',
     REPRACER_AMAZON_LWA_TOKEN_URL: `http://127.0.0.1:${(lwaServer.address() as AddressInfo).port}/auth/o2/token`,
-    REPRACER_CHANNEL_KEYRING: JSON.stringify({ current: 'k-pilot', keys: { 'k-pilot': Buffer.alloc(32, 45).toString('base64') } }),
+    // Шаг 221 [ADR-0078]: консоль получает только открытый ключ
+    REPRACER_CHANNEL_PUBLIC_KEY: ephemeralKeyringFiles('k-pilot').publicText,
     REPRACER_CONNECT_REDIRECT_URL: redirectUri,
   });
 

@@ -25,7 +25,6 @@ x-amazon: &amazon
   # Черновик приложения согласуется только с version=beta; умолчания нет — состояние приложения называется явно (README, §1)
   REPRACER_AMAZON_APP_DRAFT: ${REPRACER_AMAZON_APP_DRAFT:?set REPRACER_AMAZON_APP_DRAFT=on|off by the state of the app in Developer Central}
   REPRACER_AMAZON_LWA_CLIENT_SECRET_FILE: /run/secrets/amazon_lwa_client_secret
-  REPRACER_CHANNEL_KEYRING_FILE: /run/secrets/channel_keyring.json
   REPRACER_CONNECT_REDIRECT_URL: https://${REPRACER_PILOT_HOST:?set REPRACER_PILOT_HOST}/connect/callback
 
 services:
@@ -138,11 +137,13 @@ services:
         target: /run/secrets/amazon_lwa_client_secret
         read_only: true
       - type: bind
-        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channel_keyring.json
-        target: /run/secrets/channel_keyring.json
+        source: ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/channel_public_key.json
+        target: /run/secrets/channel_public_key.json
         read_only: true
     environment:
       <<: [*build, *amazon]
+      # Шаг 221 [ADR-0078]: консоль только шифрует — открытый ключ; расшифровывают процессы канала
+      REPRACER_CHANNEL_PUBLIC_KEY_FILE: /run/secrets/channel_public_key.json
       # Р-180: промышленный профиль — только настоящий поставщик identity (ZITADEL, README §1); без значений compose отказывает до контейнера
       REPRACER_PROFILE: production
       # Шаг 129 [Р-127]: отметка во внешнем сервисе обязательна; адрес — файл console_heartbeat_url (scripts/setup-heartbeats.mjs --stand pilot)
@@ -221,6 +222,8 @@ services:
         read_only: true
     environment:
       <<: [*build, *amazon]
+      # Шаг 221 [ADR-0078]: процесс канала — кольцо закрытых ключей токенов
+      REPRACER_CHANNEL_KEYRING_FILE: /run/secrets/channel_keyring.json
       REPRACER_PROFILE: production
       # Шаг 129 [Р-127]: отметка обязательна — без адреса процесс не стартует, а выкладка отказывает раньше (deploy/pilot/heartbeat-state.sh).
       # Имя файла — своё у каждого процесса пилота (у развёртывания планировщика оно общее — heartbeat_url)
@@ -352,6 +355,8 @@ services:
     profiles: [live]
     environment:
       <<: [*build, *amazon]
+      # Шаг 221 [ADR-0078]: процесс канала — кольцо закрытых ключей токенов
+      REPRACER_CHANNEL_KEYRING_FILE: /run/secrets/channel_keyring.json
       REPRACER_KAFKA_BROKERS: redpanda:9092
       # Шаг 129 [Р-127]: отметка обязательна, адрес — файл worker_heartbeat_url (scripts/setup-heartbeats.mjs --stand pilot --write-path)
       REPRACER_WORKER_HEARTBEAT: ${REPRACER_WORKER_HEARTBEAT:-}

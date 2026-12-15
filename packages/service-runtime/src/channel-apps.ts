@@ -109,15 +109,38 @@ export function loadChannelAppsConfig(env: Env = process.env, read: (path: strin
   if (ebay && !ebay.scopes.includes(EBAY_ACCOUNT_SCOPE)) {
     throw new ConfigError(`CONFIG_INVALID: REPRACER_EBAY_SCOPES must include ${EBAY_ACCOUNT_SCOPE} (немедленная оплата платёжной политики перед миграцией, Р-191)`);
   }
-  const keyringText = secretFromEnv(env, 'REPRACER_CHANNEL_KEYRING', read);
-  if ((amazon || ebay) && !keyringText) throw new ConfigError('CONFIG_MISSING: REPRACER_CHANNEL_KEYRING_FILE (приложение канала настроено, а ключа шифрования токенов нет)');
+  /**
+   * Шаг 221 [ADR-0078]: процессы, работающие с каналом, — кольцо закрытых ключей (`REPRACER_CHANNEL_KEYRING_FILE`); консоль — только
+   * открытые ключи (`REPRACER_CHANNEL_PUBLIC_KEY_FILE`): она шифрует новый токен, а расшифровать сохранённый ей нечем. Оба сразу или
+   * файл не того вида — отказ при старте своей причиной.
+   */
+  const privateText = secretFromEnv(env, 'REPRACER_CHANNEL_KEYRING', read);
+  const publicText = secretFromEnv(env, 'REPRACER_CHANNEL_PUBLIC_KEY', read);
+  if (privateText && publicText) {
+    throw new ConfigError('CONFIG_INVALID: either REPRACER_CHANNEL_KEYRING_FILE (channel processes) or REPRACER_CHANNEL_PUBLIC_KEY_FILE (the console), not both');
+  }
+  if ((amazon || ebay) && !privateText && !publicText) {
+    throw new ConfigError('CONFIG_MISSING: REPRACER_CHANNEL_KEYRING_FILE or REPRACER_CHANNEL_PUBLIC_KEY_FILE (приложение канала настроено, а ключа шифрования токенов нет)');
+  }
+  let keyring: Keyring | null = null;
+  try {
+    keyring = privateText ? loadKeyring(privateText) : publicText ? loadKeyring(publicText) : null;
+  } catch (error) {
+    throw new ConfigError(`CONFIG_INVALID: ${privateText ? 'REPRACER_CHANNEL_KEYRING_FILE' : 'REPRACER_CHANNEL_PUBLIC_KEY_FILE'} — ${(error as Error).message}`);
+  }
+  if (privateText && keyring!.privateKeys.size === 0) {
+    throw new ConfigError('CONFIG_INVALID: REPRACER_CHANNEL_KEYRING_FILE must hold the private keys — channel processes decrypt tokens (ADR-0078)');
+  }
+  if (publicText && keyring!.privateKeys.size > 0) {
+    throw new ConfigError('CONFIG_INVALID: REPRACER_CHANNEL_PUBLIC_KEY_FILE must hold only public keys — the console never holds a private key (ADR-0078)');
+  }
   const redirectUrl = env.REPRACER_CONNECT_REDIRECT_URL ?? null;
   if (amazon && !redirectUrl) throw new ConfigError('CONFIG_MISSING: REPRACER_CONNECT_REDIRECT_URL');
   // Код согласия по открытому каналу — это раздача чужих авторизаций
   if (redirectUrl && !/^https:\/\/[^/]+\/connect\/callback$/.test(redirectUrl) && env.REPRACER_MODE !== 'stand') {
     throw new ConfigError('CONFIG_INVALID: REPRACER_CONNECT_REDIRECT_URL must be https://<host>/connect/callback');
   }
-  return { keyring: keyringText ? loadKeyring(keyringText) : null, redirectUrl, amazon, ebay };
+  return { keyring, redirectUrl, amazon, ebay };
 }
 
 /** Витрины приложений платформы: регион — свойство витрины, у eBay регион в согласии не участвует */

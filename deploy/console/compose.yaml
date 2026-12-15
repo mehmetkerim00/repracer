@@ -88,7 +88,8 @@ services:
       # Шаг 49 [Р-192, OQ-239]: `registered` — приёмник eBay Account Deletion ЭТОГО региона зарегистрирован в портале eBay;
       # без признака канал eBay «ожидает доступа платформы»: подключить продавца, чьё удаление не дойдёт до базы, нельзя
       REPRACER_EBAY_ACCOUNT_DELETION: ${REPRACER_EBAY_ACCOUNT_DELETION:-}
-      REPRACER_CHANNEL_KEYRING_FILE: ${REPRACER_CHANNEL_KEYRING_FILE:-}
+      # Шаг 221 [ADR-0078]: консоль только шифрует токен — открытый ключ; закрытого кольца у неё нет
+      REPRACER_CHANNEL_PUBLIC_KEY_FILE: ${REPRACER_CHANNEL_PUBLIC_KEY_FILE:-}
       REPRACER_CONNECT_REDIRECT_URL: ${REPRACER_CONNECT_REDIRECT_URL:-}
     volumes:
       - ../..:/app:ro

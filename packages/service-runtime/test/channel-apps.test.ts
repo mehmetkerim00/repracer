@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ephemeralKeyringFiles } from '@repracer/channel-oauth';
 import { channelApps, loadChannelAppsConfig } from '../src/index.ts';
 
 /**
@@ -10,7 +11,10 @@ import { channelApps, loadChannelAppsConfig } from '../src/index.ts';
 const files: Record<string, string> = {
   '/s/amazon': 'syn-lwa-client-secret',
   '/s/ebay': 'syn-ebay-client-secret',
-  '/s/keyring': JSON.stringify({ current: 'k1', keys: { k1: Buffer.alloc(32, 3).toString('base64') } }),
+  // Шаг 221 [ADR-0078]: кольцо процессов канала — закрытые ключи RSA, файл консоли — только открытые
+  '/s/keyring': ephemeralKeyringFiles('k1').privateText,
+  '/s/public': ephemeralKeyringFiles('k1').publicText,
+  '/s/symmetric': JSON.stringify({ current: 'k1', keys: { k1: Buffer.alloc(32, 3).toString('base64') } }),
 };
 const read = (p: string) => {
   const v = files[p];
@@ -124,4 +128,20 @@ test('review 49 #11: eBay is not connectable until the account deletion endpoint
   const registered = channelApps(loadChannelAppsConfig({ ...env, REPRACER_EBAY_ACCOUNT_DELETION: 'registered' }, read)).find((a) => a.channel === 'EBAY')!;
   assert.deepEqual(registered.platformMissing, []);
   assert.throws(() => loadChannelAppsConfig({ ...env, REPRACER_EBAY_ACCOUNT_DELETION: 'yes' }, read), /CONFIG_INVALID: REPRACER_EBAY_ACCOUNT_DELETION=registered/);
+});
+
+/**
+ * Шаг 221 [ADR-0078]: процессы канала получают кольцо закрытых ключей, консоль — только открытые ключи; файл не того вида, оба сразу
+ * и прежнее симметричное кольцо — отказ при старте своей причиной.
+ */
+test('step 221: channel processes take the private keyring, the console only public keys; a wrong kind, both at once or the old symmetric ring refuse to start', () => {
+  const { REPRACER_CHANNEL_KEYRING_FILE: _k, ...withoutRing } = amazonEnv;
+  const channel = loadChannelAppsConfig(amazonEnv, read).keyring!;
+  assert.ok(channel.privateKeys.size === 1 && channel.publicKeys.size === 1, 'the channel process holds the private key');
+  const consoleRing = loadChannelAppsConfig({ ...withoutRing, REPRACER_CHANNEL_PUBLIC_KEY_FILE: '/s/public' }, read).keyring!;
+  assert.ok(consoleRing.privateKeys.size === 0 && consoleRing.publicKeys.size === 1, 'the console holds only the public key');
+  assert.throws(() => loadChannelAppsConfig({ ...amazonEnv, REPRACER_CHANNEL_PUBLIC_KEY_FILE: '/s/public' }, read), /CONFIG_INVALID: either REPRACER_CHANNEL_KEYRING_FILE/);
+  assert.throws(() => loadChannelAppsConfig({ ...amazonEnv, REPRACER_CHANNEL_KEYRING_FILE: '/s/public' }, read), /must hold the private keys/);
+  assert.throws(() => loadChannelAppsConfig({ ...withoutRing, REPRACER_CHANNEL_PUBLIC_KEY_FILE: '/s/keyring' }, read), /must hold only public keys/);
+  assert.throws(() => loadChannelAppsConfig({ ...amazonEnv, REPRACER_CHANNEL_KEYRING_FILE: '/s/symmetric' }, read), /CREDENTIALS_KEYRING_KEY_TYPE/);
 });

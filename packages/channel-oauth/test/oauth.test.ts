@@ -1,7 +1,8 @@
+import { generateKeyPairSync } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  amazonLwa, classifyTokenError, ebayOAuth, ephemeralKeyring, exchangeCode, loadKeyring, newState, openToken,
+  amazonLwa, classifyTokenError, ebayOAuth, ephemeralKeyring, ephemeralKeyringFiles, exchangeCode, loadKeyring, newState, openToken,
   redactSecrets, refreshAccess, sealToken, stateDigest,
 } from '../src/index.ts';
 import { ModelOAuthProvider } from '../src/model.ts';
@@ -131,21 +132,39 @@ test('шаг 47, E-10, E-11: модель eBay — возврат только c
   assert.equal(model.stats.identities, 1);
 });
 
-test('Р-177: шифротекст не открывается чужим аккаунтом, другим ключом и после подмены', () => {
+test('Р-177, шаг 221 [ADR-0078]: шифротекст не открывается чужим аккаунтом, другим ключом и после подмены; открытым ключом — только зашифровать', () => {
   const keyring = ephemeralKeyring('k1');
   const owner = { tenantId: 't1', channelAccountId: 'a1' };
   const sealed = sealToken(keyring, 'Atzr|synthetic-refresh', owner);
   assert.equal(openToken(keyring, sealed, owner), 'Atzr|synthetic-refresh');
   assert.ok(!sealed.ciphertext.toString('utf8').includes('Atzr'), 'в шифротексте нет открытого текста');
+  assert.equal(sealed.ciphertext.length, 384 + 'Atzr|synthetic-refresh'.length, 'шифротекст = ключ данных под RSA-3072 (384 байта) ‖ токен под AES-GCM');
   assert.throws(() => openToken(keyring, sealed, { tenantId: 't1', channelAccountId: 'a2' }), /TAMPERED_OR_WRONG_ACCOUNT/,
     'токен одного аккаунта, переложенный в строку другого, не открывается (AAD)');
-  const tampered = { ...sealed, ciphertext: Buffer.from(sealed.ciphertext.map((b, i) => (i === 0 ? b ^ 1 : b))) };
-  assert.throws(() => openToken(keyring, tampered, owner), /TAMPERED/, 'подменённый шифротекст не открывается (метка GCM)');
-  assert.throws(() => openToken(ephemeralKeyring('k1'), sealed, owner), /TAMPERED/, 'другой ключ с тем же именем — отказ');
-  const rotated = loadKeyring(JSON.stringify({ current: 'k2', keys: { k1: keyring.keys.get('k1')!.toString('base64'), k2: Buffer.alloc(32, 7).toString('base64') } }));
+  const flip = (at: number) => ({ ...sealed, ciphertext: Buffer.from(sealed.ciphertext.map((b, i) => (i === at ? b ^ 1 : b))) });
+  assert.throws(() => openToken(keyring, flip(0), owner), /TAMPERED/, 'подменённый ключ данных не открывается (OAEP)');
+  assert.throws(() => openToken(keyring, flip(sealed.ciphertext.length - 1), owner), /TAMPERED/, 'подменённый шифротекст не открывается (метка GCM)');
+  assert.throws(() => openToken(keyring, { ...sealed, authTag: sealed.authTag.subarray(0, 8) }, owner), /TAMPERED/, 'укороченная метка не принимается');
+  // Другая пара под тем же именем (изменённое ожидание шага 221: прежде — другой симметричный ключ)
+  const other = loadKeyring(ephemeralKeyringFiles('k1-other').privateText.replaceAll('"k1-other"', '"k1"'));
+  assert.throws(() => openToken(other, sealed, owner), /TAMPERED/, 'другой ключ с тем же именем — отказ');
+  // Консоль: только открытый ключ — шифрует, открыть не может
+  const consoleRing = loadKeyring(ephemeralKeyringFiles('k1').publicText);
+  assert.equal(consoleRing.privateKeys.size, 0);
+  const fromConsole = sealToken(consoleRing, 'Atzr|syn-from-console', owner);
+  assert.equal(openToken(keyring, fromConsole, owner), 'Atzr|syn-from-console', 'процесс канала открывает то, что зашифровала консоль');
+  assert.throws(() => openToken(consoleRing, sealed, owner), (e: Error) => e.message === 'CREDENTIALS_NO_PRIVATE_KEY', 'консоль сохранённый токен не открывает');
+  // Ротация: новый ключ текущий, старый остаётся в кольце, пока его токены не перешифрованы
+  const files = (id: string) => JSON.parse(ephemeralKeyringFiles(id).privateText).keys[id] as string;
+  const rotated = loadKeyring(JSON.stringify({ current: 'k2', keys: { k1: files('k1'), k2: files('k2') } }));
   assert.equal(openToken(rotated, sealed, owner), 'Atzr|synthetic-refresh', 'после смены ключа старые токены открываются своим key_id');
   assert.equal(sealToken(rotated, 'x', owner).keyId, 'k2', 'новые шифруются текущим ключом');
-  assert.throws(() => loadKeyring('{"current":"k1","keys":{"k1":"c2hvcnQ="}}'), /KEY_LENGTH/);
+  assert.throws(() => openToken(loadKeyring(JSON.stringify({ current: 'k2', keys: { k2: files('k2') } })), sealed, owner), /KEY_UNKNOWN/, 'без старого ключа его токены не открываются');
+  // Форма файла: прежнее симметричное кольцо, короткий RSA и смесь закрытых с открытыми — отказ; содержимое не повторяется
+  assert.throws(() => loadKeyring(`{"current":"k1","keys":{"k1":"${Buffer.alloc(32, 7).toString('base64')}"}}`), /KEY_TYPE/, 'симметричное кольцо (ADR-0040) больше не принимается');
+  const { privateKey: short } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  assert.throws(() => loadKeyring(JSON.stringify({ current: 'k1', keys: { k1: short.export({ type: 'pkcs8', format: 'pem' }) } })), /KEY_TYPE/, 'RSA короче 3072 бит — отказ');
+  assert.throws(() => loadKeyring(JSON.stringify({ current: 'k1', keys: { k1: files('k1'), k2: JSON.parse(ephemeralKeyringFiles('k2').publicText).keys.k2 } })), /MIXED/, 'закрытые и открытые ключи в одном кольце — отказ');
   assert.throws(() => loadKeyring('not json'), (e: Error) => e.message === 'CREDENTIALS_KEYRING_UNREADABLE', 'ошибка не повторяет содержимое файла');
 });
 
@@ -177,8 +196,8 @@ test('Р-177: проверка авторизаций — отзыв, полом
     tenantId: 't1', channelAccountId: `a${i}`, channel: 'AMAZON', region: 'EU', credentialId: `c${i}`,
     sealed: sealToken(keyring, await issue(seller), { tenantId: 't1', channelAccountId: `a${i}` }),
   })));
-  // Третья строка зашифрована ЧУЖИМ ключом: это наша поломка, а не отзыв продавцом
-  rows.push({ ...rows[0]!, channelAccountId: 'a2', credentialId: 'c2', sealed: sealToken(ephemeralKeyring('k-check'), 'Atzr|syn-other', { tenantId: 't1', channelAccountId: 'a2' }) });
+  // Третья строка зашифрована ЧУЖИМ ключом (шаг 221: другая пара под тем же именем): это наша поломка, а не отзыв продавцом
+  rows.push({ ...rows[0]!, channelAccountId: 'a2', credentialId: 'c2', sealed: sealToken(loadKeyring(ephemeralKeyringFiles('k-check-foreign').privateText.replaceAll('"k-check-foreign"', '"k-check"')), 'Atzr|syn-other', { tenantId: 't1', channelAccountId: 'a2' }) });
   model.revoke('A3GONE');
   const recorded: Array<[string, string, string | null]> = [];
   const logs: string[] = [];

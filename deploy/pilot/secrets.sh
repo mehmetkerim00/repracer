@@ -88,8 +88,25 @@ fi
 secret | tr -d '\n' | put ch_ingest_password
 secret | tr -d '\n' | put ch_verifier_password
 
-# Кольцо ключей токенов каналов [Р-177]: 32 случайных байта; без него токен продавца не записать
-printf '{"current":"k1","keys":{"k1":"%s"}}' "$(openssl rand -base64 32)" | put channel_keyring.json
+# Кольцо ключей токенов каналов [Р-177], шаг 221 [ADR-0078]: пара RSA-3072. Закрытый ключ — процессам канала (channel_keyring.json),
+# открытый — консоли (channel_public_key.json): консоль токен шифрует, расшифровать не может. Прежнее симметричное кольцо (до шага
+# 221) молча не заменяется — отказ с подсказкой: подменять ключи без человека нельзя
+json_pem() { awk 'BEGIN { ORS = "" } { printf "%s\\n", $0 }'; }
+pem_of() { printf '%b' "$(sed -E 's/^.*"k1":"//; s/".*$//' "$1")"; }
+if [ -e "${OUT}/channel_keyring.json" ] && ! grep -q 'PRIVATE KEY' "${OUT}/channel_keyring.json"; then
+  echo "channel_keyring.json — прежнее симметричное кольцо (до ADR-0078); токенов пилота ещё нет: переименуйте файл и запустите снова" >&2
+  exit 1
+fi
+if [ ! -e "${OUT}/channel_keyring.json" ]; then
+  printf '{"current":"k1","keys":{"k1":"%s"}}' "$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 2>/dev/null | json_pem)" | put channel_keyring.json
+else
+  kept+=(channel_keyring.json)
+fi
+if [ ! -e "${OUT}/channel_public_key.json" ]; then
+  printf '{"current":"k1","keys":{"k1":"%s"}}' "$(pem_of "${OUT}/channel_keyring.json" | openssl pkey -pubout 2>/dev/null | json_pem)" | put channel_public_key.json
+else
+  kept+=(channel_public_key.json)
+fi
 
 # Приложение Amazon — из файла ключей боевого приложения. Значения не печатаются; нет файла или переменной — отказ с именем переменной
 amazon_missing=()

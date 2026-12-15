@@ -111,7 +111,7 @@ test('step 129 [Р-127]: every process of the pilot marks itself in the external
  */
 test('step 220: every pilot container mounts only its own secret files — the console has no token reader, superuser, role passwords or cloud keys', () => {
   const WHOLE_DIR_ALLOWED = new Set(['backup', 'tools']);
-  const CONSOLE_FORBIDDEN = ['credentials_pg_url', 'backup_pg_url', 'postgres_password', 'pg_role_passwords', 'backup_r2_access_key_id', 'backup_r2_secret_access_key', 'aws_access_key_id', 'aws_secret_access_key', 'mail_api_key'];
+  const CONSOLE_FORBIDDEN = ['credentials_pg_url', 'backup_pg_url', 'postgres_password', 'pg_role_passwords', 'backup_r2_access_key_id', 'backup_r2_secret_access_key', 'aws_access_key_id', 'aws_secret_access_key', 'mail_api_key', 'channel_keyring.json'];
   const whole: string[] = [];
   const absent: string[] = [];
   for (const [name, svc] of Object.entries(services)) {
@@ -126,4 +126,24 @@ test('step 220: every pilot container mounts only its own secret files — the c
   const consoleFiles = (services.console?.volumes ?? []).filter((v) => v.target?.startsWith('/run/secrets/')).map((v) => v.target!.slice('/run/secrets/'.length));
   assert.ok(consoleFiles.includes('console_app_pg_url') && consoleFiles.includes('console_heartbeat_url'), `the console mounts its own files — ${consoleFiles.join(', ')}`);
   assert.deepEqual(consoleFiles.filter((f) => CONSOLE_FORBIDDEN.includes(f)), [], 'the console never mounts the token reader role, the database superuser, role passwords or cloud keys');
+});
+
+/**
+ * Шаг 221 [ADR-0078] (решение владельца, P0 перед Stage 2): консоль только ШИФРУЕТ токен канала — открытым ключом; расшифровывают только
+ * процессы, работающие с каналом. До шага консоль держала то же симметричное кольцо, что планировщик, и могла открыть любой сохранённый
+ * токен. Проверка — на файлах настоящего deploy/pilot/secrets.sh и окружении процессов из compose пилота. Данные синтетические.
+ */
+test('step 221: the console cannot decrypt a stored token — it holds only the public key; the channel process opens what the console sealed', async () => {
+  const { loadChannelAppsConfig } = await import('../../packages/service-runtime/src/channel-apps.ts');
+  const { loadConfig } = await import('../../services/scheduler/src/config.ts');
+  const { sealToken, openToken } = await import('../../packages/channel-oauth/src/vault.ts');
+  const channel = loadConfig(envOf('scheduler'), read).channelApps.keyring!;
+  const consoleRing = loadChannelAppsConfig(envOf('console'), read).keyring!;
+  const owner = { tenantId: '00000000-0000-4000-8000-000000000221', channelAccountId: '00000000-0000-4000-8000-000000000222' };
+  // «Connect»: консоль шифрует новый токен, процесс канала его открывает
+  const fromConsole = sealToken(consoleRing, 'syn-refresh-token-221', owner);
+  assert.equal(openToken(channel, fromConsole, owner), 'syn-refresh-token-221', 'the channel process opens a token the console sealed');
+  // Сохранённый токен: консоль открыть не может — закрытого ключа у неё нет
+  const stored = sealToken(channel, 'syn-refresh-token-221-stored', owner);
+  assert.throws(() => openToken(consoleRing, stored, owner), /CREDENTIALS_NO_PRIVATE_KEY/, 'the console cannot decrypt a stored token');
 });

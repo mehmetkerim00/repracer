@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 
 import type { AdapterDependencies } from '@repracer/channel-port';
-import { loadKeyring } from '@repracer/channel-oauth';
+import { ephemeralKeyringFiles, loadKeyring } from '@repracer/channel-oauth';
 import { ModelOAuthProvider } from '@repracer/channel-oauth/model';
 import type { BulkJobView, ConnectionsView, ImportCheckView, BoundsDiffView, EnableResultView, OnboardingView, StrategyPreviewView } from '@repracer/console-model';
 import { createEbayAdapter, EBAY_DESCRIPTOR, TokenBucket } from '@repracer/ebay-adapter';
@@ -65,7 +65,8 @@ const OPERATOR_AUDIENCE = 'repracer-operator';
 const EBAY_CLIENT_ID = 'Syn-Repracer-SBX-pilot64us';
 const EBAY_CLIENT_SECRET = 'SBX-syn-pilot64us-client-secret';
 const EBAY_SCOPES = ['https://api.ebay.com/oauth/api_scope', 'https://api.ebay.com/oauth/api_scope/sell.inventory', 'https://api.ebay.com/oauth/api_scope/sell.account', EBAY_IDENTITY_SCOPE];
-const KEYRING = JSON.stringify({ current: 'k-pilot-us', keys: { 'k-pilot-us': Buffer.alloc(32, 64).toString('base64') } });
+// Шаг 221 [ADR-0078]: консоль получает только открытый ключ, процесс канала — закрытое кольцо
+const KEYS = ephemeralKeyringFiles('k-pilot-us');
 
 /** Листинг n модели eBay: 1400000000nn, предложение 94000000nn, SKU SYN-EBAY-PILOT-nn */
 const L = (n: number) => ({ listingId: `1640000000${String(n).padStart(2, '0')}`, offerId: `96400000${String(n).padStart(2, '0')}`, sku: `SYN-EBAY-US-${String(n).padStart(2, '0')}` });
@@ -242,7 +243,7 @@ before(async () => {
     REPRACER_EBAY_ENVIRONMENT: 'SANDBOX', REPRACER_EBAY_CLIENT_ID: EBAY_CLIENT_ID, REPRACER_EBAY_CLIENT_SECRET: EBAY_CLIENT_SECRET,
     REPRACER_EBAY_RUNAME: ruName, REPRACER_EBAY_SCOPES: EBAY_SCOPES.join(' '), REPRACER_EBAY_ACCOUNT_DELETION: 'registered',
     REPRACER_EBAY_OAUTH_BASE: `http://127.0.0.1:${(ebayOauthServer.address() as AddressInfo).port}`,
-    REPRACER_CHANNEL_KEYRING: KEYRING, REPRACER_CONNECT_REDIRECT_URL: ruName,
+    REPRACER_CHANNEL_PUBLIC_KEY: KEYS.publicText, REPRACER_CONNECT_REDIRECT_URL: ruName,
   });
 
   panel = await startOperatorPanel({
@@ -272,7 +273,7 @@ before(async () => {
     accounts: pgAccountDirectory(appPool),
     credentials: channelCredentialsProvider({
       files: { async get() { return {}; } },
-      vault: { pool: db.pool('svc_credentials', 2), keyring: loadKeyring(KEYRING) },
+      vault: { pool: db.pool('svc_credentials', 2), keyring: loadKeyring(KEYS.privateText) },
       amazonApplication: null,
       ebayApplication: { ref: EBAY_APPLICATION_REF, clientId: EBAY_CLIENT_ID, clientSecret: EBAY_CLIENT_SECRET },
     }),

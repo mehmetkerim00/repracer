@@ -1,8 +1,8 @@
 import { systemClock } from '@repracer/channel-port';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { buildInfoFromEnv, channelApps, createHeartbeat, loadChannelAppsConfig, ProcessHealth, serveHealth, type Env } from '@repracer/service-runtime';
-import { ephemeralKeyring } from '@repracer/channel-oauth';
+import { buildInfoFromEnv, channelApps, ConfigError, createHeartbeat, loadChannelAppsConfig, ProcessHealth, serveHealth, type Env } from '@repracer/service-runtime';
+import { ephemeralKeyring, publicPart } from '@repracer/channel-oauth';
 import { createChannelConnectService, readOnlyConnections } from './connect.ts';
 import { createTenantWorlds } from './tenant-worlds.ts';
 import { createAuthenticator, remoteJwks, remoteUserinfo, staticJwks, type Authenticator, type Principal } from '@repracer/identity';
@@ -241,9 +241,13 @@ export async function startConsole(env: Env = process.env): Promise<RunningConso
    * Демо-тенант настоящий канал не подключает: служба у мира демо отсутствует.
    */
   const apps = loadChannelAppsConfig(env);
+  // Шаг 221 [ADR-0078]: консоль только шифрует — закрытого ключа токенов у неё нет по построению, а не по договорённости
+  if (apps.keyring && apps.keyring.privateKeys.size > 0) {
+    throw new ConfigError('CONFIG_INVALID: the console never holds a private token key — give it REPRACER_CHANNEL_PUBLIC_KEY_FILE (ADR-0078)');
+  }
   const demoConnect = readOnlyConnections(new PgChannelConnectStore(pools.admin));
   const connectService = createChannelConnectService({
-    store: new PgChannelConnectStore(pools.admin), keyring: apps.keyring ?? ephemeralKeyring('no-channel-apps'), providers: channelApps(apps),
+    store: new PgChannelConnectStore(pools.admin), keyring: apps.keyring ?? publicPart(ephemeralKeyring('no-channel-apps')), providers: channelApps(apps),
     http: (url, init) => fetch(url, init),
     log: (event, fields) => console.log(JSON.stringify({ level: 'INFO', code: event.toUpperCase(), details: fields })),
   });
