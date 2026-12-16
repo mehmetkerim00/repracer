@@ -223,6 +223,7 @@ export async function startScheduler(config: SchedulerConfig = loadConfig(), onF
     },
   });
   // Отметка идёт таймером, а не только по концу такта: долгая работа (выгрузка суток — аренда 2 часа) не выглядит смертью процесса
+  // nosemgrep: ajinabraham.njsscan.eval.eval_node.eval_nodejs -- таймер со стрелочной функцией, а не строка кода
   const heartbeatTimer = setInterval(() => { void beat(); }, Math.max(30_000, Math.min(config.tickMs, 60_000)));
   heartbeatTimer.unref();
   const stop = async () => {

@@ -83,6 +83,7 @@ export async function amrFromIdToken(idToken: string | undefined, access: Verifi
 
 /** ID-токен того же входа по правилам выше — или null: из него берутся методы входа и (шаг 93) имя человека */
 export async function idTokenOf(idToken: string | undefined, access: VerifiedToken, options: VerifyOptions): Promise<VerifiedToken | null> {
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- три класса без точки, разделённые точками, — однозначно и линейно
   if (!idToken || !JWT.test(idToken)) return null;
   try {
     const id = await verifyToken(idToken, options);

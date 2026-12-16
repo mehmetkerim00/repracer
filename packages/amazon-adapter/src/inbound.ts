@@ -62,6 +62,7 @@ interface Notification {
 
 function money(p: Price | undefined, basis: PriceBasis): Money | null {
   const minor = decimalToMinor(p?.Amount);
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- шаблон фиксированной длины ^[A-Z]{3}$ — линейно
   return minor === null || typeof p?.CurrencyCode !== 'string' || !/^[A-Z]{3}$/.test(p.CurrencyCode) ? null : { amountMinor: minor, currency: p.CurrencyCode, basis };
 }
 
@@ -122,6 +123,7 @@ export async function handleInboundAmazon(options: AmazonAdapterOptions, deliver
  * статуса не отказ: отсутствие BUYABLE — «не покупается» по определению страницы, лишнее слово ничего не меняет
  */
 function listingNotification(body: ListingNotification, type: 'LISTING_STATUS' | 'LISTING_ISSUES', id: string, marketplace: string, deliveryId: string): InboundResult {
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- класс символов без повтора и шаблоны фиксированной длины — линейно; длина SKU проверена до 200
   const p = body.Payload!;
   const sku = typeof p.Sku === 'string' && p.Sku.length > 0 && p.Sku.length <= 200 && !/[\u0000-\u001f]/.test(p.Sku) ? p.Sku : null;
   const observedAt = instantOf(body.EventTime);
@@ -204,6 +206,7 @@ function anyOfferChanged(body: Notification, id: string, marketplace: string, ba
  * входит: состояние оффера для экрана товаров. issueType — строка без перечня значений в схеме; порог — summary.referencePrice.competitivePriceThreshold.
  */
 function pricingHealth(body: PricingHealth, id: string, marketplace: string, basis: PriceBasis, deliveryId: string): InboundResult {
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- шаблоны фиксированной длины (^[A-Za-z0-9_]{1,64}$, ASIN из 10 знаков) — линейно
   const p = body.payload!;
   const asin = asinOf(p.offerChangeTrigger?.asin);
   const occurredAt = instantOf(p.offerChangeTrigger?.timeOfOfferChange) ?? instantOf(body.eventTime);

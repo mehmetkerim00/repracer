@@ -126,6 +126,7 @@ export function loadConsoleConfig(env: Env = process.env, read: (path: string) =
     // Поставщик отвечает по https: токен и ключи по открытому каналу — это раздача чужих сессий
     // Модель поставщика прогона слушает http на петле — это допустимо только в режиме стенда
     const stand = env.REPRACER_MODE === 'stand';
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный к началу литеральный префикс — линейно; значение — конфигурация процесса
     if (!stand && (!/^https:\/\//.test(env.REPRACER_CONSOLE_OIDC_ISSUER!) || !/^https:\/\//.test(env.REPRACER_CONSOLE_OIDC_JWKS_URL!))) {
       throw new ConfigError('CONFIG_INVALID: REPRACER_CONSOLE_OIDC_ISSUER and REPRACER_CONSOLE_OIDC_JWKS_URL must be https URLs');
     }

@@ -161,6 +161,7 @@ export class ModelOAuthProvider {
   /** Конечная точка токенов (и у eBay — Commerce Identity API) — транспорт `fetch` для клиента */
   readonly fetch: Fetch = async (url, init) => {
     // Шаг 47, E-11 [песочница]: `GET https://apiz…/commerce/identity/v1/user/` токеном продавца — userId
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- литеральный путь, привязанный к концу, — линейно; модель поставщика для тестов
     if (this.opts.channel === 'EBAY' && /\/commerce\/identity\/v1\/user\/?$/.test(new URL(url, 'http://model.invalid').pathname)) {
       const bearer = (init.headers.authorization ?? init.headers.Authorization ?? '').replace(/^Bearer /, '');
       const sellerId = this.accessTokens.get(bearer);

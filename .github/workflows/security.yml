@@ -48,15 +48,32 @@ jobs:
       image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Шаг 217.1, решение владельца 2026-12-16 (разбор первого прогона — docs/evidence/step217.1-security-triage.md):
+      # - правила «секрет, пароль, ключ, имя пользователя в коде» и «сравнение ===» выключены целиком — они срабатывали на чтение
+      #   секретов из файлов и окружения; секреты ловит Gitleaks по всей истории (задание выше), правило токенов — Р-177;
+      # - не продуктовый код исключён путями: замеры (bench), разовые инструменты (tools), скрипты оператора и CI (scripts),
+      #   пробы QA (deploy/qa/probes), модель поставщика identity для тестов (packages/identity/src/test-provider.ts);
+      # - остальные ложные места размечены в коде строкой над находкой — полный идентификатор правила и причина; формат держит
+      #   правило репозитория scripts/test/semgrep-suppressions.test.ts (разметка без правила и причины — красная сборка).
+      # - `--timeout 0`: без предела времени на правило — иначе медленные файлы (stand-server.ts, store.ts) пропускались по таймауту
+      #   и итог зависел от скорости раннера; без предела — около полуминуты сверху.
       - name: OWASP Top 10, JavaScript, TypeScript, React, Node.js, compose and Actions rules
         run: >-
-          semgrep scan --metrics=off --error
+          semgrep scan --metrics=off --error --timeout 0
           --config p/owasp-top-ten --config p/javascript --config p/typescript --config p/react
           --config p/nodejsscan --config p/docker-compose --config p/github-actions
           --exclude vendor --exclude docs --exclude node_modules
+          --exclude bench --exclude tools --exclude scripts --exclude deploy/qa/probes
+          --exclude packages/identity/src/test-provider.ts
+          --exclude-rule ajinabraham.njsscan.generic.hardcoded_secrets.node_secret
+          --exclude-rule ajinabraham.njsscan.generic.hardcoded_secrets.node_password
+          --exclude-rule ajinabraham.njsscan.generic.hardcoded_secrets.node_api_key
+          --exclude-rule ajinabraham.njsscan.generic.hardcoded_secrets.node_username
+          --exclude-rule ajinabraham.njsscan.generic.logic_bypass.node_logic_bypass
 
+  # Шаг 217.1: зависимости и образы — разными заданиями, чтобы красные образы не прятали состояние зависимостей (и наоборот)
   trivy:
-    name: dependencies and images (trivy)
+    name: dependencies (trivy)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -68,6 +85,18 @@ jobs:
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
       - name: Dependencies and configuration (HIGH and CRITICAL with a fix)
         run: /tmp/trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore.yaml --skip-dirs vendor --skip-dirs docs .
+
+  trivy-images:
+    name: images (trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install trivy 0.77.0 (archive checked by SHA-256)
+        run: |
+          curl -sSfL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tgz" | sha256sum -c -
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
       - name: Deployment images pinned in compose (HIGH and CRITICAL with a fix)
         run: |
           images=$(grep -rhoE 'image: *[^ ]+@sha256:[0-9a-f]{64}' deploy infra | sed 's/image: *//' | sort -u)

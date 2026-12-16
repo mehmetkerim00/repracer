@@ -108,6 +108,7 @@ export class JobHoldsWindowError extends Error {
    * становилась кодом ошибки в журнале запусков и в алерте провала — причину (`CHANNEL_PAGE_CURSOR_REPEATED`) не видел никто
    */
   constructor(cause: string, detail: string) {
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный шаблон без вложенных повторов — линейно; значение — код причины из кода
     if (!/^[A-Z][A-Z0-9_]{2,}$/.test(cause)) throw new Error(`a window-holding failure needs a cause code, got ${cause}`);
     super(`${cause} HOLD_WINDOW: ${detail}`);
   }
@@ -157,6 +158,7 @@ export function createScheduler(options: SchedulerOptions) {
     let error: string | null = null;
     let continueAfterSeconds: number | undefined;
     // Долгий запуск продлевает аренду каждую треть её срока: второй процесс не начнёт ту же работу (ревью шага 25, находка 6)
+    // nosemgrep: ajinabraham.njsscan.eval.eval_node.eval_nodejs -- таймер со стрелочной функцией, а не строка кода
     const heartbeat = setInterval(() => { void state.renew(claimed.jobKey, owner, spec.leaseSeconds).catch(() => false); }, Math.max(200, (spec.leaseSeconds * 1000) / 3));
     try {
       const r = await spec.run({ slotAt: claimed.nextDueAt, now, runIndex: claimed.runsCompleted, scope: spec.scope, startedAt, previousFinishedAt: claimed.lastFinishedAt, previousSucceededAt: claimed.lastSucceededAt, consecutiveFailures: claimed.consecutiveFailures });

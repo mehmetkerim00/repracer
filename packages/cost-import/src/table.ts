@@ -347,6 +347,18 @@ export function parseXlsx(buffer: Buffer): Sheet {
   return { rows: pad(kept.map((k) => k.r)), lines: kept.map((k) => k.line), format: 'XLSX' };
 }
 
+/**
+ * Target связи с ровно этим Id. Шаг 217.1 (SR-18): Id — текст из файла продавца и сравнивается как текст; в регулярное выражение значение
+ * из файла не попадает (прежде попадало — `rId1.` находил связь `rId1x`, а Id, не являющийся шаблоном, ронял разбор)
+ */
+function relationshipTarget(relationships: string, id: string): string | undefined {
+  for (const m of relationships.matchAll(/<Relationship\b([^>]*)>/g)) {
+    const attributes = m[1]!;
+    if (/\bId="([^"]*)"/.exec(attributes)?.[1] === id) return /\bTarget="([^"]+)"/.exec(attributes)?.[1];
+  }
+  return undefined;
+}
+
 /** Путь первого листа: по книге и связям, а если их нет — первый `xl/worksheets/*.xml` */
 function firstSheetPath(files: Map<string, Buffer>): string {
   const workbook = files.get('xl/workbook.xml')?.toString('utf8');
@@ -354,7 +366,7 @@ function firstSheetPath(files: Map<string, Buffer>): string {
   if (workbook && relationships) {
     const id = /<sheet\b[^>]*r:id="([^"]+)"/.exec(workbook)?.[1];
     if (id) {
-      const target = new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*Target="([^"]+)"`).exec(relationships)?.[1];
+      const target = relationshipTarget(relationships, id);
       if (target) {
         const path = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
         if (files.has(path)) return path;
@@ -370,6 +382,7 @@ function firstSheetPath(files: Map<string, Buffer>): string {
 export function readTable(content: Buffer, encoding?: TableEncoding): Sheet {
   if (content.length >= 4 && content.readUInt32LE(0) === 0x04034b50) return parseXlsx(content);
   const guess = encoding ? { encoding, confident: true } : detectEncoding(content);
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- класс управляющих символов без повтора — линейно
   const text = decodeTable(content, guess.encoding);
   // Не таблица: неразбираемые байты в выбранной кодировке либо управляющие символы (это двоичный файл, а не текст)
   const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text);

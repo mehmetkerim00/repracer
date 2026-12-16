@@ -37,6 +37,7 @@ interface NotificationBody {
  * /buybox?id_product=…&condition=… — запрос опроса конкурентов [Р-46].
  */
 function resourceEvent(resource: string, fallback: string, storefront: string, occurredAt: Instant): InboundEvent {
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный шаблон с ограниченным повтором {0,18} — линейно
   const path = resource || fallback;
   const unit = /^\/units\/([1-9][0-9]{0,18})\/?$/.exec(path);
   if (unit) return { kind: 'RESOURCE_CHANGED', resource: path, identity: { marketplace: storefront, externalUnitId: unit[1]! }, occurredAt };

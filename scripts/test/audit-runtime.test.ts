@@ -157,3 +157,60 @@ test('step 211: the tar exception holds only while no running process loads tar 
   const loaded = Object.keys(require.cache).filter((p) => /[\\/]node_modules[\\/](tar|@mapbox[\\/]node-pre-gyp)[\\/]/.test(p));
   assert.deepEqual(loaded, [], 'loading the Kafka client loads neither tar nor its installer');
 });
+
+/**
+ * Шаг 217.1 (решение владельца 2026-12-16): Trivy видит те же предупреждения tar, что npm audit, и исключение у него — то же:
+ * каждая строка `.trivyignore.yaml` начинает причину с «пакет GHSA:», пакет и предупреждение названы в исключении npm audit
+ * (scripts/audit-exceptions.mjs), срок — не позже конца его срока (`until` включительно — значит expired_at не позже следующих суток),
+ * находка привязана к файлу (`paths`). Продлить одно и забыть другое нельзя: правило красное.
+ */
+type TrivyIgnore = { id: string; paths: string[]; expiredAt: string; statement: string };
+export function trivyIgnores(yaml: string): TrivyIgnore[] {
+  const section = /^vulnerabilities:\n([\s\S]*?)^\S/m.exec(yaml)?.[1] ?? '';
+  return section.split(/^  - /m).slice(1).map((block) => ({
+    id: /^id: (\S+)$/m.exec(block)?.[1] ?? '',
+    paths: JSON.parse(/^\s*paths: (\[.*\])$/m.exec(block)?.[1] ?? '[]') as string[],
+    expiredAt: /^\s*expired_at: (\S+)$/m.exec(block)?.[1] ?? '',
+    statement: /^\s*statement: "(.*)"$/m.exec(block)?.[1] ?? '',
+  }));
+}
+const dayAfter = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+export function trivyIgnoreProblems(yaml: string, exceptions: ReadonlyArray<{ package: string; until: string; advisories: readonly string[] }>): string[] {
+  const out: string[] = [];
+  for (const e of trivyIgnores(yaml)) {
+    const why = /^(\S+) (GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}): \S/.exec(e.statement);
+    const ex = why ? exceptions.find((x) => x.package === why[1]) : undefined;
+    if (!/^CVE-\d{4}-\d+$/.test(e.id)) out.push(`${e.id}: идентификатор — CVE`);
+    if (e.paths.length === 0) out.push(`${e.id}: исключение привязано к файлу (paths)`);
+    if (!why) out.push(`${e.id}: причина начинается с «пакет GHSA:»`);
+    else if (!ex) out.push(`${e.id}: у пакета ${why[1]} нет исключения npm audit`);
+    else {
+      if (!ex.advisories.includes(why[2]!)) out.push(`${e.id}: ${why[2]} не названо в исключении npm audit пакета ${why[1]}`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(e.expiredAt) || e.expiredAt > dayAfter(ex.until)) {
+        out.push(`${e.id}: срок ${e.expiredAt || 'не задан'} позже исключения npm audit (${ex.until} включительно)`);
+      }
+    }
+  }
+  return out;
+}
+
+test('step 217.1: every Trivy exception is an npm audit exception — same package, same advisory, no later deadline', () => {
+  const ex = [{ package: 'tar', until: '2027-03-31', advisories: ['GHSA-aaaa-aaaa-aaaa'] }];
+  const entry = (id: string, statement: string, expired = '2027-04-01', paths = '["package-lock.json"]') =>
+    `vulnerabilities:\n  - id: ${id}\n    paths: ${paths}\n    expired_at: ${expired}\n    statement: "${statement}"\nmisconfigurations: []\n`;
+  assert.deepEqual(trivyIgnoreProblems(entry('CVE-2026-1', 'tar GHSA-aaaa-aaaa-aaaa: причина'), ex), []);
+  // Положительные контроли: каждое расхождение находится своим сообщением
+  for (const [yaml, why] of [
+    [entry('CVE-2026-1', 'tar GHSA-bbbb-bbbb-bbbb: причина'), /не названо/],
+    [entry('CVE-2026-1', 'semver GHSA-aaaa-aaaa-aaaa: причина'), /нет исключения npm audit/],
+    [entry('CVE-2026-1', 'tar GHSA-aaaa-aaaa-aaaa: причина', '2027-04-02'), /позже исключения/],
+    [entry('CVE-2026-1', 'tar GHSA-aaaa-aaaa-aaaa: причина', ''), /позже исключения/],
+    [entry('CVE-2026-1', 'причина без пакета'), /начинается с/],
+    [entry('CVE-2026-1', 'tar GHSA-aaaa-aaaa-aaaa: причина', '2027-04-01', '[]'), /paths/],
+    [entry('GHSA-aaaa-aaaa-aaaa', 'tar GHSA-aaaa-aaaa-aaaa: причина'), /CVE/],
+  ] as const) assert.match(trivyIgnoreProblems(yaml, ex).join('\n'), why);
+
+  const yaml = readFileSync(new URL('../../.trivyignore.yaml', import.meta.url), 'utf8');
+  assert.ok(trivyIgnores(yaml).length > 0, 'the parser reads the real file');
+  assert.deepEqual(trivyIgnoreProblems(yaml, AUDIT_EXCEPTIONS), []);
+});

@@ -54,6 +54,7 @@ function sheetXml(sheet: XlsxSheet): string {
   const rows = sheet.rows.map((row, r) => {
     const style = sheet.header && r === 0 ? ' s="1"' : '';
     const cells = row.map((value, c) => (value === '' ? ''
+      // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- шаблон числа без вложенных повторов — линейно; значение — наша ячейка выгрузки
       : !(sheet.header && r === 0) && sheet.numeric?.has(c) && PLAIN_NUMBER.test(value) ? `<c r="${columnLetters(c)}${r + 1}"><v>${value}</v></c>`
         : `<c r="${columnLetters(c)}${r + 1}" t="inlineStr"${style}><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`)).join('');
     return `<row r="${r + 1}">${cells}</row>`;

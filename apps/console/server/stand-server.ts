@@ -2573,6 +2573,7 @@ export function createStandServer(
     if (options.contentSecurityPolicy) res.setHeader('content-security-policy', options.contentSecurityPolicy);
     // Шаг 55 (ревью шага 54, находка 4): предел — у API и Inbound API; страница и файлы сборки дешёвы (из памяти) и грузятся без входа
     // пачкой — считать их значило бы отдавать бюджет адреса перезагрузкам страницы
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный литеральный префикс из двух вариантов — линейно
     const limitedPath = /^\/(api|inbound)\//.test(new URL(req.url ?? '/', 'http://console').pathname);
     if (limited && limitedPath) {
       const verdict = limited(req.headers, req.socket.remoteAddress);

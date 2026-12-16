@@ -208,6 +208,7 @@ function buildUri(baseUrl: string, template: string, pathParams?: Record<string,
 
 function backoffWithJitter(attempt: number, policy: RetryPolicy): number {
   const ceiling = Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** (attempt - 1));
+  // nosemgrep: ajinabraham.njsscan.crypto.crypto_node.node_insecure_random_generator -- разброс паузы повтора (jitter), а не секрет и не токен
   return Math.floor(Math.random() * ceiling);
 }
 

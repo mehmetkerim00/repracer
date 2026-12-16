@@ -1,4 +1,95 @@
 # Шаг 217: исключения Trivy — только разобранные находки, каждая со сроком (expired_at) и причиной (statement), как scripts/audit-exceptions.mjs.
 # Срок Amazon DPP 2.7.3: критическая — 7 суток от обнаружения, высокая — 30. Истёк срок — находка снова красная.
-vulnerabilities: []
+#
+# Шаг 217.1, решение владельца 2026-12-16: tar 7.5.24 (обновлён в этом шаге) — те же предупреждения, что в исключении npm audit
+# (scripts/audit-exceptions.mjs, решение владельца 2026-12-02, продлено 2026-12-15, шаг 211): исправление только в tar 8, а установщик
+# клиента Kafka (@mapbox/node-pre-gyp) на tar 8 не перешёл; рабочие процессы tar не загружают (тест «step 211»). Строка отложенного —
+# «npm audit (tar), шаг 190.3». Срок — тот же: npm audit пропускает по 2027-03-31 включительно, здесь expired_at — 2027-04-01 (начало
+# суток UTC). Причина начинается с «пакет GHSA:» — правило репозитория (scripts/test/audit-runtime.test.ts, «step 217.1») сверяет
+# каждую строку с исключением npm audit: тот же пакет, то же предупреждение, срок не позже.
+vulnerabilities:
+  - id: CVE-2026-140118
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-343g-5v7x-x325: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140119
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-5qxq-cgm8-6j7r: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140229
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-9239-v992-p74f: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140230
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-xm6h-2993-3ch9: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140231
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-9hmx-4f52-v64x: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140234
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-wpwg-r92p-fjjh: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140235
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-rgjp-p5j7-w36x: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140236
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-qv2w-fc3h-pm27: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140238
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-mpg7-vg3p-wc3m: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140239
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-ffhw-4r4q-5cwv: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140240
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-7c32-79xj-j3jp: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140241
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-72fp-85cc-g945: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140244
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-mhqm-9wj8-w7r4: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140245
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-jmj2-9c5q-vw73: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140246
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-hqgx-p3r3-2cfg: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140247
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-gvrf-jx37-rjv5: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140248
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-6wwr-g865-f46r: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140249
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-4pf9-5fpx-xmr6: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140250
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-3wwj-8j6r-q339: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140251
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-98v3-7xjr-fg83: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
+  - id: CVE-2026-140252
+    paths: ["package-lock.json"]
+    expired_at: 2027-04-01
+    statement: "tar GHSA-25mm-r35j-6hgm: исправление только в tar 8, установщик Kafka на него не перешёл; рабочие процессы tar не загружают"
 misconfigurations: []

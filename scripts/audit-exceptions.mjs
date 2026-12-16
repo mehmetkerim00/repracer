@@ -23,11 +23,13 @@ export const AUDIT_EXCEPTIONS = [
     // GHSA-xm6h-2993-3ch9 (квадратичная память на глубине символических ссылок) — тот же класс «злонамеренный архив при распаковке»;
     // high от 2026-12-05 — шаг 192.4, решение владельца: GHSA-9239-v992-p74f (неограниченная память в обход maxDecompressionRatio);
     // два high от 2026-12-07 — шаг 194.3, красная ночь #48, решение владельца: GHSA-343g-5v7x-x325 и GHSA-5qxq-cgm8-6j7r
-    // (квадратичный getDirs на длинном или глубоком linkpath при асинхронной распаковке — неперехватываемая нехватка памяти)
+    // (квадратичный getDirs на длинном или глубоком linkpath при асинхронной распаковке — неперехватываемая нехватка памяти).
+    // Шаг 217.1 (решение владельца 2026-12-16): tar 7.5.22 → 7.5.24 закрыл GHSA-ph3c-p786-j4rp — оно убрано из списка. Те же предупреждения
+    // уровня high исключены у Trivy (.trivyignore.yaml) с тем же сроком — равенство держит правило «step 217.1».
     advisories: [
       'GHSA-25mm-r35j-6hgm', 'GHSA-3wwj-8j6r-q339', 'GHSA-4pf9-5fpx-xmr6', 'GHSA-6wwr-g865-f46r', 'GHSA-72fp-85cc-g945',
       'GHSA-7c32-79xj-j3jp', 'GHSA-98v3-7xjr-fg83', 'GHSA-ffhw-4r4q-5cwv', 'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg',
-      'GHSA-jmj2-9c5q-vw73', 'GHSA-mhqm-9wj8-w7r4', 'GHSA-mpg7-vg3p-wc3m', 'GHSA-p96f-8xj2-g85p', 'GHSA-ph3c-p786-j4rp',
+      'GHSA-jmj2-9c5q-vw73', 'GHSA-mhqm-9wj8-w7r4', 'GHSA-mpg7-vg3p-wc3m', 'GHSA-p96f-8xj2-g85p',
       'GHSA-qv2w-fc3h-pm27', 'GHSA-rgjp-p5j7-w36x', 'GHSA-wpwg-r92p-fjjh',
       'GHSA-9hmx-4f52-v64x', 'GHSA-xm6h-2993-3ch9',
       'GHSA-9239-v992-p74f',

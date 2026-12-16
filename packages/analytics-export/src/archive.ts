@@ -48,6 +48,7 @@ const num = (v: unknown): number | null => (v === null || v === undefined ? null
 const strategyKey = (id: unknown, version: unknown) => `${String(id)}@${Number(version)}`;
 
 export function archiveKey(tenantId: string, parentTable: string, partitionName: string): string {
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- шаблон фиксированной длины {36} — линейно
   if (!/^[0-9a-f-]{36}$/.test(tenantId)) throw new Error(`archive key needs a tenant UUID, got ${tenantId}`);
   return `tenant=${tenantId}/${parentTable}/${partitionName.replace(/^.*\./, '')}.json.gz`;
 }

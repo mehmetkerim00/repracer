@@ -23,6 +23,7 @@ function tag(xml: string, name: string): string | null {
   return m ? m[1]! : null;
 }
 function has(xml: string, name: string): boolean {
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- имя элемента — константа кода, шаблон без повторов — линейно
   return new RegExp(`<${name}[\\s>/]`).test(xml);
 }
 /**
@@ -34,6 +35,7 @@ function topLevel(xml: string, names: readonly string[]): Map<string, string> {
   const re = /<(\/?)([A-Za-z][\w.-]*)(?:\s[^>]*?)?(\/?)>/g;
   let depth = 0;
   let open: { name: string; start: number } | null = null;
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- нет вложенных повторов; ленивый [^>]*? ограничен «>»; вход — ответ eBay GetItem
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const [whole, closing, name, selfClosing] = m;
     if (selfClosing) {
@@ -296,6 +298,7 @@ export async function migrateEbay(options: ResolvedOptions, ctx: AdapterCallCont
   const seen = new Set<string>();
   const candidates: Array<{ p: MigrationConsentProof; i: number }> = [];
   proofs.forEach((p, i) => {
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- шаблон фиксированной длины ^\d{6,19}$ — линейно
     if (p.offerMappingStatus !== 'MIGRATION_STARTED' || !p.migrationConsentId || !LISTING_ID_RE.test(p.listingId) || seen.has(p.listingId)) {
       outcomes[i] = { listingId: p.listingId, status: 'FAILED',
         error: channelError('PRECONDITION_FAILED', 'ITEM', 'migration needs one consent proof per listing in MIGRATION_STARTED (Р-2, Р-164)') };

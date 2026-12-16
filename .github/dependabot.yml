@@ -1,11 +1,17 @@
 # Шаг 52 (OWASP A06): уведомления об обновлениях зависимостей — npm и действия GitHub (образы развёртываний закрепляются по digest отдельным шагом)
+# Шаг 217.1 (Semgrep, dependabot-missing-cooldown): новую версию предлагать не раньше чем через 7 суток после выхода — свежий выпуск бывает
+# подменённым или сломанным, а за неделю это обычно обнаруживается
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

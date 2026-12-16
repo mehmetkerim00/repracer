@@ -87,3 +87,17 @@ test('шаг 72: число ячейки XLSX — без хвоста двоич
   // числовой SKU) не округляется — оно записано точно (ревью шага 72)
   assert.deepEqual(sheet.rows.slice(1), [['A-1', '19.99', '3', '0.1'], ['A-2', '1234.5', '7', '19.989999999999998x'], ['1234567890123456', '150', '7', '']]);
 });
+
+test('step 217.1 (SR-18): the first sheet is found by the exact relationship Id — an Id with special characters is text, not a pattern', () => {
+  const sheet = (n: string) => `<?xml version="1.0"?><worksheet><sheetData><row r="1"><c r="A1"><v>${n}</v></c></row></sheetData></worksheet>`;
+  const book = (id: string) => zip([
+    ['xl/workbook.xml', `<?xml version="1.0"?><workbook><sheets><sheet name="Data" sheetId="1" r:id="${id}"/></sheets></workbook>`],
+    // Чужая связь стоит ПЕРВОЙ и отличается от нужной одним символом на месте спецсимвола
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0"?><Relationships><Relationship Id="rId1x" Target="worksheets/other.xml"/><Relationship Id="${id}" Target="worksheets/data.xml"/></Relationships>`],
+    ['xl/sharedStrings.xml', '<?xml version="1.0"?><sst count="0"></sst>'],
+    ['xl/worksheets/data.xml', sheet('1')],
+    ['xl/worksheets/other.xml', sheet('2')],
+  ], false);
+  assert.deepEqual(parseXlsx(book('rId1.')).rows, [['1']], 'the sheet of exactly this Id, not of an Id the dot would match');
+  assert.deepEqual(parseXlsx(book('rId(1')).rows, [['1']], 'an Id that is not a valid pattern is still just text');
+});

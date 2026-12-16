@@ -56,6 +56,7 @@ export function createMailSender(config: MailConfig, fetchImpl: typeof fetch = f
   return {
     async send(message: MailMessage): Promise<{ ref: string }> {
       const controller = new AbortController();
+      // nosemgrep: ajinabraham.njsscan.eval.eval_node.eval_nodejs -- таймер со стрелочной функцией, а не строка кода
       const timer = setTimeout(() => { controller.abort(); }, config.timeoutMs ?? 10_000);
       try {
         const response = await fetchImpl(config.apiUrl, {

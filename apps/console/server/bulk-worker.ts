@@ -181,6 +181,7 @@ export async function runConfiguredWorker(config: BulkWorkerConfig, stopped: () 
   const owner = config.owner ?? `bulk-worker-${process.pid}`;
   const running: Array<Promise<void>> = config.worlds.map((world) => runWorld(config, world, owner, stopped));
   if (config.allTenants) {
+    // nosemgrep: ajinabraham.njsscan.eval.eval_node.eval_nodejs -- таймер со стрелочной функцией, а не строка кода
     const poll = config.allTenants.pollMs;
     const workerPool = poolFor(config, roleUrl(config, 'svc_bulk_worker'), { max: 1, applicationName: 'repracer-bulk-tenants' });
     const admin = new PgPricingStore(poolFor(config, config.pgUrl, { max: 1, applicationName: 'repracer-bulk-accounts' }), { adminPool: poolFor(config, roleUrl(config, 'svc_admin'), { max: 1, applicationName: 'repracer-bulk-accounts-admin' }) });

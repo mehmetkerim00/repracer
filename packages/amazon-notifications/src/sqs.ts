@@ -35,6 +35,7 @@ export interface SqsClientOptions {
 }
 
 export function md5Hex(body: string): string {
+  // nosemgrep: ajinabraham.njsscan.crypto.crypto_node.node_md5 -- MD5 тела — контрольная сумма протокола SQS (MD5OfBody), а не защита
   return createHash('md5').update(body, 'utf8').digest('hex');
 }
 

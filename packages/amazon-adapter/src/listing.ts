@@ -388,5 +388,6 @@ function buyboxSegmentsOf(body: CompetitiveSummaryResponseBody, sellerId: string
 
 function summaryMoney(p: MoneyType | undefined, basis: PriceBasis): Money | null {
   const minor = decimalToMinor(p?.amount);
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- шаблон фиксированной длины ^[A-Z]{3}$ — линейно
   return minor === null || typeof p?.currencyCode !== 'string' || !/^[A-Z]{3}$/.test(p.currencyCode) ? null : { amountMinor: minor, currency: p.currencyCode, basis };
 }

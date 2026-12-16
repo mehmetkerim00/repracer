@@ -72,7 +72,9 @@ export function loadOperatorConfig(env: Env = process.env, read: (path: string) 
     throw new ConfigError(`CONFIG_MISSING: ${missing.join(', ')} (у панели оператора нет входа без поставщика identity: гостя и стендового входа в ней нет [Р-165])`);
   }
   // Шаг 44 [Р-179]: модель поставщика прогона отдаёт ключи по http на петле — допустимо только в режиме стенда
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный к началу шаблон без вложенных повторов — линейно; значение — конфигурация процесса
   const loopbackKeys = env.REPRACER_MODE === 'stand' && /^http:\/\/127\.0\.0\.1:\d+\//.test(env.REPRACER_OPERATOR_OIDC_JWKS_URL!);
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный к началу литеральный префикс — линейно; значение — конфигурация процесса
   if (!/^https:\/\//.test(env.REPRACER_OPERATOR_OIDC_ISSUER!) || (!loopbackKeys && !/^https:\/\//.test(env.REPRACER_OPERATOR_OIDC_JWKS_URL!))) {
     throw new ConfigError('CONFIG_INVALID: REPRACER_OPERATOR_OIDC_ISSUER and REPRACER_OPERATOR_OIDC_JWKS_URL must be https URLs');
   }
@@ -102,6 +104,7 @@ export function loadOperatorConfig(env: Env = process.env, read: (path: string) 
   const profile = env.REPRACER_PROFILE === 'production' ? 'production' as const : 'default' as const;
   if (profile === 'production') {
     if (env.REPRACER_MODE === 'stand') throw new ConfigError('CONFIG_INVALID: REPRACER_MODE=stand в промышленном профиле панели — режим стенда пускает ключ стенда и адреса на петле (Р-183)');
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- привязанный к началу шаблон без вложенных повторов — линейно; значение — конфигурация процесса
     if (NOT_A_PROVIDER.test(env.REPRACER_OPERATOR_OIDC_ISSUER!) || NOT_A_PROVIDER.test(env.REPRACER_OPERATOR_OIDC_JWKS_URL!)) {
       throw new ConfigError('CONFIG_INVALID: REPRACER_OPERATOR_OIDC_ISSUER — имитатор или локальный адрес, а не поставщик identity (Р-183)');
     }

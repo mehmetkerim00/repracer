@@ -142,6 +142,7 @@ export function importDataRows(sheet: Pick<Sheet, 'rows' | 'lines'>): Array<{ li
  */
 const cellOf = (cells: readonly string[], index: number | undefined): string => {
   if (index === undefined) return '';
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- литеральный префикс из двух символов — линейно
   const raw = String(cells[index] ?? '').trim();
   return /^'[=+\-@]/.test(raw) ? raw.slice(1) : raw;
 };
