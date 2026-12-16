@@ -97,6 +97,8 @@ jobs:
           curl -sSfL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tgz" | sha256sum -c -
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
+      # Шаг 217.2: исключения образов — свой файл (исправлено выше по течению, образа с исправлением нет; срок 30 суток у HIGH, 7 у
+      # CRITICAL; правило scripts/test/pinned-images.test.ts). Исключения зависимостей (.trivyignore.yaml) сюда не относятся.
       - name: Deployment images pinned in compose (HIGH and CRITICAL with a fix)
         run: |
           images=$(grep -rhoE 'image: *[^ ]+@sha256:[0-9a-f]{64}' deploy infra | sed 's/image: *//' | sort -u)
@@ -104,6 +106,15 @@ jobs:
           fail=0
           for img in $images; do
             echo "== $img"
-            /tmp/trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore.yaml "$img" || fail=1
+            /tmp/trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore-images.yaml "$img" || { fail=1; echo "$img" >> /tmp/failed-images; }
           done
           exit $fail
+      # Разбор находок: по строке на находку — образ, идентификатор, пакет (purl), важность, исправленная версия (слои уже в кэше задания)
+      - name: Findings one per line (image, id, package, severity, fixed version)
+        if: failure()
+        run: |
+          test -s /tmp/failed-images || exit 0
+          while read -r img; do
+            /tmp/trivy image -q --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore-images.yaml --format json -o /tmp/r.json "$img"
+            jq -r --arg img "$img" '.Results[]? | .Vulnerabilities[]? | ["FINDING", $img, .VulnerabilityID, .PkgIdentifier.PURL, .Severity, .FixedVersion] | @tsv' /tmp/r.json
+          done < /tmp/failed-images
