@@ -228,7 +228,8 @@ test('step 217.3: no npm in working images — runtime Dockerfile strips package
  * Hub отвечал на неё «too many failed login attempts for username or IP address». Проба на раннере: с этим логином — отказ, после
  * `docker logout` — анонимно скачивается, `mirror.gcr.io` по digest — скачивается. Правило [Р-146]:
  * - каждая ссылка на образ по digest в .github/workflows — `mirror.gcr.io/…` (сервисы и контейнеры заданий скачивает раннер до первого
- *   шага, с его логином; `docker run` в шагах — так же);
+ *   шага, с его логином) или аргумент `scripts/ci/pull-by-digest.sh` (шаги: зеркало с повторами — у него минутная квота, — затем Docker Hub
+ *   анонимно);
  * - у каждого задания, шаги которого обращаются к Docker Hub (`docker run|build|compose|pull|buildx imagetools`, смоук развёртываний,
  *   `trivy image`), шаг без сохранённого логина раннера стоит раньше первого такого шага — дальше скачивание анонимное;
  * - тот же tag@digest, что в развёртываниях, — правило «step 217.2» выше (зеркало при сравнении не различается).
@@ -238,7 +239,9 @@ export function ciMirrorProblems(workflows: readonly Source[]): string[] {
   const out: string[] = [];
   for (const { path, text } of workflows) {
     for (const m of text.matchAll(PINNED)) {
-      if (!m[0].startsWith('mirror.gcr.io/')) out.push(`${path}: образ ${m[0].slice(0, m[0].indexOf('@'))} — не через mirror.gcr.io`);
+      // Шаг CI скачивает образ скриптом: сначала зеркало с повторами, затем Docker Hub анонимно (у зеркала минутная квота)
+      const viaHelper = /scripts\/ci\/pull-by-digest\.sh\s+$/.test(text.slice(text.lastIndexOf('\n', m.index) + 1, m.index));
+      if (!m[0].startsWith('mirror.gcr.io/') && !viaHelper) out.push(`${path}: образ ${m[0].slice(0, m[0].indexOf('@'))} — не через mirror.gcr.io и не скриптом pull-by-digest.sh`);
     }
     const jobs = /^jobs:\n([\s\S]*)$/m.exec(text)?.[1] ?? '';
     for (const job of jobs.split(/^(?=  [a-z][\w-]*:\s*$)/m).filter((j) => /^  [a-z]/.test(j))) {
@@ -257,12 +260,13 @@ test('step 217.5: CI images by digest come through mirror.gcr.io, and every job 
   const d = 'd'.repeat(64);
   const logoutStep = `      - name: ${LOGOUT_STEP}\n        run: |\n          docker logout || true\n          jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' x\n`;
   const job = (steps: string) => `jobs:\n  build:\n    runs-on: ubuntu-24.04\n    services:\n      pg:\n        image: mirror.gcr.io/library/postgres:16.16@sha256:${d}\n    steps:\n      - uses: actions/checkout@x\n${steps}`;
-  const ok = job(`${logoutStep}      - run: docker run --rm mirror.gcr.io/redpandadata/redpanda:v1@sha256:${d}\n      - run: PG_HOST=h scripts/deploy-smoke.sh\n`);
+  const ok = job(`${logoutStep}      - run: docker run --rm mirror.gcr.io/redpandadata/redpanda:v1@sha256:${d}\n      - run: img="$(scripts/ci/pull-by-digest.sh clickhouse/clickhouse-server:26@sha256:${d})" && docker run "$img"\n      - run: PG_HOST=h scripts/deploy-smoke.sh\n`);
   assert.deepEqual(ciMirrorProblems([{ path: '.github/workflows/a.yml', text: ok }]), []);
   // Положительные контроли
   for (const [text, why] of [
     [ok.replace('mirror.gcr.io/library/postgres', 'postgres'), /образ postgres:16\.16 — не через mirror/],
     [ok.replace('mirror.gcr.io/redpandadata/redpanda', 'redpandadata/redpanda'), /образ redpandadata\/redpanda:v1 — не через mirror/],
+    [ok.replace('scripts/ci/pull-by-digest.sh clickhouse', 'echo clickhouse'), /образ clickhouse\/clickhouse-server:26 — не через mirror/],
     [job(`      - run: docker run --rm x\n${logoutStep}`), /с логином раннера/],
     [job('      - run: PG_HOST=h scripts/deploy-smoke.sh\n'), /с логином раннера/],
     [job('      - run: /tmp/trivy image --exit-code 1 x\n'), /с логином раннера/],

@@ -24,7 +24,11 @@ PostgreSQL, образа Node в смоуке развёртываний).
 ## Что сделано
 
 - **Сервисы и контейнеры заданий** (их скачивает раннер до первого шага, со своим логином): PostgreSQL в девяти заданиях `ci.yml` и образ
-  Semgrep — `mirror.gcr.io/…` с тем же tag@digest. `docker run` Redpanda и ClickHouse в шагах `ci.yml` — так же.
+  Semgrep — `mirror.gcr.io/…` с тем же tag@digest; раннер сам повторяет скачивание.
+- **`docker run` Redpanda и ClickHouse в шагах** — скриптом `scripts/ci/pull-by-digest.sh`: сначала зеркало с повторами (0, 20, 40 с), затем
+  Docker Hub анонимно; скрипт печатает ссылку, которая скачалась. Причина: у зеркала минутная квота — вторая редакция шага взяла
+  ClickHouse прямой ссылкой на зеркало и получила «Quota exceeded for quota metric 'Requests per project in the US multi-region' … per
+  minute» (во время сбоя Docker Hub зеркалом пользуются все).
 - **Задания, которые обращаются к Docker Hub шагами** (`full` — смоук развёртываний: `compose`, `build`; `clickhouse-compression`;
   `trivy-images`; еженедельный `image-rebuilds`): первым шагом `docker logout` и проверка, что логина Docker Hub больше нет. Дальше
   скачивание анонимное — каждая попытка входа с этим логином продлевала бы блокировку.
@@ -37,13 +41,13 @@ PostgreSQL, образа Node в смоуке развёртываний).
 
 `scripts/test/pinned-images.test.ts` («step 217.5», [Р-146]):
 
-- каждая ссылка на образ по digest в `.github/workflows` — `mirror.gcr.io/…`;
+- каждая ссылка на образ по digest в `.github/workflows` — `mirror.gcr.io/…` или аргумент `scripts/ci/pull-by-digest.sh`;
 - у каждого задания, шаги которого обращаются к Docker Hub (`docker run|build|compose|pull|buildx imagetools`, смоук развёртываний,
   `trivy image`), шаг без логина раннера стоит раньше первого такого шага;
 - тот же tag@digest, что в развёртываниях, — правило «step 217.2»: зеркало при сравнении не различается (`repoOf`); контроль — ссылка
   через зеркало с другим digest красная.
 
 Красное сначала — на дереве до шага (`151b03ce`) 17 находок: 9 ссылок на PostgreSQL, 2 на ClickHouse, Redpanda, Semgrep — мимо зеркала;
-задания `full`, `clickhouse-compression`, `trivy-images`, `image-rebuilds` — с логином раннера. Шесть положительных контролей.
+задания `full`, `clickhouse-compression`, `trivy-images`, `image-rebuilds` — с логином раннера. Семь положительных контролей.
 
 Миграций нет.

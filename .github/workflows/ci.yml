@@ -190,16 +190,18 @@ jobs:
           cache: npm
       - name: Redpanda (порядок записей за брокером, Р-24) — версия как в infra/local/compose.yaml
         run: |
-          docker run -d --name redpanda -p 19092:19092 mirror.gcr.io/redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d redpanda start \
+          img="$(scripts/ci/pull-by-digest.sh redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d)"
+          docker run -d --name redpanda -p 19092:19092 "$img" redpanda start \
             --overprovisioned --smp 1 --memory 1G --reserve-memory 0M --node-id 0 --check=false \
             --kafka-addr PLAINTEXT://0.0.0.0:19092 --advertise-kafka-addr PLAINTEXT://127.0.0.1:19092
           for i in $(seq 1 60); do docker exec redpanda rpk cluster health 2>/dev/null | grep -q 'Healthy:.*true' && exit 0; sleep 2; done
           docker logs redpanda; exit 1
       - name: ClickHouse (DDL schemas/clickhouse, выгрузка из PostgreSQL, Р-20) — версия как в infra/local/compose.yaml
         run: |
+          img="$(scripts/ci/pull-by-digest.sh clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f)"
           docker run -d --name clickhouse -p 18123:8123 --ulimit nofile=262144:262144 \
             -e CLICKHOUSE_USER=$REPRACER_CH_USER -e CLICKHOUSE_PASSWORD=$REPRACER_CH_PASSWORD -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
-            mirror.gcr.io/clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
+            "$img"
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18123/ping && exit 0; sleep 2; done
           docker logs clickhouse; exit 1
       - name: PostgreSQL client (packages.microsoft.com source off)
@@ -459,9 +461,10 @@ jobs:
           cache: npm
       - name: ClickHouse
         run: |
+          img="$(scripts/ci/pull-by-digest.sh clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f)"
           docker run -d --name clickhouse -p 18123:8123 --ulimit nofile=262144:262144 \
             -e CLICKHOUSE_USER=$REPRACER_CH_USER -e CLICKHOUSE_PASSWORD=$REPRACER_CH_PASSWORD -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
-            mirror.gcr.io/clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
+            "$img"
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18123/ping && exit 0; sleep 2; done
           docker logs clickhouse; exit 1
       - name: PostgreSQL client (packages.microsoft.com source off)
