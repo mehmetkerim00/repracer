@@ -66,7 +66,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -124,7 +124,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -184,7 +184,7 @@ jobs:
           docker logout > /dev/null 2>&1 || true
           if jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' ~/.docker/config.json > /dev/null 2>&1; then echo "the runner's Docker Hub login is still stored"; exit 1; fi
           echo "no stored Docker Hub login: pulls are anonymous"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -261,7 +261,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -301,7 +301,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -337,7 +337,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -373,7 +373,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -410,7 +410,7 @@ jobs:
       REPRACER_PG_TEMPLATE: repracer_template
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -455,7 +455,7 @@ jobs:
           docker logout > /dev/null 2>&1 || true
           if jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' ~/.docker/config.json > /dev/null 2>&1; then echo "the runner's Docker Hub login is still stored"; exit 1; fi
           echo "no stored Docker Hub login: pulls are anonymous"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
           cache: npm
@@ -499,7 +499,7 @@ jobs:
       NEEDS: ${{ toJSON(needs) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
       - run: node scripts/night-watch.mjs
