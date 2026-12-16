@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { ephemeralKeyringFiles } from '@repracer/channel-oauth';
 import { seedPricingWorld } from '@repracer/pricing-store-pg';
 import { createIsolatedDatabase, type IsolatedDatabase } from '../../../packages/pricing-store-pg/test/isolated-db.ts';
 import { loadConfig } from '../src/config.ts';
@@ -51,7 +52,8 @@ test('step 57: the production scheduler process registers the job of every optio
     REPRACER_OPERATOR_EMAIL: 'ops@example.invalid', REPRACER_SCHEDULER_METRICS_PORT: String(await freePort()), REPRACER_SCHEDULER_TICK_MS: '1000',
     REPRACER_AMAZON_APP_ID: 'amzn1.sellerapps.app.syn-composition', REPRACER_AMAZON_LWA_CLIENT_ID: 'amzn1.application-oa2-client.syn',
     REPRACER_AMAZON_LWA_CLIENT_SECRET: 'syn-client-secret', REPRACER_AMAZON_APP_DRAFT: 'on', REPRACER_CONNECT_REDIRECT_URL: 'https://app.example.invalid/connect/callback',
-    REPRACER_CHANNEL_KEYRING: JSON.stringify({ current: 'k-syn', keys: { 'k-syn': Buffer.alloc(32, 57).toString('base64') } }),
+    // Шаг 221 [ADR-0078]: процессу канала — кольцо ЗАКРЫТЫХ ключей RSA-3072; прежнее симметричное кольцо процесс отклоняет при старте
+    REPRACER_CHANNEL_KEYRING: ephemeralKeyringFiles('composition').privateText,
   });
   proc = await startScheduler(config, () => undefined);
   const expected = Object.values(CAPABILITY_JOBS);

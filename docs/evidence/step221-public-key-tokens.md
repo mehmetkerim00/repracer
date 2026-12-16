@@ -43,3 +43,13 @@ compose пилота: токен, зашифрованный процессом 
 Локально: тест пилота настоящим compose — 6 из 6; `channel-oauth` — 14 из 14; `channel-apps` — 10 из 10; подключение канала
 (`connect-ebay-identity`, `connect-live.pg`) — 6 из 6; живой прогон пилота США на PostgreSQL — 1 из 1; тест секретов пилота — 1 из 1;
 типы всех рабочих пространств — 0 ошибок.
+
+## 221.1: красный быстрый CI — тест производственного состава планировщика
+
+Прогоны `4d21915e` — push [49830166811](https://github.com/mehmetkerim00/repracer/actions/runs/49830166811) и полный
+[49830186001](https://github.com/mehmetkerim00/repracer/actions/runs/49830186001) — красные заданием `fast (1/3)`. Журналы заданий с
+этой машины недоступны (VPN); причина найдена по шарду и воспроизведена: `services/scheduler/test/production-composition.pg.test.ts`
+(шаг 57) подавал планировщику прежнее симметричное кольцо, и процесс верно отказал при старте —
+`CONFIG_INVALID: REPRACER_CHANNEL_KEYRING_FILE — CREDENTIALS_KEYRING_KEY_TYPE`. Дефекта продукта нет: тест получает пару RSA-3072
+помощником `ephemeralKeyringFiles`, как остальные тесты шага. Других мест со старым форматом нет ни в тестах, ни в коде, ни в
+развёртываниях (поиск по `CHANNEL_KEYRING`, `ephemeralKeyring(`, `loadKeyring(`). Локально тест — 1 из 1.
