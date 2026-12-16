@@ -2860,6 +2860,27 @@ export class PgPricingStore implements PricingStore {
   }
 
   // --- остановки человеком [Р-69, Р-70] ------------------------------------------
+  /**
+   * Последняя сводка конкурентов предложения (страница Competition, шаг 109). Шаг 217.4: PostgreSQL 16.16 (CVE-2026-116327) считает
+   * нелекпруфную функцию над колонкой внешней строки утечкой. Прежняя форма сравнивала `x.condition = lower(m.condition)` ВНУТРИ LATERAL:
+   * под FORCE RLS состояние выпадало из условий индекса журнала (товар аккаунта, состояние, время получения), и `ORDER BY … LIMIT 1`
+   * сортировал все снимки товара. Теперь `lower()` — в материализованном CTE (подзапрос без ограждения планировщик развернул бы и вернул функцию внутрь), а LATERAL сравнивает готовую строку (равенство текста —
+   * leakproof): одна строка с конца индекса. План держит тест «step 217.4» (leaky-params-plan.pg.test.ts).
+   */
+  static readonly COMPETITION_SUMMARY_SQL = `
+    WITH m AS MATERIALIZED (
+      SELECT m.tenant_id, m.channel_account_id, m.marketplace, m.channel_product_ref, lower(m.condition) AS condition
+        FROM tenant_data.offer_mapping m
+       WHERE m.tenant_id = $1 AND m.price_write_scope_id = $2 AND m.status <> 'ENDED')
+    SELECT l.snapshot, l.source, l.observed_at
+      FROM m JOIN LATERAL (
+        SELECT x.snapshot, x.source, x.observed_at FROM channel_data.competitor_snapshot_log x
+         WHERE x.tenant_id = m.tenant_id AND x.channel_account_id = m.channel_account_id AND x.marketplace = m.marketplace
+           AND x.channel_product_ref = m.channel_product_ref AND x.condition = m.condition
+           AND (x.sanity_verdict = 'RECONCILIATION' OR (x.source = 'AMAZON_COMPETITIVE_SUMMARY' AND x.sanity_verdict = 'ACCEPT'))
+         ORDER BY x.received_at DESC LIMIT 1) l ON true
+     LIMIT 1`;
+
   private static readonly STOP_COLUMNS = `price_stop_id, scope_type, channel_account_id, marketplace, stopped_at, stopped_by_membership_id, stop_note,
     released_at, released_by_membership_id, release_note`;
 
@@ -3630,15 +3651,7 @@ export class PgPricingStore implements PricingStore {
       // Индекс журнала (0086) — товар аккаунта по времени получения. Шаг 115 [Р-240]: сводка Amazon идёт путём решения — принятая, как у снимка сверки; последняя сводка товара
       // не дальше круга опроса от начала индекса: фильтр дешёв и при частых уведомлениях.
       // Журнал хранит состояние, как его назвал снимок (строчными), привязка — заглавными (dbCondition)
-      const { rows: [r] } = await tx.query(
-        `SELECT l.snapshot, l.source, l.observed_at
-           FROM tenant_data.offer_mapping m JOIN LATERAL (
-             SELECT x.snapshot, x.source, x.observed_at FROM channel_data.competitor_snapshot_log x
-              WHERE x.tenant_id = m.tenant_id AND x.channel_account_id = m.channel_account_id AND x.marketplace = m.marketplace
-                AND x.channel_product_ref = m.channel_product_ref AND x.condition = lower(m.condition)
-                AND (x.sanity_verdict = 'RECONCILIATION' OR (x.source = 'AMAZON_COMPETITIVE_SUMMARY' AND x.sanity_verdict = 'ACCEPT'))
-              ORDER BY x.received_at DESC LIMIT 1) l ON true
-          WHERE m.tenant_id = $1 AND m.price_write_scope_id = $2 AND m.status <> 'ENDED' LIMIT 1`, [tenantId, writeScopeId]);
+      const { rows: [r] } = await tx.query(PgPricingStore.COMPETITION_SUMMARY_SQL, [tenantId, writeScopeId]);
       return r ? { snapshot: r.snapshot as CompetitorSnapshot, source: r.source, observedAt: iso(r.observed_at) } : null;
     });
   }
