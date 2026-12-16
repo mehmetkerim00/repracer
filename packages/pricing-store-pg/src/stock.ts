@@ -313,18 +313,23 @@ export class PgStockStore implements StockStore {
         const keyAttrs = template.filter((k) => k !== 'channel_account');
         const keyPresent = keyAttrs.map((k) => `om.${k} IS NOT NULL`).join(' AND ') || 'true';
         const { rows: [ins] } = await tx.query(
-          `WITH candidates AS (
-             SELECT DISTINCT ON (tenant_data.derive_scope_key(${identitySql}, $6::text[])) om.product_id, ${identitySql} AS identity
+          // Шаг 217.2 (CVE-2026-116327 в PostgreSQL 16.16): ключ — до подзапроса, своим CTE; подзапрос сравнивает готовую строку
+          // (см. LINK_QUANTITY_SCOPES_SQL) — иначе функция над колонками внешней строки под RLS не идёт в индекс
+          `WITH offer_keys AS MATERIALIZED (
+             SELECT om.product_id, om.created_at, ${identitySql} AS identity, tenant_data.derive_scope_key(${identitySql}, $6::text[]) AS scope_key
                FROM tenant_data.offer_mapping om
               WHERE om.tenant_id = $1 AND om.channel_account_id = $2 AND om.status = 'ACTIVE' AND om.fulfillment = 'MERCHANT'
-                AND om.quantity_write_scope_id IS NULL AND ${keyPresent}
-                AND NOT EXISTS (SELECT 1 FROM tenant_data.write_scope s WHERE s.tenant_id = om.tenant_id AND s.channel_account_id = om.channel_account_id AND s.field = 'QUANTITY'
-                                  AND s.scope_key = tenant_data.derive_scope_key(${identitySql}, $6::text[]))
-              ORDER BY tenant_data.derive_scope_key(${identitySql}, $6::text[]), om.created_at),
+                AND om.quantity_write_scope_id IS NULL AND ${keyPresent}),
+           candidates AS (
+             SELECT DISTINCT ON (k.scope_key) k.product_id, k.identity, k.scope_key
+               FROM offer_keys k
+              WHERE NOT EXISTS (SELECT 1 FROM tenant_data.write_scope s WHERE s.tenant_id = $1 AND s.channel_account_id = $2 AND s.field = 'QUANTITY'
+                                  AND s.scope_key = k.scope_key)
+              ORDER BY k.scope_key, k.created_at),
            created AS (
              INSERT INTO tenant_data.write_scope
                (tenant_id, channel_account_id, channel, field, product_id, capability_id, capability_version, scope_kind, scope_key, status, quantity_sync_enabled, budget_scope_key)
-             SELECT $1, $2, $3, 'QUANTITY', c.product_id, $4, $5, $7, tenant_data.derive_scope_key(c.identity, $6::text[]), 'ACTIVE', false,
+             SELECT $1, $2, $3, 'QUANTITY', c.product_id, $4, $5, $7, c.scope_key, 'ACTIVE', false,
                     CASE WHEN $8::text IS NULL THEN NULL ELSE c.identity ->> $8 END
                FROM candidates c
              RETURNING write_scope_id)
@@ -337,20 +342,9 @@ export class PgStockStore implements StockStore {
          * а не соединением по выражению. Единицы QUANTITY вставлены этой же транзакцией, статистики у них нет, и планировщик, считая их
          * одной строкой, выбирал вложенный цикл с вычислением ключа на каждую ПАРУ «предложение × единица»: на 10 000 предложений включение
          * синхронизации шло больше двух минут, на 50 000 — шло бы часы. Подзапрос — одна выборка по индексу на предложение при любой оценке
+         * (`PgStockStore.LINK_QUANTITY_SCOPES_SQL`).
          */
-        await tx.query(
-          `WITH keyed AS MATERIALIZED (
-             SELECT om.offer_mapping_id,
-                    (SELECT s.write_scope_id FROM tenant_data.write_scope s
-                      WHERE s.tenant_id = om.tenant_id AND s.channel_account_id = om.channel_account_id AND s.field = 'QUANTITY' AND s.status <> 'RETIRED'
-                        AND s.scope_key = tenant_data.derive_scope_key(${identitySql}, $3::text[])) AS write_scope_id
-               FROM tenant_data.offer_mapping om
-              WHERE om.tenant_id = $1 AND om.channel_account_id = $2 AND om.status = 'ACTIVE' AND om.fulfillment = 'MERCHANT' AND om.quantity_write_scope_id IS NULL)
-           UPDATE tenant_data.offer_mapping om SET quantity_write_scope_id = k.write_scope_id
-             FROM keyed k
-            WHERE om.tenant_id = $1 AND om.offer_mapping_id = k.offer_mapping_id AND k.write_scope_id IS NOT NULL
-              -- Перепроверка у самой строки (ревью шага 65): предложение, завершённое параллельно, единицы количества не получает
-              AND om.status = 'ACTIVE' AND om.quantity_write_scope_id IS NULL`, [tenantId, channelAccountId, template]);
+        await tx.query(PgStockStore.LINK_QUANTITY_SCOPES_SQL, [tenantId, channelAccountId, template]);
         const { rows: [scopes] } = await tx.query(
           `SELECT count(*)::int AS n FROM tenant_data.write_scope s WHERE s.tenant_id = $1 AND s.channel_account_id = $2 AND s.field = 'QUANTITY' AND s.status <> 'RETIRED'`, [tenantId, channelAccountId]);
         // INV-11: побочный эффект (Amazon EU — весь регион) подтверждает человек; без подтверждения единицы есть, синхронизации нет
@@ -367,6 +361,33 @@ export class PgStockStore implements StockStore {
       throw error;
     }
   }
+
+  /**
+   * Предложения → их единицы записи QUANTITY (включение синхронизации остатка). Шаг 217.2: PostgreSQL 16.16 закрыл CVE-2026-116327 —
+   * нелекпруфная функция над параметром внешнего запроса считается утечкой (contain_leaked_vars). Прежняя форма вычисляла ключ ВНУТРИ
+   * подзапроса — `s.scope_key = tenant_data.derive_scope_key(<колонки om>, …)`: под RLS такое условие больше не шло в индекс, и подзапрос
+   * проходил все единицы аккаунта на каждое предложение, вызывая функцию PL/pgSQL на каждой (10 000 × 20 000 вызовов — включение
+   * синхронизации на 10 000 предложений не кончалось за 4 минуты вместо 14 с). Теперь ключ вычисляется ДО подзапроса, в своём CTE, а
+   * подзапрос сравнивает готовую строку (равенство текста — leakproof): одна выборка по уникальному индексу write_scope_key_uq на
+   * предложение. План держит тест «step 217.2» (stock-link-plan.pg.test.ts).
+   */
+  static readonly LINK_QUANTITY_SCOPES_SQL = `
+    WITH keys AS MATERIALIZED (
+      SELECT om.offer_mapping_id,
+             tenant_data.derive_scope_key(jsonb_build_object('region', om.region, 'marketplace', om.marketplace, 'external_offer_id', om.external_offer_id,
+               'external_sku', om.external_sku, 'external_unit_id', om.external_unit_id, 'external_listing_id', om.external_listing_id), $3::text[]) AS scope_key
+        FROM tenant_data.offer_mapping om
+       WHERE om.tenant_id = $1 AND om.channel_account_id = $2 AND om.status = 'ACTIVE' AND om.fulfillment = 'MERCHANT' AND om.quantity_write_scope_id IS NULL),
+    keyed AS MATERIALIZED (
+      SELECT k.offer_mapping_id,
+             (SELECT s.write_scope_id FROM tenant_data.write_scope s
+               WHERE s.tenant_id = $1 AND s.channel_account_id = $2 AND s.field = 'QUANTITY' AND s.status <> 'RETIRED' AND s.scope_key = k.scope_key) AS write_scope_id
+        FROM keys k)
+    UPDATE tenant_data.offer_mapping om SET quantity_write_scope_id = k.write_scope_id
+      FROM keyed k
+     WHERE om.tenant_id = $1 AND om.offer_mapping_id = k.offer_mapping_id AND k.write_scope_id IS NOT NULL
+       -- Перепроверка у самой строки (ревью шага 65): предложение, завершённое параллельно, единицы количества не получает
+       AND om.status = 'ACTIVE' AND om.quantity_write_scope_id IS NULL`;
 
   /**
    * Шаг 52 (п. 8): день бюджета записи `h` уже прошёл по поясу её витрины — бюджет правок обновился [Р-19, Р-65]. У боевой записи день есть
