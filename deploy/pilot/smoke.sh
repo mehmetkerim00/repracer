@@ -34,6 +34,8 @@ done
 "${here}/backup-state.sh" "${REPRACER_BACKUP_DIR}" "${REPRACER_BACKUP_OFFSITE}" || fail "копии базы не в порядке — строка BACKUP RED выше"
 # Шаг 129 [Р-127]: внешний контроль — отметки процессов включены и с адресами, отметки копий шлёт свой сервис (README, §9)
 "${here}/heartbeat-state.sh" "${REPRACER_SECRETS_DIR}" || fail "внешний контроль не настроен — строка HEARTBEAT RED выше"
+# Шаг 217.3: файлы секретов — того же владельца, от которого работают процессы (uid 1000)
+"${here}/secrets-owner.sh" "${REPRACER_SECRETS_DIR}" > /dev/null || fail "файлы секретов не читаются процессами (строка SECRETS RED выше)"
 "${C}" ps --services --status running | grep -qx backup-heartbeat || fail "сервис отметок копий backup-heartbeat не работает"
 # Шаг 130 (Amazon DPP): архив журналов ≥ 12 месяцев — ежедневная выгрузка стоит, провала нет, выгружено не раньше 26 часов назад (README, §10)
 "${here}/logs-state.sh" "${REPRACER_LOGS_HOT_DIR}" || fail "архив журналов не в порядке — строка LOGS RED выше"

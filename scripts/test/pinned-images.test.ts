@@ -160,7 +160,7 @@ test('step 217.2: an image exception names the package version, a pinned image, 
  */
 const MANAGERS = ['/usr/local/bin/npm', '/usr/local/bin/npx', '/usr/local/bin/corepack', '/usr/local/bin/yarn', '/usr/local/bin/yarnpkg', '/usr/local/lib/node_modules'];
 const FROM_LINE = `awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile`;
-export function runtimeImageProblems(f: { dockerfile: string; composes: readonly Source[]; deployScripts: readonly Source[]; ignores: string; security: string }): string[] {
+export function runtimeImageProblems(f: { dockerfile: string; composes: readonly Source[]; deployScripts: readonly Source[]; ignores: string; security: string; smoke: string }): string[] {
   const out: string[] = [];
   if (!/^FROM node:\S+@sha256:[0-9a-f]{64}$/m.test(f.dockerfile)) out.push('deploy/runtime/Dockerfile: FROM — образ Node с digest');
   const removed = new Set((/^RUN rm -rf ([\s\S]*?)(?:&&|(?![\s\S]))/m.exec(f.dockerfile)?.[1] ?? '').split(/[\s\\]+/).filter(Boolean));
@@ -179,6 +179,9 @@ export function runtimeImageProblems(f: { dockerfile: string; composes: readonly
     out.push('security.yml: нет положительного контроля проверки на официальном образе');
   }
   if (!/images="\$images repracer-node-runtime:ci"/.test(f.security)) out.push('security.yml: рабочий образ не сканируется');
+  // Смоук развёртываний: секреты как на сервере (владелец 1000, 600), не открыты всем; образ — uid 1000 читает, другой uid — нет (контроль)
+  if (/chmod -R a\+r/.test(f.smoke) || !/sudo chown -R 1000:1000 "\$SECRETS"/.test(f.smoke) || !/-type f -exec chmod 600/.test(f.smoke)) out.push('deploy-smoke.sh: секреты не как на сервере (владелец 1000, файлы 600)');
+  if (!/runtime_uid" = 1000/.test(f.smoke) || !/--user 1001:1001 -v "\$SECRETS\/[^"]+:\/run\/secrets\/probe:ro"/.test(f.smoke)) out.push('deploy-smoke.sh: нет проверки чтения секрета под uid 1000 с контролем другого uid');
   return out;
 }
 
@@ -192,6 +195,7 @@ test('step 217.3: no npm in working images — runtime Dockerfile strips package
     deployScripts: all.filter((s) => s.path.startsWith('deploy/') && s.path.endsWith('.sh')),
     ignores: read('.trivyignore-images.yaml'),
     security: read('.github/workflows/security.yml'),
+    smoke: read('scripts/deploy-smoke.sh'),
   };
   assert.ok(real.composes.length >= 9 && real.deployScripts.some((s) => /\bnpm ci\b/.test(s.text)), 'the rule reads the real compose files and deploy scripts');
   assert.deepEqual(runtimeImageProblems(real), []);
@@ -210,5 +214,7 @@ test('step 217.3: no npm in working images — runtime Dockerfile strips package
     [{ ...real, security: real.security.replace(/docker build [^\n]*\n/, '\n') }, /не собирается/],
     [{ ...real, security: real.security.replace(/^.*"\$base" -c "\$check".*$/m, '') }, /положительного контроля/],
     [{ ...real, security: real.security.replace('images="$images repracer-node-runtime:ci"', '') }, /не сканируется/],
+    [{ ...real, smoke: real.smoke.replace('sudo chown -R 1000:1000 "$SECRETS"', 'chmod -R a+rX "$SECRETS"') }, /секреты не как на сервере/],
+    [{ ...real, smoke: real.smoke.replace(/--user 1001:1001 /, '') }, /контролем другого uid/],
   ] as const) assert.match(runtimeImageProblems(bad).join('\n'), why);
 });
