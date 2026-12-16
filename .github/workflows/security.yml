@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
-      image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+      image: mirror.gcr.io/semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Шаг 217.1, решение владельца 2026-12-16 (разбор первого прогона — docs/evidence/step217.1-security-triage.md):
@@ -94,6 +94,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io (зеркало Google). Ссылки — по digest, содержимое
+      # то же. Docker Hub 2026-12-16 отказывал раннерам GitHub («too many failed login attempts for username or IP address»; CI в Docker Hub не
+      # логинится). Демон перечитывает registry-mirrors по SIGHUP — без перезапуска, поднятые сервисные контейнеры не трогаются
+      - name: Docker Hub images through mirror.gcr.io (same digests)
+        run: |
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" > /dev/null
+          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$cfg" | sudo tee "$cfg.new" > /dev/null && sudo mv "$cfg.new" "$cfg"
+          sudo kill -HUP "$(pidof dockerd)"
+          for _ in $(seq 1 20); do docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror.gcr.io' && exit 0; sleep 1; done
+          echo "dockerd did not take mirror.gcr.io"; docker info --format '{{json .RegistryConfig.Mirrors}}'; exit 1
       - name: Install trivy 0.77.0 (archive checked by SHA-256)
         run: |
           curl -sSfL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
@@ -119,6 +130,8 @@ jobs:
           fail=0
           for img in $images; do
             echo "== $img"
+            # Шаг 217.5: образ — в демон заранее, через зеркало (тот же digest); Trivy берёт его из демона, а не из Docker Hub
+            case "$img" in *@sha256:*) docker pull -q "$img" > /dev/null ;; esac
             /tmp/trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore-images.yaml "$img" || { fail=1; echo "$img" >> /tmp/failed-images; }
           done
           exit $fail

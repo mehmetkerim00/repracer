@@ -12,7 +12,8 @@ type Source = { path: string; text: string };
 const PINNED = /(?<![\w./:-])((?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*):([A-Za-z0-9][A-Za-z0-9._-]*)@sha256:([0-9a-f]{64})/g;
 // Ссылка на образ в compose или в `container:` без digest (переменные и подстановки — не ссылки)
 const UNPINNED = /^\s*(?:-\s*)?(?:image|container):\s*["']?([a-z0-9][\w./-]*:[\w.-]+)["']?\s*$/gm;
-const repoOf = (name: string) => name.replace(/^docker\.io\//, '').replace(/^library\//, '');
+// Шаг 217.5: зеркало Google (mirror.gcr.io) — тот же образ Docker Hub; при сравнении версий и digest зеркало не различается
+const repoOf = (name: string) => name.replace(/^mirror\.gcr\.io\//, '').replace(/^docker\.io\//, '').replace(/^library\//, '');
 
 export function pinnedImageProblems(sources: readonly Source[]): string[] {
   const seen = new Map<string, Map<string, string[]>>();
@@ -60,6 +61,8 @@ test('step 217.2: one image — one version and one digest across the repository
     { path: '.github/workflows/ci.yml', text: `        image: postgres:16.16-bookworm@sha256:${a}\n          node-version: '22.24.0'\n` },
   ];
   assert.deepEqual(pinnedImageProblems(ok), []);
+  // Шаг 217.5: ссылка через зеркало с тем же tag@digest — то же самое
+  assert.deepEqual(pinnedImageProblems([...ok, { path: '.github/workflows/ci.yml', text: `        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:${a}\n` }]), []);
   // Положительные контроли: каждое расхождение находится
   for (const [bad, why] of [
     [{ path: 'infra/compose.yaml', text: `    image: postgres:16.10-bookworm@sha256:${a}\n` }, /postgres: /],
@@ -67,6 +70,7 @@ test('step 217.2: one image — one version and one digest across the repository
     [{ path: '.github/workflows/ci.yml', text: `        image: docker.io/library/postgres:16@sha256:${a}\n` }, /postgres: /],
     [{ path: 'deploy/y/compose.yaml', text: '    image: caddy:2.11.9-alpine\n' }, /без digest/],
     [{ path: '.github/workflows/z.yml', text: "          node-version: '22.22.3'\n" }, /node-version 22\.22\.3/],
+    [{ path: '.github/workflows/ci.yml', text: `        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:${b}\n` }, /postgres: /],
   ] as const) assert.match(pinnedImageProblems([...ok, bad]).join('\n'), why, `the rule finds ${bad.text.trim()}`);
 
   const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -217,4 +221,56 @@ test('step 217.3: no npm in working images — runtime Dockerfile strips package
     [{ ...real, smoke: real.smoke.replace('sudo chown -R 1000:1000 "$SECRETS"', 'chmod -R a+rX "$SECRETS"') }, /секреты не как на сервере/],
     [{ ...real, smoke: real.smoke.replace(/--user 1001:1001 /, '') }, /контролем другого uid/],
   ] as const) assert.match(runtimeImageProblems(bad).join('\n'), why);
+});
+
+/**
+ * Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io по digest. Docker Hub отказывал раннерам GitHub
+ * («too many failed login attempts for username or IP address»; CI не логинится — общие адреса раннеров), и CI стоял часами. Правило [Р-146]:
+ * - каждый образ сервиса и контейнера задания в .github/workflows — `mirror.gcr.io/…@sha256:…` (их скачивают до первого шага);
+ * - у каждого задания, шаги которого скачивают образы (`docker run|build|compose|pull`, смоук развёртываний, `trivy image`), шаг зеркала
+ *   стоит раньше первого такого шага;
+ * - тот же tag@digest, что в развёртываниях, — правило «step 217.2» выше (зеркало при сравнении не различается).
+ */
+const MIRROR_STEP = 'Docker Hub images through mirror.gcr.io (same digests)';
+export function ciMirrorProblems(workflows: readonly Source[]): string[] {
+  const out: string[] = [];
+  for (const { path, text } of workflows) {
+    for (const m of text.matchAll(/^\s+image:\s*(\S+)\s*$/gm)) {
+      if (!/^mirror\.gcr\.io\/\S+@sha256:[0-9a-f]{64}$/.test(m[1]!)) out.push(`${path}: образ ${m[1]} — не через mirror.gcr.io по digest`);
+    }
+    const jobs = /^jobs:\n([\s\S]*)$/m.exec(text)?.[1] ?? '';
+    for (const job of jobs.split(/^(?=  [a-z][\w-]*:\s*$)/m).filter((j) => /^  [a-z]/.test(j))) {
+      const name = /^  ([\w-]+):/.exec(job)![1]!;
+      const steps = job.split(/^(?=      - )/m).slice(1);
+      const pulls = steps.findIndex((st) => /\bdocker (run|build|compose|pull)\b|deploy-smoke\.sh|trivy image\b/.test(st));
+      if (pulls < 0) continue;
+      const mirror = steps.findIndex((st) => st.includes(MIRROR_STEP) && st.includes('registry-mirrors') && st.includes('https://mirror.gcr.io') && st.includes('kill -HUP'));
+      if (mirror < 0 || mirror > pulls) out.push(`${path}: задание ${name} скачивает образы без шага зеркала перед этим`);
+    }
+  }
+  return out;
+}
+
+test('step 217.5: CI pulls Docker Hub images through mirror.gcr.io by digest — service and job containers, and every job that pulls in its steps', () => {
+  const d = 'd'.repeat(64);
+  const mirrorStep = `      - name: ${MIRROR_STEP}\n        run: |\n          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' x\n          sudo kill -HUP 1\n`;
+  const job = (steps: string) => `jobs:\n  build:\n    runs-on: ubuntu-24.04\n    services:\n      pg:\n        image: mirror.gcr.io/library/postgres:16@sha256:${d}\n    steps:\n      - uses: actions/checkout@x\n${steps}`;
+  const ok = job(`${mirrorStep}      - run: docker run --rm x\n`);
+  assert.deepEqual(ciMirrorProblems([{ path: '.github/workflows/a.yml', text: ok }]), []);
+  // Положительные контроли
+  for (const [text, why] of [
+    [ok.replace('mirror.gcr.io/library/postgres', 'postgres'), /не через mirror\.gcr\.io/],
+    [ok.replace(`@sha256:${d}`, ''), /не через mirror\.gcr\.io/],
+    [job(`      - run: docker run --rm x\n${mirrorStep}`), /без шага зеркала/],
+    [job('      - run: PG_HOST=h scripts/deploy-smoke.sh\n'), /без шага зеркала/],
+    [job('      - run: /tmp/trivy image --exit-code 1 x\n'), /без шага зеркала/],
+  ] as const) assert.match(ciMirrorProblems([{ path: '.github/workflows/a.yml', text }]).join('\n'), why);
+  // Чтение тегов Docker Hub (еженедельная проверка пересборки) образов не скачивает — шаг зеркала ему не нужен
+  assert.deepEqual(ciMirrorProblems([{ path: '.github/workflows/a.yml', text: job('      - run: docker buildx imagetools inspect caddy:2\n') }]), []);
+
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const workflows = readdirSync(join(root, '.github/workflows')).filter((n) => /\.ya?ml$/.test(n))
+    .map((n) => ({ path: `.github/workflows/${n}`, text: readFileSync(join(root, '.github/workflows', n), 'utf8') }));
+  assert.ok(workflows.length >= 2 && workflows.every((w) => /^jobs:$/m.test(w.text)) && workflows.some((w) => /^\s+image:/m.test(w.text)), 'the rule reads the real workflows');
+  assert.deepEqual(ciMirrorProblems(workflows), []);
 });

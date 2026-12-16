@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -109,7 +109,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -149,7 +149,7 @@ jobs:
     timeout-minutes: 110
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -176,6 +176,17 @@ jobs:
       REPRACER_CH_READER_PASSWORD: ci-synthetic-reader
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
+      # Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io (зеркало Google). Ссылки — по digest, содержимое
+      # то же. Docker Hub 2026-12-16 отказывал раннерам GitHub («too many failed login attempts for username or IP address»; CI в Docker Hub не
+      # логинится). Демон перечитывает registry-mirrors по SIGHUP — без перезапуска, поднятые сервисные контейнеры не трогаются
+      - name: Docker Hub images through mirror.gcr.io (same digests)
+        run: |
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" > /dev/null
+          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$cfg" | sudo tee "$cfg.new" > /dev/null && sudo mv "$cfg.new" "$cfg"
+          sudo kill -HUP "$(pidof dockerd)"
+          for _ in $(seq 1 20); do docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror.gcr.io' && exit 0; sleep 1; done
+          echo "dockerd did not take mirror.gcr.io"; docker info --format '{{json .RegistryConfig.Mirrors}}'; exit 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.24.0'
@@ -236,7 +247,7 @@ jobs:
     timeout-minutes: 110
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -276,7 +287,7 @@ jobs:
     timeout-minutes: 110
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -312,7 +323,7 @@ jobs:
     timeout-minutes: 110
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -348,7 +359,7 @@ jobs:
     timeout-minutes: 110
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -385,7 +396,7 @@ jobs:
     timeout-minutes: 110
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -421,7 +432,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
+        image: mirror.gcr.io/library/postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
@@ -437,6 +448,17 @@ jobs:
       REPRACER_CH_PASSWORD: ci-synthetic-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
+      # Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io (зеркало Google). Ссылки — по digest, содержимое
+      # то же. Docker Hub 2026-12-16 отказывал раннерам GitHub («too many failed login attempts for username or IP address»; CI в Docker Hub не
+      # логинится). Демон перечитывает registry-mirrors по SIGHUP — без перезапуска, поднятые сервисные контейнеры не трогаются
+      - name: Docker Hub images through mirror.gcr.io (same digests)
+        run: |
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" > /dev/null
+          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$cfg" | sudo tee "$cfg.new" > /dev/null && sudo mv "$cfg.new" "$cfg"
+          sudo kill -HUP "$(pidof dockerd)"
+          for _ in $(seq 1 20); do docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror.gcr.io' && exit 0; sleep 1; done
+          echo "dockerd did not take mirror.gcr.io"; docker info --format '{{json .RegistryConfig.Mirrors}}'; exit 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.24.0'
