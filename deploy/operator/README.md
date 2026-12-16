@@ -1,7 +1,7 @@
 # Развёртывание панели оператора [Р-165]
 
 ```
-docker compose -f deploy/operator/compose.yaml --env-file deploy/operator/operator.env up -d
+docker compose -f deploy/operator/compose.yaml --env-file deploy/operator/operator.env up -d --build
 ```
 
 Панель **не публична**: её порт слушает только `127.0.0.1`, обратного прокси у неё нет, домена нет. Оператор открывает её

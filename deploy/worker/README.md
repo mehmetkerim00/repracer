@@ -15,7 +15,7 @@
 
 ```
 cp deploy/worker/worker.env.example deploy/worker/worker.env   # заполнить
-docker compose -f deploy/worker/compose.yaml --env-file deploy/worker/worker.env up -d
+docker compose -f deploy/worker/compose.yaml --env-file deploy/worker/worker.env up -d --build
 ```
 
 ## Что даёт развёртывание

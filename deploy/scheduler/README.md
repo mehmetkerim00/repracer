@@ -8,7 +8,7 @@ ClickHouse, закрытие суток цен, обход офферов, се�
 
 ```
 cp deploy/scheduler/scheduler.env.example deploy/scheduler/scheduler.env   # заполнить
-docker compose -f deploy/scheduler/compose.yaml --env-file deploy/scheduler/scheduler.env up -d
+docker compose -f deploy/scheduler/compose.yaml --env-file deploy/scheduler/scheduler.env up -d --build
 ```
 
 ## Что даёт развёртывание
@@ -39,8 +39,8 @@ docker compose -f deploy/scheduler/compose.yaml --env-file deploy/scheduler/sche
 
 ## Чего здесь нет
 
-- **Образ не собирается**: контейнер запускает исходники репозитория (`node --experimental-strip-types`) в официальном образе Node,
-  закреплённом по тегу и digest (шаг 217.2).
+- **Образ — официальный Node без менеджеров пакетов** (`deploy/runtime/Dockerfile`, шаг 217.3): контейнер запускает исходники
+  репозитория (`node --experimental-strip-types`); код в образ не копируется.
 - **Диспетчер записей и приёмник уведомлений** — другие процессы (`services/pricing-worker`, `packages/amazon-notifications`): их
   развёртывания в репозитории пока нет (OQ-190).
 - **Сбор журналов и метрик** (куда идут строки JSON и кто читает `/metrics`) — задача среды развёртывания.

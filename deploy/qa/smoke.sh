@@ -17,6 +17,11 @@ curl -sf "${base}/api/session" | grep -q "\"sha\":\"${want}\"" || fail "сесс
 bulk="$("${C}" exec -T bulk-worker node -e "fetch('http://127.0.0.1:9473/healthz').then(r => r.text()).then((t) => process.stdout.write(t))")" \
   || fail "исполнитель заданий не отвечает"
 grep -q "^build ${want} " <<< "${bulk}" || fail "исполнитель заданий работает не той сборкой: ${bulk}"
+# Шаг 217.3: стенд и исполнитель заданий работают в образе без менеджеров пакетов (deploy/runtime/Dockerfile)
+for svc in stand bulk-worker; do
+  found="$("${C}" exec -T "${svc}" sh -c 'for t in npm npx corepack yarn yarnpkg; do command -v "$t"; done; true')"
+  [ -z "${found}" ] || fail "в работающем контейнере ${svc} есть менеджер пакетов: ${found} — рабочий образ не из deploy/runtime/Dockerfile"
+done
 guard="$("${C}" exec -T postgres psql -U postgres -d repracer_qa -Atc 'SELECT security.live_writes_forbidden()')"
 [ "${guard}" = t ] || fail "база QA не закрыта стражем P0-09 — deploy/production/README.md §4б"
 # Шаг 165: новое предложение заводится при заданной стратегии по умолчанию — у каждого аккаунта с умолчанием правило завело хотя бы одно

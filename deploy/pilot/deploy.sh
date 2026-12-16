@@ -58,12 +58,16 @@ if [ -n "${REF}" ]; then
 fi
 sha="$(git rev-parse HEAD)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || sha="${sha}-dirty"
-# Зависимости и сборка — тем же образом Node, что исполняет процессы; на хосте Node не нужен
-NODE_IMAGE="$(awk '/^  bulk-worker:/{f=1} f && /image:/{print $2; exit}' deploy/pilot/compose.yaml)"
+# Зависимости и сборка — официальным образом Node из строки FROM рабочего образа (шаг 217.3: в рабочем образе npm нет); на хосте Node не нужен
+NODE_IMAGE="$(awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile)"
+[ -n "${NODE_IMAGE}" ] || { echo "в deploy/runtime/Dockerfile нет строки FROM" >&2; exit 1; }
 echo "== зависимости и сборка интерфейса (${sha})"
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${PWD}":/app -w /app "${NODE_IMAGE}" \
   sh -c 'npm ci --no-audit --no-fund && node scripts/browser-imports.mjs && npm run build -w @repracer/console'
 printf 'REPRACER_BUILD_SHA=%s\nREPRACER_BUILD_AT=%s\n' "${sha}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > deploy/pilot/build.env
+# Шаг 217.3: рабочий образ процессов (официальный Node без npm) собирается заново на каждой выкладке — иначе compose взял бы прежний
+echo "== рабочий образ Node без npm (deploy/runtime/Dockerfile)"
+"${C}" --profile tools build
 # Шаг 130 (Amazon DPP — журналы ≥ 12 месяцев): журнал контейнера уходит вместе с ним, а `up` пересоздаёт контейнеры с изменённой настройкой.
 # Поэтому сначала — журналы по сей момент; провал выгрузки останавливает выкладку (строка LOGS_ARCHIVE_FAILED выше). Первая выкладка — контейнеров ещё нет
 if [ -n "$("${C}" ps -aq 2> /dev/null)" ]; then

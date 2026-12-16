@@ -7,7 +7,7 @@ name: repracer-scheduler
 
 services:
   scheduler:
-    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+    build: ../runtime  # шаг 217.3: официальный образ Node без npm (deploy/runtime/Dockerfile)
     # Шаг 53 (OWASP A08): образ закреплён тегом и digest (реестр Docker Hub, 2026-09-29) — обновление образа — правка этой строки (Dependabot предлагает её сам)
     working_dir: /app
     command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "services/scheduler/src/main.ts"]

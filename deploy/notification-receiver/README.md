@@ -17,7 +17,7 @@
 
 ```
 cp deploy/notification-receiver/receiver.env.example deploy/notification-receiver/receiver.env   # заполнить
-docker compose -f deploy/notification-receiver/compose.yaml --env-file deploy/notification-receiver/receiver.env up -d
+docker compose -f deploy/notification-receiver/compose.yaml --env-file deploy/notification-receiver/receiver.env up -d --build
 ```
 
 ## Что даёт развёртывание

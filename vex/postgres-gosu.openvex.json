@@ -1,0 +1,23 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "urn:tmprice:vex:postgres-16.16-gosu:2026-12-17",
+  "author": "TMPrice",
+  "role": "Document Creator",
+  "timestamp": "2026-12-17T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": { "name": "CVE-2025-68121" },
+      "timestamp": "2026-12-17T00:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:oci/postgres@sha256%3A8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a?repository_url=index.docker.io%2Flibrary%2Fpostgres",
+          "subcomponents": [{ "@id": "pkg:golang/stdlib@v1.24.6" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The finding is in the Go standard library (1.24.6) of gosu inside the official postgres:16.16-bookworm image. gosu runs only once at container start to drop root privileges and exec postgres; it opens no network connections and performs no TLS, so the crypto/tls certificate validation flaw is not reachable. PostgreSQL's own TLS uses OpenSSL, not Go."
+    }
+  ]
+}

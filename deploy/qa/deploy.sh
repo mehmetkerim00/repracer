@@ -19,11 +19,15 @@ fi
 sha="$(git rev-parse HEAD)"
 # Правки в рабочей копии — версия так и называется: подвал и /healthz не выдают её за чистую
 [ -z "$(git status --porcelain --untracked-files=no)" ] || sha="${sha}-dirty"
-# Зависимости и сборка — тем же образом Node, что исполняет процессы; на хосте Node не нужен
-NODE_IMAGE="$(awk '/^x-node:/{f=1} f && /image:/{print $2; exit}' deploy/qa/compose.yaml)"
+# Зависимости и сборка — официальным образом Node из строки FROM рабочего образа (шаг 217.3: в рабочем образе npm нет); на хосте Node не нужен
+NODE_IMAGE="$(awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile)"
+[ -n "${NODE_IMAGE}" ] || { echo "в deploy/runtime/Dockerfile нет строки FROM" >&2; exit 1; }
 echo "== зависимости и сборка интерфейса (${sha})"
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${PWD}":/app -w /app "${NODE_IMAGE}" \
   sh -c 'npm ci --no-audit --no-fund && node scripts/browser-imports.mjs && npm run build -w @repracer/console'
 printf 'REPRACER_BUILD_SHA=%s\nREPRACER_BUILD_AT=%s\n' "${sha}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > deploy/qa/build.env
+# Шаг 217.3: рабочий образ процессов (официальный Node без npm) собирается заново на каждой выкладке — иначе compose взял бы прежний
+echo "== рабочий образ Node без npm (deploy/runtime/Dockerfile)"
+deploy/qa/compose.sh build
 deploy/qa/reset.sh ${FIRST[@]+"${FIRST[@]}"}
 deploy/qa/smoke.sh
