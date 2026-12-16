@@ -11,8 +11,9 @@ import { createIsolatedDatabase, type IsolatedDatabase } from './isolated-db.ts'
  * 10 000 предложений не кончалось за 4 минуты (CI шага 217.2, проба `pg_stat_activity` — запрос активен, ожиданий и блокировок нет).
  *
  * Правило: под RLS (роль административного сервиса, тенант сессии) поиск единицы QUANTITY в LINK_QUANTITY_SCOPES_SQL — по уникальному
- * индексу write_scope_key_uq, без перебора write_scope. Контроль — прежняя форма запроса на этом же сервере: с 16.16 она перебирает
- * write_scope (ровно то, что поймал CI), до 16.16 — шла по индексу. Так тест показывает, что различает формы на той версии, где он идёт.
+ * индексу write_scope_key_uq ВМЕСТЕ с ключом: `scope_key` в условии индекса, а не в фильтре. Иначе индекс отдаёт все единицы аккаунта
+ * (тенант, аккаунт, поле), и фильтр зовёт функцию на каждой — ровно то, что поймал CI. Контроль — прежняя форма на этом же сервере: с 16.16
+ * ключ у неё в фильтре, до 16.16 — в условии индекса. Последовательный просмотр на время EXPLAIN выключен: проверяется, что МОЖЕТ идти в индекс.
  */
 const KAUFLAND = '20000000-0000-4000-8000-000000002172';
 const TENANT = '10000000-0000-4000-8000-000000002172';
@@ -55,11 +56,12 @@ before(async () => {
 
 after(async () => { await db.drop(); });
 
-type PlanNode = { 'Node Type': string; 'Relation Name'?: string; 'Index Name'?: string; Plans?: PlanNode[] };
+type PlanNode = { 'Node Type': string; 'Relation Name'?: string; 'Index Name'?: string; 'Index Cond'?: string; Filter?: string; Plans?: PlanNode[] };
 const nodesOf = (n: PlanNode): PlanNode[] => [n, ...(n.Plans ?? []).flatMap(nodesOf)];
 
 async function writeScopeScans(sql: string): Promise<{ scans: PlanNode[]; version: number }> {
   return inTenant(admin, world.tenantId, async (tx) => {
+    await tx.query('SET LOCAL enable_seqscan = off');
     const { rows: [cap] } = await tx.query(
       `SELECT write_scope_key_template FROM platform.channel_capability WHERE channel = 'KAUFLAND' AND field = 'QUANTITY' AND status = 'ACTIVE' ORDER BY valid_from DESC LIMIT 1`);
     const { rows: [plan] } = await tx.query(`EXPLAIN (FORMAT JSON) ${sql}`, [world.tenantId, world.ids.dbId(KAUFLAND), cap.write_scope_key_template]);
@@ -72,12 +74,12 @@ async function writeScopeScans(sql: string): Promise<{ scans: PlanNode[]; versio
 test('step 217.2 (CVE-2026-116327, PostgreSQL 16.16): under RLS the quantity scope of each offer is found by the unique key index, not by scanning write_scope', async () => {
   const { scans, version } = await writeScopeScans(PgStockStore.LINK_QUANTITY_SCOPES_SQL);
   assert.ok(scans.length > 0, 'the plan reads write_scope');
-  assert.deepEqual(scans.map((n) => [n['Node Type'], n['Index Name']]), scans.map(() => ['Index Scan', 'write_scope_key_uq']),
-    `every read of write_scope is the unique key index (PostgreSQL ${version}): ${JSON.stringify(scans)}`);
+  const keyInIndex = (n: PlanNode) => n['Index Name'] === 'write_scope_key_uq' && /\bscope_key = /.test(n['Index Cond'] ?? '');
+  assert.deepEqual(scans.filter((n) => !keyInIndex(n)), [], `every read of write_scope looks the key up in write_scope_key_uq (PostgreSQL ${version})`);
 
-  // Контроль на этом же сервере: прежняя форма (ключ — функцией внутри подзапроса). С 16.16 её условие — «утечка», и подзапрос
-  // перебирает write_scope; до 16.16 она шла по индексу. Тест различает формы на той версии, где идёт
+  // Контроль на этом же сервере: прежняя форма (ключ — функцией внутри подзапроса). С 16.16 её условие по ключу — «утечка» и уходит в
+  // фильтр; до 16.16 оно было условием индекса. Тест различает формы на той версии, где идёт
   const old = await writeScopeScans(OLD_LINK_SQL);
-  const oldIndexed = old.scans.length > 0 && old.scans.every((n) => n['Index Name'] === 'write_scope_key_uq');
-  assert.equal(oldIndexed, version < 160016, `the previous form on PostgreSQL ${version}: ${JSON.stringify(old.scans)}`);
+  assert.ok(old.scans.length > 0, 'the previous form reads write_scope');
+  assert.equal(old.scans.every(keyInIndex), version < 160016, `the previous form on PostgreSQL ${version}: ${JSON.stringify(old.scans.map((n) => [n['Index Name'], n['Index Cond'], n.Filter]))}`);
 });
