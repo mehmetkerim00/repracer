@@ -201,7 +201,7 @@ QA_STATE_DIR=deploy/pilot/state deploy/qa/detach.sh deploy deploy/pilot/deploy.s
      HC_API_KEY="$(cat "$HOME/.config/repracer/secrets/healthchecks-api-key")" node scripts/setup-heartbeats.mjs --stand pilot --write-path   # ключ — файлом, как в §9
      deploy/pilot/push-secrets.sh deploy@<сервер>
      ```
-   - на сервере — `REPRACER_PILOT_WRITE_PATH=on` в `pilot.env`, затем `deploy/pilot/compose.sh up -d --wait` и `deploy/pilot/smoke.sh`. Смоук
+   - на сервере — `REPRACER_PILOT_WRITE_PATH=on` в `pilot.env`, затем `deploy/pilot/compose.sh up -d --wait --build` и `deploy/pilot/smoke.sh`. Смоук
      зелёный со строкой «путь записи: брокер и процесс пути решения работают». Без адреса отметки процесса выкладка и смоук откажут
      (`heartbeat-state.sh`).
 3. Снять стража явным значением, а не `RESET`. Без значения выкладка откажет, потому что не отличит решение от ошибки:

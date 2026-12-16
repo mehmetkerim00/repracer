@@ -72,13 +72,13 @@ npm run build -w apps/console
 # 4. Профиль: прокси + консоль + суточная копия. ПЕРЕД КАЖДЫМ `up`, который пересоздаёт контейнеры (выкладка, смена образа), —
 #    выгрузка журналов по сей момент: журнал контейнера уходит вместе с контейнером (шаг 55, раздел 3в)
 set -a; . deploy/production/production.env; set +a; bash deploy/production/logs-archive.sh --until-now
-docker compose -f deploy/production/compose.yaml --env-file deploy/production/production.env up -d
+docker compose -f deploy/production/compose.yaml --env-file deploy/production/production.env up -d --build
 
 # 5. Процессы продукта — своими профилями
 #    Планировщику нужен и файл stock_pg_url (роль svc_stock, чтение заказов — шаг 56); без него процесс не стартует — deploy/scheduler/README.md
-docker compose -f deploy/scheduler/compose.yaml --env-file deploy/scheduler/scheduler.env up -d
-docker compose -f deploy/worker/compose.yaml --env-file deploy/worker/worker.env up -d
-docker compose -f deploy/notification-receiver/compose.yaml --env-file deploy/notification-receiver/receiver.env up -d
+docker compose -f deploy/scheduler/compose.yaml --env-file deploy/scheduler/scheduler.env up -d --build
+docker compose -f deploy/worker/compose.yaml --env-file deploy/worker/worker.env up -d --build
+docker compose -f deploy/notification-receiver/compose.yaml --env-file deploy/notification-receiver/receiver.env up -d --build
 
 # 6. Проверка: консоль отвечает на app.<домен>; лендинг на <домен> — 404, пока REPRACER_LANDING_PUBLIC не on (3б)
 curl -sf http://127.0.0.1:9467/healthz && echo "консоль жива"

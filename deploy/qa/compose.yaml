@@ -9,7 +9,7 @@
 name: repracer-qa
 
 x-node: &node
-  image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+  build: ../runtime  # шаг 217.3: официальный образ Node без npm (deploy/runtime/Dockerfile)
   working_dir: /app
   user: "1000:1000"
   read_only: true

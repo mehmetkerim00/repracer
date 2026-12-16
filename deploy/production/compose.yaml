@@ -67,7 +67,7 @@ services:
   # Шаг 44 (находка 8 ревью): массовые задания тенантов продавцов — ОТДЕЛЬНЫЙ процесс [Р-139]: тяжёлая работа заданий
   # не занимает цикл событий консоли. Тенантов с ждущими заданиями называет база; роли — те же файлы секретов, что у консоли
   bulk-worker:
-    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+    build: ../runtime  # шаг 217.3: официальный образ Node без npm (deploy/runtime/Dockerfile)
     working_dir: /app
     command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "apps/console/server/bulk-worker.ts"]
     user: "1000:1000"

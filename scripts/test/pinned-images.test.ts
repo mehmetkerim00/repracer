@@ -147,3 +147,65 @@ test('step 217.2: an image exception names the package version, a pinned image, 
   const security = readFileSync(join(root, '.github/workflows/security.yml'), 'utf8');
   assert.match(security, /trivy image [^\n]*--ignorefile \.trivyignore-images\.yaml/, 'the image job reads the image exceptions');
 });
+
+/**
+ * Шаг 217.3 (решение владельца 2026-12-17): в рабочих образах нет npm. Процессы работают в образе из deploy/runtime/Dockerfile —
+ * официальный Node без npm, npx, corepack и yarn; npm нужен только разовому контейнеру сборки (`npm ci`), и тот берёт официальный образ из
+ * строки FROM. Правило [Р-146]:
+ * - Dockerfile рабочего образа удаляет каждый менеджер пакетов и каталог глобальных модулей;
+ * - ни один compose в deploy/ и infra/ не запускает официальный образ Node напрямую, а `build:` ведёт только в deploy/runtime;
+ * - выкладка, которая ставит зависимости, берёт образ сборки из строки FROM рабочего образа, а не из compose;
+ * - исключений Trivy на пакеты npm нет — в рабочих образах npm нет, и такое исключение прятало бы находку другого образа;
+ * - задание образов собирает рабочий образ, проверяет его с положительным контролем на официальном и сканирует.
+ */
+const MANAGERS = ['/usr/local/bin/npm', '/usr/local/bin/npx', '/usr/local/bin/corepack', '/usr/local/bin/yarn', '/usr/local/bin/yarnpkg', '/usr/local/lib/node_modules'];
+const FROM_LINE = `awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile`;
+export function runtimeImageProblems(f: { dockerfile: string; composes: readonly Source[]; deployScripts: readonly Source[]; ignores: string; security: string }): string[] {
+  const out: string[] = [];
+  if (!/^FROM node:\S+@sha256:[0-9a-f]{64}$/m.test(f.dockerfile)) out.push('deploy/runtime/Dockerfile: FROM — образ Node с digest');
+  const removed = new Set((/^RUN rm -rf ([\s\S]*?)(?:&&|(?![\s\S]))/m.exec(f.dockerfile)?.[1] ?? '').split(/[\s\\]+/).filter(Boolean));
+  for (const path of MANAGERS) if (!removed.has(path)) out.push(`deploy/runtime/Dockerfile: ${path} не удаляется`);
+  for (const { path, text } of f.composes) {
+    if (/^\s*(?:-\s*)?image:\s*["']?(?:docker\.io\/)?(?:library\/)?node:/m.test(text)) out.push(`${path}: официальный образ Node напрямую — рабочий образ строится из deploy/runtime`);
+    for (const m of text.matchAll(/^\s*build:\s*(\S*)/gm)) if (m[1] !== '../runtime') out.push(`${path}: build ${m[1] || '(длинная форма)'} — только ../runtime`);
+  }
+  for (const { path, text } of f.deployScripts) {
+    if (/\bnpm ci\b/.test(text) && !text.includes(FROM_LINE)) out.push(`${path}: образ сборки (npm ci) — не из строки FROM рабочего образа`);
+  }
+  if (/pkg:npm\//.test(f.ignores)) out.push('.trivyignore-images.yaml: исключение на пакет npm — в рабочих образах npm нет');
+  if (!/docker build [^\n]*-t repracer-node-runtime:ci deploy\/runtime/.test(f.security)) out.push('security.yml: рабочий образ не собирается');
+  if (!f.security.includes(`base=$(${FROM_LINE})`) || !/docker run --rm --entrypoint sh "\$base" -c "\$check"/.test(f.security)) {
+    out.push('security.yml: нет положительного контроля проверки на официальном образе');
+  }
+  if (!/images="\$images repracer-node-runtime:ci"/.test(f.security)) out.push('security.yml: рабочий образ не сканируется');
+  return out;
+}
+
+test('step 217.3: no npm in working images — runtime Dockerfile strips package managers, no service runs the official Node image, CI checks and scans it', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const read = (p: string) => readFileSync(join(root, p), 'utf8');
+  const all = DIRS.filter((d) => existsSync(join(root, d))).flatMap((d) => walk(root, d));
+  const real = {
+    dockerfile: read('deploy/runtime/Dockerfile'),
+    composes: all.filter((s) => /(^|\/)compose\.ya?ml$/.test(s.path) && /^(deploy|infra)\//.test(s.path)),
+    deployScripts: all.filter((s) => s.path.startsWith('deploy/') && s.path.endsWith('.sh')),
+    ignores: read('.trivyignore-images.yaml'),
+    security: read('.github/workflows/security.yml'),
+  };
+  assert.ok(real.composes.length >= 9 && real.deployScripts.some((s) => /\bnpm ci\b/.test(s.text)), 'the rule reads the real compose files and deploy scripts');
+  assert.deepEqual(runtimeImageProblems(real), []);
+  // Положительные контроли: каждое нарушение находится своим сообщением
+  const node = 'node:22.24.0-bookworm-slim@sha256:' + 'a'.repeat(64);
+  for (const [bad, why] of [
+    [{ ...real, dockerfile: real.dockerfile.replace(' /usr/local/bin/npx', '') }, /npx не удаляется/],
+    [{ ...real, dockerfile: real.dockerfile.replace('/usr/local/lib/node_modules', '/usr/local/lib/node_modules/npm') }, /node_modules не удаляется/],
+    [{ ...real, dockerfile: real.dockerfile.replace(/^FROM .*$/m, 'FROM node:22.24.0-bookworm-slim') }, /FROM — образ Node с digest/],
+    [{ ...real, composes: [...real.composes, { path: 'deploy/x/compose.yaml', text: `  svc:\n    image: ${node}\n` }] }, /официальный образ Node напрямую/],
+    [{ ...real, composes: [...real.composes, { path: 'deploy/x/compose.yaml', text: '  svc:\n    build: ../other\n' }] }, /build \.\.\/other/],
+    [{ ...real, deployScripts: [...real.deployScripts, { path: 'deploy/x/deploy.sh', text: 'NODE_IMAGE=node\ndocker run "$NODE_IMAGE" sh -c "npm ci"\n' }] }, /не из строки FROM/],
+    [{ ...real, ignores: `${real.ignores}  - id: CVE-2026-1\n    purls: ["pkg:npm/cross-spawn@7.0.6"]\n` }, /пакет npm/],
+    [{ ...real, security: real.security.replace(/docker build [^\n]*\n/, '\n') }, /не собирается/],
+    [{ ...real, security: real.security.replace(/^.*"\$base" -c "\$check".*$/m, '') }, /положительного контроля/],
+    [{ ...real, security: real.security.replace('images="$images repracer-node-runtime:ci"', '') }, /не сканируется/],
+  ] as const) assert.match(runtimeImageProblems(bad).join('\n'), why);
+});

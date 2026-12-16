@@ -10,6 +10,8 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '41 4 * * *'
+    # Шаг 217.3: еженедельно — не пересобрал ли поставщик закреплённый образ (задание image-rebuilds)
+    - cron: '23 5 * * 1'
 
 permissions:
   contents: read
@@ -99,16 +101,38 @@ jobs:
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
       # Шаг 217.2: исключения образов — свой файл (исправлено выше по течению, образа с исправлением нет; срок 30 суток у HIGH, 7 у
       # CRITICAL; правило scripts/test/pinned-images.test.ts). Исключения зависимостей (.trivyignore.yaml) сюда не относятся.
-      - name: Deployment images pinned in compose (HIGH and CRITICAL with a fix)
+      # Шаг 217.3: процессы работают в образе, собранном из deploy/runtime/Dockerfile (официальный Node без npm, npx, corepack, yarn).
+      # Проверка собранного образа и положительный контроль: та же проверка на официальном образе находит npm — иначе она ничего не доказывает
+      - name: Runtime image (deploy/runtime) has no package managers
+        run: |
+          docker build -q -t repracer-node-runtime:ci deploy/runtime
+          check='for t in npm npx corepack yarn yarnpkg; do if command -v "$t"; then exit 1; fi; done; test ! -e /usr/local/lib/node_modules'
+          docker run --rm --entrypoint sh repracer-node-runtime:ci -c "$check" || { echo "runtime image still has a package manager (path above)"; exit 1; }
+          base=$(awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile)
+          if docker run --rm --entrypoint sh "$base" -c "$check" > /dev/null; then echo "control: the check did not find npm in the official image $base"; exit 1; fi
+          docker run --rm repracer-node-runtime:ci node --version
+      - name: Deployment images pinned in compose and the runtime image (HIGH and CRITICAL with a fix)
         run: |
           images=$(grep -rhoE 'image: *[^ ]+@sha256:[0-9a-f]{64}' deploy infra | sed 's/image: *//' | sort -u)
           test -n "$images" || { echo "no pinned images found in deploy/ and infra/"; exit 1; }
+          images="$images repracer-node-runtime:ci"
           fail=0
           for img in $images; do
             echo "== $img"
             /tmp/trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore-images.yaml "$img" || { fail=1; echo "$img" >> /tmp/failed-images; }
           done
           exit $fail
+      # Шаг 217.3 (решение владельца 2026-12-17): находка Go stdlib в gosu образа PostgreSQL — «не затрагивает», обоснование VEX
+      # vex/postgres-gosu.openvex.json. До подписи PO документ НЕ включён в проверку (исключение до 2026-12-23 — .trivyignore-images.yaml);
+      # здесь доказывается, что он верен: без него находка есть, с ним — нет (тот же образ, исключения выключены)
+      - name: VEX for gosu in PostgreSQL matches the pinned image (not yet active)
+        run: |
+          img=$(grep -rhoE 'image: *postgres:[^ ]+@sha256:[0-9a-f]{64}' deploy | sed 's/image: *//' | sort -u)
+          test "$(printf '%s\n' "$img" | wc -l)" = 1 || { echo "expected one PostgreSQL image, got: $img"; exit 1; }
+          scan() { /tmp/trivy image -q --scanners vuln --severity CRITICAL --ignore-unfixed --ignorefile '' --format json "$@" "$img" | jq -r '[.Results[]?.Vulnerabilities[]?.VulnerabilityID] | index("CVE-2025-68121") != null'; }
+          test "$(scan)" = true || { echo "control: CVE-2025-68121 is not in $img any more — the vendor rebuilt it; drop the exception and the VEX"; exit 1; }
+          test "$(scan --vex vex/postgres-gosu.openvex.json)" = false || { echo "the VEX document does not match $img"; exit 1; }
+          echo "VEX matches $img: without it CVE-2025-68121 is reported, with it — not"
       # Разбор находок: по строке на находку — образ, идентификатор, пакет (purl), важность, исправленная версия (слои уже в кэше задания)
       - name: Findings one per line (image, id, package, severity, fixed version)
         if: failure()
@@ -118,3 +142,25 @@ jobs:
             /tmp/trivy image -q --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore-images.yaml --format json -o /tmp/r.json "$img"
             jq -r --arg img "$img" '.Results[]? | .Vulnerabilities[]? | ["FINDING", $img, .VulnerabilityID, .PkgIdentifier.PURL, .Severity, .FixedVersion] | @tsv' /tmp/r.json
           done < /tmp/failed-images
+
+  # Шаг 217.3 (решение владельца 2026-12-17): раз в неделю — указывает ли тег закреплённого образа на тот же digest. Поставщик пересобрал
+  # образ (исправленные пакеты) — красное с названием образа: обновить digest, просканировать, убрать исключения, которые больше не нужны
+  image-rebuilds:
+    name: pinned images rebuilt by the vendor (weekly)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 5 * * 1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Each pinned tag still points at the pinned digest
+        run: |
+          refs=$(grep -rhoE '(image: *|FROM )[^ ]+@sha256:[0-9a-f]{64}' deploy infra | sed -E 's/^(image: *|FROM )//' | sort -u)
+          test -n "$refs" || { echo "no pinned images found in deploy/ and infra/"; exit 1; }
+          rebuilt=0
+          for ref in $refs; do
+            tag=${ref%@*}; pinned=${ref#*@}
+            now=$(docker buildx imagetools inspect "$tag" | awk '/^Digest:/{print $2; exit}')
+            test -n "$now" || { echo "cannot read the digest of $tag"; rebuilt=1; continue; }
+            if [ "$now" = "$pinned" ]; then echo "same     $tag"; else echo "REBUILT  $tag: pinned $pinned, now $now"; rebuilt=1; fi
+          done
+          exit $rebuilt

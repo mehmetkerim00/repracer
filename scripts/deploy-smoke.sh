@@ -183,6 +183,15 @@ if [ "$prod_ok" = 1 ]; then
     env "${prod_env[@]}" docker compose "${PROD[@]}" logs --tail 120
     failed=1
   fi
+  # Шаг 217.3: процессы профиля работают в образе без менеджеров пакетов (deploy/runtime/Dockerfile) — проверка в работающих контейнерах
+  for svc in console bulk-worker; do
+    if env "${prod_env[@]}" docker compose "${PROD[@]}" exec -T "$svc" sh -c 'for t in npm npx corepack yarn yarnpkg; do if command -v "$t"; then exit 1; fi; done'; then
+      echo "   $svc: в работающем контейнере нет npm, npx, corepack и yarn"
+    else
+      echo "   $svc: в работающем контейнере НАЙДЕН менеджер пакетов (путь выше) — рабочий образ не из deploy/runtime/Dockerfile"
+      failed=1
+    fi
+  done
   # Шаг 46 [Р-184, Р-185]: лендинг отдаёт ТОТ ЖЕ прокси с корня домена (в CI — по заголовку Host домена `localhost`):
   # те же байты, что в репозитории, обе языковые версии, перенаправления «скоро», политика содержимого, 404 на чужое
   if node scripts/landing-check.mjs http://127.0.0.1:8080 localhost; then
