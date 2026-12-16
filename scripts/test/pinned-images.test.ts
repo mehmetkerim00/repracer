@@ -224,49 +224,50 @@ test('step 217.3: no npm in working images — runtime Dockerfile strips package
 });
 
 /**
- * Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io по digest. Docker Hub отказывал раннерам GitHub
- * («too many failed login attempts for username or IP address»; CI не логинится — общие адреса раннеров), и CI стоял часами. Правило [Р-146]:
- * - каждый образ сервиса и контейнера задания в .github/workflows — `mirror.gcr.io/…@sha256:…` (их скачивают до первого шага);
- * - у каждого задания, шаги которого скачивают образы (`docker run|build|compose|pull`, смоук развёртываний, `trivy image`), шаг зеркала
- *   стоит раньше первого такого шага;
+ * Шаг 217.5 (решение владельца 2026-12-17): CI стоял — на раннере Docker залогинен в Docker Hub учётной записью GitHub (не нашей), и Docker
+ * Hub отвечал на неё «too many failed login attempts for username or IP address». Проба на раннере: с этим логином — отказ, после
+ * `docker logout` — анонимно скачивается, `mirror.gcr.io` по digest — скачивается. Правило [Р-146]:
+ * - каждая ссылка на образ по digest в .github/workflows — `mirror.gcr.io/…` (сервисы и контейнеры заданий скачивает раннер до первого
+ *   шага, с его логином; `docker run` в шагах — так же);
+ * - у каждого задания, шаги которого обращаются к Docker Hub (`docker run|build|compose|pull|buildx imagetools`, смоук развёртываний,
+ *   `trivy image`), шаг без сохранённого логина раннера стоит раньше первого такого шага — дальше скачивание анонимное;
  * - тот же tag@digest, что в развёртываниях, — правило «step 217.2» выше (зеркало при сравнении не различается).
  */
-const MIRROR_STEP = 'Docker Hub images through mirror.gcr.io (same digests)';
+const LOGOUT_STEP = "Docker Hub without the runner's stored login (anonymous pulls)";
 export function ciMirrorProblems(workflows: readonly Source[]): string[] {
   const out: string[] = [];
   for (const { path, text } of workflows) {
-    for (const m of text.matchAll(/^\s+image:\s*(\S+)\s*$/gm)) {
-      if (!/^mirror\.gcr\.io\/\S+@sha256:[0-9a-f]{64}$/.test(m[1]!)) out.push(`${path}: образ ${m[1]} — не через mirror.gcr.io по digest`);
+    for (const m of text.matchAll(PINNED)) {
+      if (!m[0].startsWith('mirror.gcr.io/')) out.push(`${path}: образ ${m[0].slice(0, m[0].indexOf('@'))} — не через mirror.gcr.io`);
     }
     const jobs = /^jobs:\n([\s\S]*)$/m.exec(text)?.[1] ?? '';
     for (const job of jobs.split(/^(?=  [a-z][\w-]*:\s*$)/m).filter((j) => /^  [a-z]/.test(j))) {
       const name = /^  ([\w-]+):/.exec(job)![1]!;
       const steps = job.split(/^(?=      - )/m).slice(1);
-      const pulls = steps.findIndex((st) => /\bdocker (run|build|compose|pull)\b|deploy-smoke\.sh|trivy image\b/.test(st));
-      if (pulls < 0) continue;
-      const mirror = steps.findIndex((st) => st.includes(MIRROR_STEP) && st.includes('registry-mirrors') && st.includes('https://mirror.gcr.io') && st.includes('kill -HUP'));
-      if (mirror < 0 || mirror > pulls) out.push(`${path}: задание ${name} скачивает образы без шага зеркала перед этим`);
+      const hub = steps.findIndex((st) => !st.includes(LOGOUT_STEP) && /\bdocker (run|build|compose|pull|buildx imagetools)\b|deploy-smoke\.sh|trivy image\b/.test(st));
+      if (hub < 0) continue;
+      const logout = steps.findIndex((st) => st.includes(LOGOUT_STEP) && st.includes('docker logout') && st.includes('index.docker.io'));
+      if (logout < 0 || logout > hub) out.push(`${path}: задание ${name} обращается к Docker Hub с логином раннера (шага без логина нет раньше)`);
     }
   }
   return out;
 }
 
-test('step 217.5: CI pulls Docker Hub images through mirror.gcr.io by digest — service and job containers, and every job that pulls in its steps', () => {
+test('step 217.5: CI images by digest come through mirror.gcr.io, and every job reaching Docker Hub in its steps first drops the runner\'s stored login', () => {
   const d = 'd'.repeat(64);
-  const mirrorStep = `      - name: ${MIRROR_STEP}\n        run: |\n          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' x\n          sudo kill -HUP 1\n`;
-  const job = (steps: string) => `jobs:\n  build:\n    runs-on: ubuntu-24.04\n    services:\n      pg:\n        image: mirror.gcr.io/library/postgres:16@sha256:${d}\n    steps:\n      - uses: actions/checkout@x\n${steps}`;
-  const ok = job(`${mirrorStep}      - run: docker run --rm x\n`);
+  const logoutStep = `      - name: ${LOGOUT_STEP}\n        run: |\n          docker logout || true\n          jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' x\n`;
+  const job = (steps: string) => `jobs:\n  build:\n    runs-on: ubuntu-24.04\n    services:\n      pg:\n        image: mirror.gcr.io/library/postgres:16.16@sha256:${d}\n    steps:\n      - uses: actions/checkout@x\n${steps}`;
+  const ok = job(`${logoutStep}      - run: docker run --rm mirror.gcr.io/redpandadata/redpanda:v1@sha256:${d}\n      - run: PG_HOST=h scripts/deploy-smoke.sh\n`);
   assert.deepEqual(ciMirrorProblems([{ path: '.github/workflows/a.yml', text: ok }]), []);
   // Положительные контроли
   for (const [text, why] of [
-    [ok.replace('mirror.gcr.io/library/postgres', 'postgres'), /не через mirror\.gcr\.io/],
-    [ok.replace(`@sha256:${d}`, ''), /не через mirror\.gcr\.io/],
-    [job(`      - run: docker run --rm x\n${mirrorStep}`), /без шага зеркала/],
-    [job('      - run: PG_HOST=h scripts/deploy-smoke.sh\n'), /без шага зеркала/],
-    [job('      - run: /tmp/trivy image --exit-code 1 x\n'), /без шага зеркала/],
+    [ok.replace('mirror.gcr.io/library/postgres', 'postgres'), /образ postgres:16\.16 — не через mirror/],
+    [ok.replace('mirror.gcr.io/redpandadata/redpanda', 'redpandadata/redpanda'), /образ redpandadata\/redpanda:v1 — не через mirror/],
+    [job(`      - run: docker run --rm x\n${logoutStep}`), /с логином раннера/],
+    [job('      - run: PG_HOST=h scripts/deploy-smoke.sh\n'), /с логином раннера/],
+    [job('      - run: /tmp/trivy image --exit-code 1 x\n'), /с логином раннера/],
+    [job('      - run: docker buildx imagetools inspect caddy:2\n'), /с логином раннера/],
   ] as const) assert.match(ciMirrorProblems([{ path: '.github/workflows/a.yml', text }]).join('\n'), why);
-  // Чтение тегов Docker Hub (еженедельная проверка пересборки) образов не скачивает — шаг зеркала ему не нужен
-  assert.deepEqual(ciMirrorProblems([{ path: '.github/workflows/a.yml', text: job('      - run: docker buildx imagetools inspect caddy:2\n') }]), []);
 
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const workflows = readdirSync(join(root, '.github/workflows')).filter((n) => /\.ya?ml$/.test(n))

@@ -176,24 +176,21 @@ jobs:
       REPRACER_CH_READER_PASSWORD: ci-synthetic-reader
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      # Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io (зеркало Google). Ссылки — по digest, содержимое
-      # то же. Docker Hub 2026-12-16 отказывал раннерам GitHub («too many failed login attempts for username or IP address»; CI в Docker Hub не
-      # логинится). Демон перечитывает registry-mirrors по SIGHUP — без перезапуска, поднятые сервисные контейнеры не трогаются
-      - name: Docker Hub images through mirror.gcr.io (same digests)
+      # Шаг 217.5 (решение владельца 2026-12-17): на раннере Docker залогинен в Docker Hub учётной записью GitHub (не нашей), и Docker Hub
+      # отвечает на неё «too many failed login attempts for username or IP address» — каждая попытка продлевает блокировку. Проба на раннере:
+      # с этим логином — отказ, после docker logout — анонимно скачивается. Сервисы и контейнеры задания — через mirror.gcr.io (ссылки по digest)
+      - name: Docker Hub without the runner's stored login (anonymous pulls)
         run: |
-          cfg=/etc/docker/daemon.json
-          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" > /dev/null
-          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$cfg" | sudo tee "$cfg.new" > /dev/null && sudo mv "$cfg.new" "$cfg"
-          sudo kill -HUP "$(pidof dockerd)"
-          for _ in $(seq 1 20); do docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror.gcr.io' && exit 0; sleep 1; done
-          echo "dockerd did not take mirror.gcr.io"; docker info --format '{{json .RegistryConfig.Mirrors}}'; exit 1
+          docker logout > /dev/null 2>&1 || true
+          if jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' ~/.docker/config.json > /dev/null 2>&1; then echo "the runner's Docker Hub login is still stored"; exit 1; fi
+          echo "no stored Docker Hub login: pulls are anonymous"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.24.0'
           cache: npm
       - name: Redpanda (порядок записей за брокером, Р-24) — версия как в infra/local/compose.yaml
         run: |
-          docker run -d --name redpanda -p 19092:19092 redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d redpanda start \
+          docker run -d --name redpanda -p 19092:19092 mirror.gcr.io/redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d redpanda start \
             --overprovisioned --smp 1 --memory 1G --reserve-memory 0M --node-id 0 --check=false \
             --kafka-addr PLAINTEXT://0.0.0.0:19092 --advertise-kafka-addr PLAINTEXT://127.0.0.1:19092
           for i in $(seq 1 60); do docker exec redpanda rpk cluster health 2>/dev/null | grep -q 'Healthy:.*true' && exit 0; sleep 2; done
@@ -202,7 +199,7 @@ jobs:
         run: |
           docker run -d --name clickhouse -p 18123:8123 --ulimit nofile=262144:262144 \
             -e CLICKHOUSE_USER=$REPRACER_CH_USER -e CLICKHOUSE_PASSWORD=$REPRACER_CH_PASSWORD -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
-            clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
+            mirror.gcr.io/clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18123/ping && exit 0; sleep 2; done
           docker logs clickhouse; exit 1
       - name: PostgreSQL client (packages.microsoft.com source off)
@@ -448,17 +445,14 @@ jobs:
       REPRACER_CH_PASSWORD: ci-synthetic-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
-      # Шаг 217.5 (решение владельца 2026-12-17): образы Docker Hub в CI — через mirror.gcr.io (зеркало Google). Ссылки — по digest, содержимое
-      # то же. Docker Hub 2026-12-16 отказывал раннерам GitHub («too many failed login attempts for username or IP address»; CI в Docker Hub не
-      # логинится). Демон перечитывает registry-mirrors по SIGHUP — без перезапуска, поднятые сервисные контейнеры не трогаются
-      - name: Docker Hub images through mirror.gcr.io (same digests)
+      # Шаг 217.5 (решение владельца 2026-12-17): на раннере Docker залогинен в Docker Hub учётной записью GitHub (не нашей), и Docker Hub
+      # отвечает на неё «too many failed login attempts for username or IP address» — каждая попытка продлевает блокировку. Проба на раннере:
+      # с этим логином — отказ, после docker logout — анонимно скачивается. Сервисы и контейнеры задания — через mirror.gcr.io (ссылки по digest)
+      - name: Docker Hub without the runner's stored login (anonymous pulls)
         run: |
-          cfg=/etc/docker/daemon.json
-          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" > /dev/null
-          sudo jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' "$cfg" | sudo tee "$cfg.new" > /dev/null && sudo mv "$cfg.new" "$cfg"
-          sudo kill -HUP "$(pidof dockerd)"
-          for _ in $(seq 1 20); do docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror.gcr.io' && exit 0; sleep 1; done
-          echo "dockerd did not take mirror.gcr.io"; docker info --format '{{json .RegistryConfig.Mirrors}}'; exit 1
+          docker logout > /dev/null 2>&1 || true
+          if jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' ~/.docker/config.json > /dev/null 2>&1; then echo "the runner's Docker Hub login is still stored"; exit 1; fi
+          echo "no stored Docker Hub login: pulls are anonymous"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.24.0'
@@ -467,7 +461,7 @@ jobs:
         run: |
           docker run -d --name clickhouse -p 18123:8123 --ulimit nofile=262144:262144 \
             -e CLICKHOUSE_USER=$REPRACER_CH_USER -e CLICKHOUSE_PASSWORD=$REPRACER_CH_PASSWORD -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
-            clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
+            mirror.gcr.io/clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:18123/ping && exit 0; sleep 2; done
           docker logs clickhouse; exit 1
       - name: PostgreSQL client (packages.microsoft.com source off)
