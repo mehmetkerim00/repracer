@@ -165,6 +165,7 @@ export function runtimeImageProblems(f: { dockerfile: string; composes: readonly
   if (!/^FROM node:\S+@sha256:[0-9a-f]{64}$/m.test(f.dockerfile)) out.push('deploy/runtime/Dockerfile: FROM — образ Node с digest');
   const removed = new Set((/^RUN rm -rf ([\s\S]*?)(?:&&|(?![\s\S]))/m.exec(f.dockerfile)?.[1] ?? '').split(/[\s\\]+/).filter(Boolean));
   for (const path of MANAGERS) if (!removed.has(path)) out.push(`deploy/runtime/Dockerfile: ${path} не удаляется`);
+  if (!/^USER (?!root\b|0\b)\S+\s*$/m.test(f.dockerfile)) out.push('deploy/runtime/Dockerfile: USER — не root');
   for (const { path, text } of f.composes) {
     if (/^\s*(?:-\s*)?image:\s*["']?(?:docker\.io\/)?(?:library\/)?node:/m.test(text)) out.push(`${path}: официальный образ Node напрямую — рабочий образ строится из deploy/runtime`);
     for (const m of text.matchAll(/^\s*build:\s*(\S*)/gm)) if (m[1] !== '../runtime') out.push(`${path}: build ${m[1] || '(длинная форма)'} — только ../runtime`);
@@ -200,6 +201,8 @@ test('step 217.3: no npm in working images — runtime Dockerfile strips package
     [{ ...real, dockerfile: real.dockerfile.replace(' /usr/local/bin/npx', '') }, /npx не удаляется/],
     [{ ...real, dockerfile: real.dockerfile.replace('/usr/local/lib/node_modules', '/usr/local/lib/node_modules/npm') }, /node_modules не удаляется/],
     [{ ...real, dockerfile: real.dockerfile.replace(/^FROM .*$/m, 'FROM node:22.24.0-bookworm-slim') }, /FROM — образ Node с digest/],
+    [{ ...real, dockerfile: real.dockerfile.replace(/^USER .*$/m, 'USER root') }, /USER — не root/],
+    [{ ...real, dockerfile: real.dockerfile.replace(/^USER .*$/m, '') }, /USER — не root/],
     [{ ...real, composes: [...real.composes, { path: 'deploy/x/compose.yaml', text: `  svc:\n    image: ${node}\n` }] }, /официальный образ Node напрямую/],
     [{ ...real, composes: [...real.composes, { path: 'deploy/x/compose.yaml', text: '  svc:\n    build: ../other\n' }] }, /build \.\.\/other/],
     [{ ...real, deployScripts: [...real.deployScripts, { path: 'deploy/x/deploy.sh', text: 'NODE_IMAGE=node\ndocker run "$NODE_IMAGE" sh -c "npm ci"\n' }] }, /не из строки FROM/],
