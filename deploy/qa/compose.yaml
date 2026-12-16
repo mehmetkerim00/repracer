@@ -9,7 +9,7 @@
 name: repracer-qa
 
 x-node: &node
-  image: node:22.22.3-bookworm-slim@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752
+  image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
   working_dir: /app
   user: "1000:1000"
   read_only: true
@@ -29,7 +29,7 @@ x-node: &node
 
 services:
   postgres:
-    image: postgres:16.10-bookworm@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74
+    image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
     environment:
       # trust — ТОЛЬКО потому, что порт базы не публикуется вовсе (ни на хост, ни наружу), а на хосте нет секретов: так подключаются CI и
       # подготовка демо. Для QA-B и PROD — пароли ролей (deploy/production)
@@ -128,7 +128,7 @@ services:
 
   cloudflared:
     # Тег выпуска 2026-10-15 закреплён digest'ом мультиархитектурного образа (Docker Hub, проверено 2026-11-12)
-    image: cloudflare/cloudflared:2026.10.1@sha256:a15a3b50b8dabd57ac2090e9484c0247dba9dfa1f0df4d298d4317f9d69eb2d5
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     command: ["tunnel", "--no-autoupdate", "run"]
     # Токен туннеля — секрет: файл в каталоге секретов вне репозитория (TUNNEL_TOKEN=…, образец — tunnel.env.example)
     env_file:

@@ -99,7 +99,7 @@
 - **Размер сервера.** QA-B — 4 vCPU / 8 GB RAM / 80 GB SSD (решение владельца 2026-11-16). Пилот — решение при покупке, ориентир тот же. QA-A
   на 3 vCPU / 3,9 GB работает впритык, а в нём нет ClickHouse и четырёх процессов Node. Сборка интерфейса при выкладке на пике берёт ещё 1,5–2 GB.
 - **Память ClickHouse** — потолок контейнера `REPRACER_CLICKHOUSE_MEM_LIMIT` (по умолчанию 2 GiB). Сервер берёт 0,9 от памяти контейнера, а не
-  машины (снимок [vendor/clickhouse/server-config/26.8.4.11-lts](../../vendor/clickhouse/server-config/26.8.4.11-lts/SOURCE.md)). Хватает ли,
+  машины (снимок [vendor/clickhouse/server-config/26.8.67.13-lts](../../vendor/clickhouse/server-config/26.8.67.13-lts/SOURCE.md)). Хватает ли,
   покажет первая неделя QA-B (`docker stats`). Брокер в день перевода в бой берёт ещё 1 GiB.
 
 ## 3. Cloudflare: туннель и DNS

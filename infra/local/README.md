@@ -1,7 +1,7 @@
 # infra/local — локальный стенд инфраструктуры (шаг 10)
 
 Брокер Redpanda и аналитический слой ClickHouse для теста порядка за брокером и выгрузки в ClickHouse. Только синтетические
-данные, только 127.0.0.1. Версии закреплены в `compose.yaml`: Redpanda v26.2.2, ClickHouse 26.8.4.11.
+данные, только 127.0.0.1. Версии закреплены в `compose.yaml`: Redpanda v26.2.8, ClickHouse 26.8.67.13 (шаг 217.2; одна версия во всём репозитории — правило `scripts/test/pinned-images.test.ts`).
 
 ```sh
 export REPRACER_CH_PASSWORD=<любой локальный пароль>

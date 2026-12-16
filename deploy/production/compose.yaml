@@ -67,7 +67,7 @@ services:
   # Шаг 44 (находка 8 ревью): массовые задания тенантов продавцов — ОТДЕЛЬНЫЙ процесс [Р-139]: тяжёлая работа заданий
   # не занимает цикл событий консоли. Тенантов с ждущими заданиями называет база; роли — те же файлы секретов, что у консоли
   bulk-worker:
-    image: node:22.22.3-bookworm-slim@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752
+    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
     working_dir: /app
     command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "apps/console/server/bulk-worker.ts"]
     user: "1000:1000"
@@ -147,7 +147,7 @@ services:
   # Пока такое правило у внешнего сервиса не заведено, провал копии остаётся замеченным только человеком в журнале —
   # это ограничение названо здесь, а не выдано за работающий механизм (OQ-188: аккаунта внешнего сервиса ещё нет).
   backup:
-    image: postgres:16.10-bookworm@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74
+    image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
     user: "1000:1000"
     environment:
       REPRACER_BACKUP_KEEP_DAYS: ${REPRACER_BACKUP_KEEP_DAYS:-7}

@@ -29,7 +29,7 @@ x-amazon: &amazon
 
 services:
   postgres:
-    image: postgres:16.10-bookworm@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74
+    image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
     environment:
       # Пароли, а не trust (как у QA-A): в базе пилота — токены продавца шифротекстом и его данные. Суперпользователь — файлом
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -56,14 +56,14 @@ services:
 
   clickhouse:
     # Версия и digest — как в CI (.github/workflows/ci.yml) и infra/local/compose.yaml
-    image: clickhouse/clickhouse-server:26.8.4.11@sha256:b1d9f9baec7727c779a6febb2a95eb08a8e1de3f463294e3ebb35c3d3fb30360
+    image: clickhouse/clickhouse-server:26.8.67.13@sha256:a7433e771c6901904613a4a7d5c125319afea8eba2c6aa8665f0bcd10df70b6f
     # Администратор кластера пилота — тем же способом, что CI (CLICKHOUSE_USER, CLICKHOUSE_PASSWORD); файл в каталоге секретов, в репозитории нет
     env_file:
       - ${REPRACER_SECRETS_DIR:?set REPRACER_SECRETS_DIR in pilot.env}/clickhouse.env
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     # Шаг 141 (QA-B, решение владельца 2026-11-16): потолок памяти контейнера. ClickHouse 26.8 берёт 0,9 от памяти, которую видит, а в контейнере
-    # с ограничением — от ограничения, а не от машины (vendor/clickhouse/server-config/26.8.4.11-lts/SOURCE.md). Без потолка он делил бы машину
+    # с ограничением — от ограничения, а не от машины (vendor/clickhouse/server-config/26.8.67.13-lts/SOURCE.md). Без потолка он делил бы машину
     # с базой, брокером и процессами Node. Значение — REPRACER_CLICKHOUSE_MEM_LIMIT в pilot.env
     mem_limit: ${REPRACER_CLICKHOUSE_MEM_LIMIT:-2g}
     volumes:
@@ -239,7 +239,7 @@ services:
 
   # Исполнитель заданий тенантов (импорт себестоимости и границ, выгрузки, включение набора) — как в deploy/production, своими файлами ролей консоли
   bulk-worker:
-    image: node:22.22.3-bookworm-slim@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752
+    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
     working_dir: /app
     command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "apps/console/server/bulk-worker.ts"]
     user: "1000:1000"
@@ -297,7 +297,7 @@ services:
   # его включает обёртка compose.sh при REPRACER_PILOT_WRITE_PATH=on — в день перевода в бой, вместе со снятием стража (README, §6)
   redpanda:
     # Версия и digest — как в CI (.github/workflows/ci.yml) и infra/local/compose.yaml
-    image: redpandadata/redpanda:v26.2.2@sha256:468bd13a9f2bd24794cb7fddc867c767fb1008b9a07b297b89fde48c564d7d96
+    image: redpandadata/redpanda:v26.2.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d
     profiles: [live]
     # Один узел, память — 1 GiB, как в CI. Порт — только внутри сети compose: наружу брокер не публикуется
     command: ["redpanda", "start", "--overprovisioned", "--smp=1", "--memory=1G", "--reserve-memory=0M", "--node-id=0", "--check=false",
@@ -398,7 +398,7 @@ services:
 
   cloudflared:
     # Как у QA-A: тег выпуска 2026-10-15, закреплён digest'ом мультиархитектурного образа
-    image: cloudflare/cloudflared:2026.10.1@sha256:a15a3b50b8dabd57ac2090e9484c0247dba9dfa1f0df4d298d4317f9d69eb2d5
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     command: ["tunnel", "--no-autoupdate", "run"]
     # Токен туннеля — файл в каталоге секретов (TUNNEL_TOKEN=…, образец — tunnel.env.example); туннель ведёт app.<домен> на http://console:4319
     env_file:
@@ -415,7 +415,7 @@ services:
   # Описан здесь, а не через `extends`: compose читает расширяемый файл целиком, и обязательные переменные прокси промышленного профиля стали бы
   # обязательными пилоту. Скрипт — тот же файл (deploy/production/backup-loop.sh), образ — тот же, что у базы пилота
   backup:
-    image: postgres:16.10-bookworm@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74
+    image: postgres:16.16-bookworm@sha256:8689d381567b857f523c0ec651a5b9143b352dc8b6c96c6823c566ba54a7458a
     user: "1000:1000"
     environment:
       REPRACER_BACKUP_KEEP_DAYS: ${REPRACER_BACKUP_KEEP_DAYS:-7}
@@ -439,7 +439,7 @@ services:
   # Шаг 129 [Р-127]: отметка во внешнем сервисе после каждой готовой копии и «сбой» при BACKUP_FAILED. В образе копии нет curl — отметку шлёт этот
   # процесс; каталог копий он только читает (deploy/pilot/backup-heartbeat.ts)
   backup-heartbeat:
-    image: node:22.22.3-bookworm-slim@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752
+    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
     working_dir: /app
     command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "deploy/pilot/backup-heartbeat.ts"]
     user: "1000:1000"
@@ -461,7 +461,7 @@ services:
   # Шаг 126: вынос копий с сервера в Cloudflare R2 — только при REPRACER_BACKUP_OFFSITE=r2 (обёртка compose.sh включает профиль); при pull копии
   # забирает машина оператора (deploy/pilot/pull-backups.sh). Адрес бакета — без умолчания и без отказа здесь: его спрашивает backup-state.sh --ready
   backup-offsite:
-    image: node:22.22.3-bookworm-slim@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752
+    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
     profiles: [r2]
     working_dir: /app
     command: ["node", "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "deploy/pilot/offsite-r2.ts"]
@@ -491,7 +491,7 @@ services:
 
   # Разовые работы выкладки (DDL ClickHouse и логины ролей выгрузки): `deploy/pilot/compose.sh run --rm tools …`, в `up` не поднимается
   tools:
-    image: node:22.22.3-bookworm-slim@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752
+    image: node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
     profiles: [tools]
     working_dir: /app
     user: "1000:1000"

@@ -51,7 +51,7 @@ test('step 141 (п. 3): the write path of the pilot — Redpanda and the pricing
   assert.ok(!('redpanda' in shadow) && !('worker' in shadow), 'without the live profile neither the broker nor the worker is part of the pilot');
   const live = config('live');
   assert.deepEqual([live.redpanda?.profiles, live.worker?.profiles], [['live'], ['live']]);
-  assert.match(live.redpanda!.image ?? '', /^redpandadata\/redpanda:v26\.2\.2@sha256:468bd13a9f2bd24794cb7fddc867c767fb1008b9a07b297b89fde48c564d7d96$/, 'the broker image as in CI and infra/local');
+  assert.match(live.redpanda!.image ?? '', /^redpandadata\/redpanda:v26\.2\.8@sha256:4c1941bf2ed85373bca4fc1a290b0462738e0ef2369c018ef006e56461f77f5d$/, 'the broker image as in CI and infra/local');
   assert.equal(live.redpanda!.ports, undefined, 'the broker publishes no port');
   const worker = envOf(live.worker!);
   assert.equal(worker.REPRACER_KAFKA_BROKERS, 'redpanda:9092');
@@ -146,7 +146,7 @@ test('step 141 (п. 4): ClickHouse of the pilot and QA-B has a memory ceiling �
   assert.equal(String(shadow.clickhouse!.mem_limit), String(2 * 1024 ** 3), 'the ClickHouse container is capped at 2 GiB by default');
   const text = readFileSync(join(root, 'deploy/pilot/compose.yaml'), 'utf8');
   assert.match(text, /mem_limit: \$\{REPRACER_CLICKHOUSE_MEM_LIMIT:-2g\}/, 'the ceiling is a setting of pilot.env');
-  assert.match(readFileSync(join(root, 'vendor/clickhouse/server-config/26.8.4.11-lts/SOURCE.md'), 'utf8').replace(/\n> /g, ' '), /cgroup's available memory is used instead of the host-wide value/,
+  assert.match(readFileSync(join(root, 'vendor/clickhouse/server-config/26.8.67.13-lts/SOURCE.md'), 'utf8').replace(/\n> /g, ' '), /cgroup's available memory is used instead of the host-wide value/,
     'the fact the ceiling relies on is in the snapshot of the pinned version');
 });
 
