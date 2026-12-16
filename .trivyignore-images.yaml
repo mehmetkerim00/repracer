@@ -4,4 +4,391 @@
 # Пакет назван с версией (purl без квалификаторов): пересобранный образ с исправленным пакетом исключением не покрыт. Причина —
 # «<образ:тег> <риск> <дата обнаружения> <HIGH|CRITICAL>: …»; образ обновлён — его исключения пересматриваются: правило
 # scripts/test/pinned-images.test.ts («step 217.2») требует, чтобы образ:тег из причины был закреплён в репозитории.
-vulnerabilities: []
+# Записи построены из строк задания образов (шаг 217.2, прогон на 7ad9b381): 127 находок пяти образов, ClickHouse 26.8.67.13 — чистый.
+# Две CRITICAL — срок 2026-12-23: cross-spawn в npm образа Node (только Windows; npm в контейнере не запускается) и Go stdlib в gosu
+# образа PostgreSQL (crypto/tls; gosu TLS не использует, работает только при старте контейнера).
+vulnerabilities:
+  - id: CVE-2026-107494
+    purls: ["pkg:apk/alpine/libcrypto3@3.5.9-r0","pkg:apk/alpine/libssl3@3.5.9-r0"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (libcrypto3 3.5.10-r0; libssl3 3.5.10-r0), образа с исправлением нет"
+  - id: CVE-2026-116591
+    purls: ["pkg:golang/github.com/klauspost/compress@v1.20.1"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (github.com/klauspost/compress 1.20.2), образа с исправлением нет"
+  - id: CVE-2026-124709
+    purls: ["pkg:apk/alpine/libcrypto3@3.5.9-r0","pkg:apk/alpine/libssl3@3.5.9-r0"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (libcrypto3 3.5.9-r2; libssl3 3.5.9-r2), образа с исправлением нет"
+  - id: CVE-2026-140044
+    purls: ["pkg:apk/alpine/busybox-binsh@1.37.0-r31","pkg:apk/alpine/busybox@1.37.0-r31","pkg:apk/alpine/ssl_client@1.37.0-r31"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (busybox 1.37.0-r32; busybox-binsh 1.37.0-r32; ssl_client 1.37.0-r32), образа с исправлением нет"
+  - id: CVE-2026-78661
+    purls: ["pkg:golang/golang.org/x/net@v0.60.0"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (golang.org/x/net 0.62.0), образа с исправлением нет"
+  - id: CVE-2026-97044
+    purls: ["pkg:golang/golang.org/x/net@v0.60.0","pkg:golang/stdlib@v1.27.3"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (golang.org/x/net 0.64.0; stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97047
+    purls: ["pkg:golang/golang.org/x/net@v0.60.0","pkg:golang/stdlib@v1.27.3"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (golang.org/x/net 0.64.0; stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97048
+    purls: ["pkg:golang/stdlib@v1.27.3"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97049
+    purls: ["pkg:golang/stdlib@v1.27.3"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97053
+    purls: ["pkg:golang/stdlib@v1.27.3"]
+    expired_at: 2027-01-15
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-107494
+    purls: ["pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (libssl3t64 3.5.10-1~deb13u1), образа с исправлением нет"
+  - id: CVE-2026-124709
+    purls: ["pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (libssl3t64 3.5.10-1~deb13u1), образа с исправлением нет"
+  - id: CVE-2026-136270
+    purls: ["pkg:deb/debian/libc6@2.41-12%2Bdeb13u5"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (libc6 2.41-12+deb13u6), образа с исправлением нет"
+  - id: CVE-2026-97044
+    purls: ["pkg:golang/golang.org/x/net@v0.62.0","pkg:golang/stdlib@v1.27.4"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (golang.org/x/net 0.64.0; stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97047
+    purls: ["pkg:golang/golang.org/x/net@v0.62.0","pkg:golang/stdlib@v1.27.4"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (golang.org/x/net 0.64.0; stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97048
+    purls: ["pkg:golang/stdlib@v1.27.4"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97049
+    purls: ["pkg:golang/stdlib@v1.27.4"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97053
+    purls: ["pkg:golang/stdlib@v1.27.4"]
+    expired_at: 2027-01-15
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2025-6020
+    purls: ["pkg:deb/debian/libpam-modules-bin@1.5.2-6%2Bdeb12u2","pkg:deb/debian/libpam-modules@1.5.2-6%2Bdeb12u2","pkg:deb/debian/libpam-runtime@1.5.2-6%2Bdeb12u2","pkg:deb/debian/libpam0g@1.5.2-6%2Bdeb12u2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (libpam-modules 1.5.2-6+deb12u3; libpam-modules-bin 1.5.2-6+deb12u3; libpam-runtime 1.5.2-6+deb12u3; libpam0g 1.5.2-6+deb12u3), образа с исправлением нет"
+  - id: CVE-2026-102276
+    purls: ["pkg:npm/brace-expansion@2.0.2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (brace-expansion 5.0.10), образа с исправлением нет"
+  - id: CVE-2026-102278
+    purls: ["pkg:npm/brace-expansion@2.0.2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (brace-expansion 5.0.11), образа с исправлением нет"
+  - id: CVE-2026-124851
+    purls: ["pkg:deb/debian/libzstd1@1.5.4%2Bdfsg2-5"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (libzstd1 1.5.4+dfsg2-5+deb12u1), образа с исправлением нет"
+  - id: CVE-2026-13149
+    purls: ["pkg:npm/brace-expansion@2.0.2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (brace-expansion 5.0.7), образа с исправлением нет"
+  - id: CVE-2026-136270
+    purls: ["pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14","pkg:deb/debian/libc6@2.36-9%2Bdeb12u14"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (libc-bin 2.36-9+deb12u15; libc6 2.36-9+deb12u15), образа с исправлением нет"
+  - id: CVE-2026-137197
+    purls: ["pkg:npm/cross-spawn@7.0.6"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (cross-spawn 7.1.1), образа с исправлением нет"
+  - id: CVE-2026-137198
+    purls: ["pkg:npm/cross-spawn@7.0.6"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (cross-spawn 7.1.0), образа с исправлением нет"
+  - id: CVE-2026-137199
+    purls: ["pkg:npm/cross-spawn@7.0.6"]
+    expired_at: 2026-12-23
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 CRITICAL: исправлено выше по течению (cross-spawn 7.1.0), образа с исправлением нет"
+  - id: CVE-2026-140118
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140119
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140229
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140230
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140231
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140234
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140235
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140236
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140238
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140239
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140240
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.2), образа с исправлением нет"
+  - id: CVE-2026-140241
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140242
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 7.5.24), образа с исправлением нет"
+  - id: CVE-2026-140244
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140245
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140246
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140247
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140248
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140249
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140250
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140251
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-140252
+    purls: ["pkg:npm/tar@7.5.22"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (tar 8.0.0), образа с исправлением нет"
+  - id: CVE-2026-14257
+    purls: ["pkg:npm/brace-expansion@2.0.2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (brace-expansion 5.0.8), образа с исправлением нет"
+  - id: CVE-2026-150246
+    purls: ["pkg:deb/debian/login@4.13%2Bdfsg1-1%2Bdeb12u2","pkg:deb/debian/passwd@4.13%2Bdfsg1-1%2Bdeb12u2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (login 1:4.13.1+dfsg1-0+deb12u1; passwd 1:4.13.1+dfsg1-0+deb12u1), образа с исправлением нет"
+  - id: CVE-2026-33671
+    purls: ["pkg:npm/picomatch@4.0.3"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (picomatch 4.0.4), образа с исправлением нет"
+  - id: CVE-2026-48815
+    purls: ["pkg:npm/sigstore@3.1.0"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (sigstore 4.1.1), образа с исправлением нет"
+  - id: CVE-2026-53613
+    purls: ["pkg:deb/debian/bsdutils@2.38.1-5%2Bdeb12u3","pkg:deb/debian/libblkid1@2.38.1-5%2Bdeb12u3","pkg:deb/debian/libmount1@2.38.1-5%2Bdeb12u3","pkg:deb/debian/libsmartcols1@2.38.1-5%2Bdeb12u3","pkg:deb/debian/libuuid1@2.38.1-5%2Bdeb12u3","pkg:deb/debian/mount@2.38.1-5%2Bdeb12u3","pkg:deb/debian/util-linux-extra@2.38.1-5%2Bdeb12u3","pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (bsdutils 2.38.1-5+deb12u4; libblkid1 2.38.1-5+deb12u4; libmount1 2.38.1-5+deb12u4; libsmartcols1 2.38.1-5+deb12u4; libuuid1 2.38.1-5+deb12u4; mount 2.38.1-5+deb12u4; util-linux 2.38.1-5+deb12u4; util-linux-extra 2.38.1-5+deb12u4), образа с исправлением нет"
+  - id: CVE-2026-69152
+    purls: ["pkg:npm/brace-expansion@2.0.2"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (brace-expansion 1.1.18), образа с исправлением нет"
+  - id: CVE-2026-69192
+    purls: ["pkg:npm/ip-address@10.1.0"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (ip-address 10.3.1), образа с исправлением нет"
+  - id: CVE-2026-85091
+    purls: ["pkg:deb/debian/zlib1g@1.2.13.dfsg-1"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (zlib1g 1:1.2.13.dfsg-1+deb12u1), образа с исправлением нет"
+  - id: CVE-2026-9496
+    purls: ["pkg:npm/pacote@19.0.2","pkg:npm/pacote@20.0.1"]
+    expired_at: 2027-01-15
+    statement: "node:22.24.0-bookworm-slim SR-24 2026-12-16 HIGH: исправлено выше по течению (pacote 21.5.1), образа с исправлением нет"
+  - id: CVE-2025-6020
+    purls: ["pkg:deb/debian/libpam-modules-bin@1.5.2-6%2Bdeb12u2","pkg:deb/debian/libpam-modules@1.5.2-6%2Bdeb12u2","pkg:deb/debian/libpam-runtime@1.5.2-6%2Bdeb12u2","pkg:deb/debian/libpam0g@1.5.2-6%2Bdeb12u2"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (libpam-modules 1.5.2-6+deb12u3; libpam-modules-bin 1.5.2-6+deb12u3; libpam-runtime 1.5.2-6+deb12u3; libpam0g 1.5.2-6+deb12u3), образа с исправлением нет"
+  - id: CVE-2025-61726
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.24.12), образа с исправлением нет"
+  - id: CVE-2025-61729
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.24.11), образа с исправлением нет"
+  - id: CVE-2025-68121
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2026-12-23
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 CRITICAL: исправлено выше по течению (stdlib 1.24.13), образа с исправлением нет"
+  - id: CVE-2026-111943
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.10), образа с исправлением нет"
+  - id: CVE-2026-150246
+    purls: ["pkg:deb/debian/login@4.13%2Bdfsg1-1%2Bdeb12u2","pkg:deb/debian/passwd@4.13%2Bdfsg1-1%2Bdeb12u2"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (login 1:4.13.1+dfsg1-0+deb12u1; passwd 1:4.13.1+dfsg1-0+deb12u1), образа с исправлением нет"
+  - id: CVE-2026-25679
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.8), образа с исправлением нет"
+  - id: CVE-2026-27145
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.11), образа с исправлением нет"
+  - id: CVE-2026-32280
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.9), образа с исправлением нет"
+  - id: CVE-2026-32281
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.9), образа с исправлением нет"
+  - id: CVE-2026-32283
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.9), образа с исправлением нет"
+  - id: CVE-2026-33811
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.10), образа с исправлением нет"
+  - id: CVE-2026-33814
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.10), образа с исправлением нет"
+  - id: CVE-2026-33818
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-39820
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.10), образа с исправлением нет"
+  - id: CVE-2026-39821
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-39822
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.12), образа с исправлением нет"
+  - id: CVE-2026-39836
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.10), образа с исправлением нет"
+  - id: CVE-2026-42499
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.10), образа с исправлением нет"
+  - id: CVE-2026-42504
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.11), образа с исправлением нет"
+  - id: CVE-2026-56853
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-56858
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-56859
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-56860
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-56862
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.25.13), образа с исправлением нет"
+  - id: CVE-2026-78667
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.9), образа с исправлением нет"
+  - id: CVE-2026-78669
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.9), образа с исправлением нет"
+  - id: CVE-2026-85091
+    purls: ["pkg:deb/debian/zlib1g@1.2.13.dfsg-1"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (zlib1g 1:1.2.13.dfsg-1+deb12u1), образа с исправлением нет"
+  - id: CVE-2026-97031
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.9), образа с исправлением нет"
+  - id: CVE-2026-97044
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97047
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97048
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97049
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-97053
+    purls: ["pkg:golang/stdlib@v1.24.6"]
+    expired_at: 2027-01-15
+    statement: "postgres:16.16-bookworm SR-24 2026-12-16 HIGH: исправлено выше по течению (stdlib 1.26.12), образа с исправлением нет"
+  - id: CVE-2026-107494
+    purls: ["pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1","pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1","pkg:deb/debian/openssl@3.5.9-1~deb13u1"]
+    expired_at: 2027-01-15
+    statement: "redpandadata/redpanda:v26.2.8 SR-24 2026-12-16 HIGH: исправлено выше по течению (libssl3t64 3.5.10-1~deb13u1; openssl 3.5.10-1~deb13u1; openssl-provider-legacy 3.5.10-1~deb13u1), образа с исправлением нет"
+  - id: CVE-2026-124709
+    purls: ["pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1","pkg:deb/debian/openssl-provider-legacy@3.5.9-1~deb13u1","pkg:deb/debian/openssl@3.5.9-1~deb13u1"]
+    expired_at: 2027-01-15
+    statement: "redpandadata/redpanda:v26.2.8 SR-24 2026-12-16 HIGH: исправлено выше по течению (libssl3t64 3.5.10-1~deb13u1; openssl 3.5.10-1~deb13u1; openssl-provider-legacy 3.5.10-1~deb13u1), образа с исправлением нет"
+  - id: CVE-2026-136270
+    purls: ["pkg:deb/debian/libc-bin@2.41-12%2Bdeb13u5","pkg:deb/debian/libc6@2.41-12%2Bdeb13u5"]
+    expired_at: 2027-01-15
+    statement: "redpandadata/redpanda:v26.2.8 SR-24 2026-12-16 HIGH: исправлено выше по течению (libc-bin 2.41-12+deb13u6; libc6 2.41-12+deb13u6), образа с исправлением нет"
+  - id: CVE-2026-150246
+    purls: ["pkg:deb/debian/login.defs@4.17.4-2%2Bdeb13u1","pkg:deb/debian/passwd@4.17.4-2%2Bdeb13u1"]
+    expired_at: 2027-01-15
+    statement: "redpandadata/redpanda:v26.2.8 SR-24 2026-12-16 HIGH: исправлено выше по течению (login.defs 1:4.17.5-0+deb13u1; passwd 1:4.17.5-0+deb13u1), образа с исправлением нет"
