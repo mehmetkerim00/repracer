@@ -19,6 +19,8 @@ set -a; . deploy/pilot/pilot.env; set +a
 deploy/pilot/backup-state.sh --ready "${REPRACER_SECRETS_DIR}" "${REPRACER_BACKUP_DIR:-}" "${REPRACER_BACKUP_OFFSITE:-}"
 # Шаг 129 [Р-127]: и без внешнего контроля — отметки не выключены, адреса шести проверок лежат файлами
 deploy/pilot/heartbeat-state.sh "${REPRACER_SECRETS_DIR}"
+# Шаг 217.3: и без секретов, которые процессы (uid 1000) не прочтут, — иначе они упадут при старте уже новой версии
+deploy/pilot/secrets-owner.sh "${REPRACER_SECRETS_DIR}"
 
 before="$(git rev-parse HEAD)"
 if [ -n "${REF}" ]; then

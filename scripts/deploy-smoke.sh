@@ -16,7 +16,8 @@ CH_URL="${CH_URL:-http://host.docker.internal:18123}"
 WAIT_SECONDS="${WAIT_SECONDS:-90}"
 
 SECRETS="$(mktemp -d)"
-trap 'rm -rf "$SECRETS"' EXIT
+# Шаг 217.3: файлы секретов принадлежат uid 1000 (ниже) — убирает их sudo
+trap 'sudo rm -rf "$SECRETS" 2> /dev/null || rm -rf "$SECRETS"' EXIT
 mkdir -p "$SECRETS/channels"
 url() { printf 'postgres://%s@%s:%s/%s' "$1" "$PG_HOST" "$PG_PORT" "$DB" > "$SECRETS/$2"; }
 url svc_scheduler scheduler_pg_url
@@ -37,7 +38,8 @@ url svc_alert_delivery alert_delivery_pg_url
 url svc_operator operator_pg_url
 # Шаг 49 [Р-192]: приёмник eBay Account Deletion — своя роль, проверочный токен по правилам eBay (32–80 символов)
 url svc_ebay_deletion ebay_deletion_pg_url
-printf 'syn_ci_verification-token_0123456789abcdef' > "$SECRETS/ebay_deletion_verification_token"
+ebay_verification_token='syn_ci_verification-token_0123456789abcdef'
+printf '%s' "$ebay_verification_token" > "$SECRETS/ebay_deletion_verification_token"
 printf 'syn-ebay-client-secret-ci' > "$SECRETS/ebay_client_secret"
 printf 'syn-mail-key' > "$SECRETS/mail_api_key"
 # Адрес внешней отметки [Р-127]: синтетический, аккаунта сервиса у проекта нет (OQ-188). Нужен, чтобы РАЗБИРАЛАСЬ
@@ -60,13 +62,16 @@ printf 'AKIASYNTHETIC0000001' > "$SECRETS/aws_access_key_id"
 printf 'syn-aws-secret-access-key-0001' > "$SECRETS/aws_secret_access_key"
 printf 'syn-aws-session-token-0001' > "$SECRETS/aws_session_token"
 printf '{"clientKey":"syn-client","secretKey":"syn-secret"}' > "$SECRETS/channels/secret-ref_amazon-application"
-# Процессы работают от uid 1000, а каталог mktemp принадлежит пользователю сборки с правами 0700: без этого файлы секретов
-# контейнеру не видны (CONFIG_SECRET_UNREADABLE, прогон 35380553447). В работе каталог принадлежит служебному пользователю и
-# открывать его так не нужно — это послабление ТОЛЬКО для синтетических секретов проверки
-chmod -R a+rX "$SECRETS"
-
 # Конфигурации разбираются до поднятия контейнеров: так расхождение видно по имени переменной, а не по падению процесса в журнале
 node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/deploy-config-check.mjs "$SECRETS"
+
+# Шаг 217.3 (решение владельца 2026-12-17): секреты — как на сервере (deploy/pilot/push-secrets.sh): каталог 700, файлы 600, владелец —
+# uid 1000, от которого работают контейнеры (образ deploy/runtime — USER node, compose — user 1000:1000). Раньше каталог открывался всем
+# (chmod a+rX) — и CI не проверял главное: не-root процесс читает СВОИ файлы секретов, смонтированные по одному только на чтение.
+# Пользователь раннера (uid 1001) их теперь не читает; всё, что нужно смоуку на хосте, взято до этой строки
+sudo chown -R 1000:1000 "$SECRETS"
+sudo find "$SECRETS" -type d -exec chmod 700 {} +
+sudo find "$SECRETS" -type f -exec chmod 600 {} +
 
 common_env=(
   "REPRACER_SECRETS_DIR=$SECRETS"
@@ -132,6 +137,23 @@ if docker run --rm --user 1000:1000 -e HOME=/tmp "$backup_image" bash -c '
   echo "   gpg: образ $backup_image шифрует и расшифровывает (флаги backup-loop.sh)"
 else
   echo "   gpg: в образе $backup_image шифрование копии НЕ работает"
+  failed=1
+fi
+
+# Шаг 217.3: рабочий образ работает от uid 1000 и читает файл секрета 600 этого владельца; положительный контроль — другой uid его не
+# читает (иначе права не проверяются вовсе и подъём профиля ниже ничего не доказывает)
+echo "== рабочий образ: пользователь и файл секрета 600"
+docker build -q -t repracer-node-runtime:smoke deploy/runtime > /dev/null
+read_secret='process.stdout.write(require("fs").readFileSync("/run/secrets/probe", "utf8").slice(0, 8))'
+runtime_uid="$(docker run --rm repracer-node-runtime:smoke id -u)"
+if [ "$runtime_uid" = 1000 ] && docker run --rm -v "$SECRETS/mail_api_key:/run/secrets/probe:ro" repracer-node-runtime:smoke node -e "$read_secret" | grep -qx 'syn-mail'; then
+  echo "   рабочий образ: uid 1000, файл секрета 600 владельца 1000 прочитан"
+else
+  echo "   рабочий образ: uid $runtime_uid — файл секрета 600 владельца 1000 НЕ прочитан"
+  failed=1
+fi
+if docker run --rm --user 1001:1001 -v "$SECRETS/mail_api_key:/run/secrets/probe:ro" repracer-node-runtime:smoke node -e "$read_secret" > /dev/null 2>&1; then
+  echo "   контроль: процесс другого uid прочитал файл секрета 600 — права в проверке не действуют"
   failed=1
 fi
 
@@ -208,7 +230,7 @@ if [ "$prod_ok" = 1 ]; then
     if curl -sf "http://127.0.0.1:9470/healthz" > /dev/null; then del_ok=1; break; fi
     sleep 1
   done
-  expected_challenge="$(node -e "process.stdout.write(require('crypto').createHash('sha256').update('ci-49' + require('fs').readFileSync(process.argv[1], 'utf8').trim() + 'https://app.example.invalid/ebay/account-deletion').digest('hex'))" "$SECRETS/ebay_deletion_verification_token")"
+  expected_challenge="$(node -e "process.stdout.write(require('crypto').createHash('sha256').update('ci-49' + process.argv[1] + 'https://app.example.invalid/ebay/account-deletion').digest('hex'))" "$ebay_verification_token")"
   challenge="$(curl -s -D - 'http://127.0.0.1:8080/ebay/account-deletion?challenge_code=ci-49' || true)"
   if [ "$del_ok" = 1 ] && printf '%s' "$challenge" | grep -qi 'content-type: application/json' && printf '%s' "$challenge" | grep -q "\"challengeResponse\":\"$expected_challenge\""; then
     echo "   ebay-account-deletion: challenge через прокси — 200 и верный хэш [Р-192]"
@@ -245,8 +267,8 @@ if [ "$prod_ok" = 1 ]; then
         # Иначе адрес, по которому не отвечает ничто (не тот интерфейс, фильтр), делал проверку ниже зелёной всегда
         control_ok=0
         if [ -n "$ext_ip" ]; then
-          mkdir -p "$SECRETS/ext-control" && printf 'ext-control-ok' > "$SECRETS/ext-control/index.html"
-          python3 -m http.server 4399 --bind 0.0.0.0 --directory "$SECRETS/ext-control" > /dev/null 2>&1 &
+          ext_control="$(mktemp -d)" && printf 'ext-control-ok' > "$ext_control/index.html"
+          python3 -m http.server 4399 --bind 0.0.0.0 --directory "$ext_control" > /dev/null 2>&1 &
           control_pid=$!
           for _ in $(seq 1 20); do
             if curl -s --max-time 2 "http://$ext_ip:4399/" | grep -q 'ext-control-ok'; then control_ok=1; break; fi
