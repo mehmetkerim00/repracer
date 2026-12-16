@@ -43,3 +43,20 @@ Amazon и кольцу ключей». Подробности риска — в 
 `scripts/deploy-config-check.mjs` (шаг CI) — 14 конфигураций разобраны, отказов нет; в пилоте без монтирования остались только
 ссылки на файлы, которых в пилоте нет и прежде (`console_guest_key` — публичного демо нет, `mail_api_key` — почта в сухом режиме).
 Подъём контейнеров с пофайловыми монтированиями — задание развёртываний полного прогона CI.
+
+## 220.1: красный CI шага 220 — два прежних теста развёртываний
+
+Прогоны `c3360d80` — push [49653101636](https://github.com/mehmetkerim00/repracer/actions/runs/49653101636) и полный
+[49653102819](https://github.com/mehmetkerim00/repracer/actions/runs/49653102819) — красные: `fast (1/3)`, `fast (3/3)` и `full`, шаг тестов.
+Журналы заданий без токена GitHub не отдаёт (403); причина воспроизведена локально. Тесты OQ-190
+`services/notification-receiver/test/deployment.test.ts` (шард 1) и `services/pricing-worker/test/deployment.test.ts` (шард 3) утверждали
+строку `/run/secrets:ro` — каталог секретов целиком, который шаг 220 убрал намеренно. Ожидание изменено (заявлено) и стало строже:
+каталог целиком не монтируется, каждый путь `/run/secrets/…`, названный в окружении (`*_FILE`, `*_DIR`), смонтирован отдельно и только
+на чтение. Красное: на compose до шага (`df3ecaaa`) — «the whole secrets directory is not mounted» в обоих; ручная мутация (файл
+`dispatcher_pg_url` на запись) — красный «/run/secrets/dispatcher_pg_url is mounted on its own and read-only».
+
+Найдено попутно: `deploy/scheduler/scheduler.env.example` и `deploy/console/console.env.example` предлагают раскомментировать
+`*_FILE=/run/secrets/…` секретов приложений каналов, а базовые compose эти файлы больше не монтируют — процесс откажет при старте
+`CONFIG_SECRET_UNREADABLE`. В пилоте файлы смонтированы явно. В примерах — предупреждение: файл монтируется надстройкой (образец —
+`deploy/pilot/compose.yaml`). Четыре теста пилота с настоящим `docker compose` (шаги 126, 129, 141 пп. 3–4) монтирования не проверяют;
+локально не прогнаны — переносной compose не скачать (адрес выпусков GitHub через VPN машины не отвечает), их решает CI.

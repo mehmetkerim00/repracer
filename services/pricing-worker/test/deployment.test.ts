@@ -87,10 +87,15 @@ test('OQ-190: the adapter is chosen by the channel of the account from the direc
   await assert.rejects(adapterFor('t-1', 'acc-unknown'), /ACCOUNT_UNUSABLE: NOT_FOUND/);
 });
 
-test('OQ-190: the deployment starts the entry point of this service and mounts the secrets read-only', () => {
+test('OQ-190: the deployment starts the entry point of this service and mounts each secret file on its own, read-only', () => {
   const compose = readFileSync(fileURLToPath(new URL('../../../deploy/worker/compose.yaml', import.meta.url)), 'utf8');
   assert.match(compose, /services\/pricing-worker\/src\/main\.ts/);
-  assert.match(compose, /\/run\/secrets:ro/);
+  // Шаг 220 (P0 владельца): каталог секретов целиком не монтируется — каждый файл, названный в окружении, смонтирован отдельно и только на чтение
+  assert.doesNotMatch(compose, /\/run\/secrets:ro/, 'the whole secrets directory is not mounted');
+  const mounts = new Map([...compose.matchAll(/target: (\/run\/secrets\/\S+)\n\s+read_only: (\w+)/g)].map((m) => [m[1]!, m[2]!]));
+  const named = [...compose.matchAll(/_(?:FILE|DIR): (\/run\/secrets\/\S+)/g)].map((m) => m[1]!);
+  assert.ok(named.length >= 5, `the deployment names its secret files: ${named.join(', ')}`);
+  for (const path of named) assert.equal(mounts.get(path), 'true', `${path} is mounted on its own and read-only`);
   assert.match(compose, /REPRACER_APP_PG_URL_FILE/);
   assert.match(compose, /REPRACER_WORKER_HEARTBEAT_URL_FILE/);
   assert.match(compose, /restart: unless-stopped/);

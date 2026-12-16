@@ -60,11 +60,16 @@ test('OQ-190: the receiver configuration reads the queue and the AWS keys from f
   assert.throws(() => loadReceiverConfig({ ...ENV, REPRACER_RECEIVER_SILENCE_MS: '1000' }, read), ConfigError);
 });
 
-test('OQ-190: the deployment starts the entry point of this service, keeps one instance and mounts the secrets read-only', () => {
+test('OQ-190: the deployment starts the entry point of this service, keeps one instance and mounts each secret file on its own, read-only', () => {
   const compose = readFileSync(fileURLToPath(new URL('../../../deploy/notification-receiver/compose.yaml', import.meta.url)), 'utf8');
   assert.match(compose, /services\/notification-receiver\/src\/main\.ts/);
   assert.match(compose, /replicas: 1/);
-  assert.match(compose, /\/run\/secrets:ro/);
+  // Шаг 220 (P0 владельца): каталог секретов целиком не монтируется — каждый файл, названный в окружении, смонтирован отдельно и только на чтение
+  assert.doesNotMatch(compose, /\/run\/secrets:ro/, 'the whole secrets directory is not mounted');
+  const mounts = new Map([...compose.matchAll(/target: (\/run\/secrets\/\S+)\n\s+read_only: (\w+)/g)].map((m) => [m[1]!, m[2]!]));
+  const named = [...compose.matchAll(/_(?:FILE|DIR): (\/run\/secrets\/\S+)/g)].map((m) => m[1]!);
+  assert.ok(named.length >= 8, `the deployment names its secret files: ${named.join(', ')}`);
+  for (const path of named) assert.equal(mounts.get(path), 'true', `${path} is mounted on its own and read-only`);
   assert.match(compose, /REPRACER_SQS_QUEUE_URL_FILE/);
   assert.match(compose, /REPRACER_RECEIVER_HEARTBEAT_URL_FILE/);
   // Адрес очереди и ключи AWS значениями переменных не передаются
