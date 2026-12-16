@@ -12,9 +12,17 @@ for a in "$@"; do
   case "$a" in --first-time) FIRST=(--first-time) ;; -*) echo "неизвестный ключ: $a" >&2; exit 2 ;; *) REF="$a" ;; esac
 done
 if [ -n "${REF}" ]; then
-  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "в рабочей копии правки — переключать версию нельзя" >&2; exit 1; }
-  git fetch --quiet --tags origin
-  git checkout --quiet --detach "${REF}"
+  if [ -z "${REPRACER_DEPLOY_REEXEC:-}" ]; then
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "в рабочей копии правки — переключать версию нельзя" >&2; exit 1; }
+    git fetch --quiet --tags origin
+    git checkout --quiet --detach "${REF}"
+    # Шаг 217.6 (решение владельца 2026-12-17): дальше выкладку ведёт deploy.sh ВЫКЛАДЫВАЕМОЙ версии. Запущенный скрипт — прежней версии, а
+    # файлы на диске уже новые: 2026-12-17 прежний deploy.sh искал образ Node в новом compose.yaml по своему правилу, взял образ PostgreSQL и
+    # упал на `npm ci`. Перезапуск — один раз: переменная называет версию, на которую переключились, и второй раз скрипт себя не запускает
+    exec env REPRACER_DEPLOY_REEXEC="$(git rev-parse HEAD)" deploy/qa/deploy.sh "$@"
+  fi
+  [ "$(git rev-parse HEAD)" = "${REPRACER_DEPLOY_REEXEC}" ] && [ "$(git rev-parse --verify "${REF}^{commit}")" = "${REPRACER_DEPLOY_REEXEC}" ] \
+    || { echo "выкладка перезапущена для ${REPRACER_DEPLOY_REEXEC}, а запрошена ${REF}, рабочая копия — на $(git rev-parse HEAD): остановлено" >&2; exit 1; }
 fi
 sha="$(git rev-parse HEAD)"
 # Правки в рабочей копии — версия так и называется: подвал и /healthz не выдают её за чистую

@@ -33,7 +33,16 @@ target="$(git rev-parse --verify "${REF:-HEAD}^{commit}")"
 # план считает тот же scripts/db/migrate.sh, что потом применит (одна сверка журнала). Первой выкладке сверять не с чем — базы ещё нет
 pending=0
 at=""
-if [ ${#FIRST[@]} -eq 0 ]; then
+# Шаг 217.6: перезапуск из выкладываемой версии (ниже) получает план миграций и прежнюю версию, посчитанные ДО переключения рабочей копии
+if [ -n "${REPRACER_DEPLOY_REEXEC:-}" ]; then
+  [ -n "${REF}" ] && [ "$(git rev-parse HEAD)" = "${REPRACER_DEPLOY_REEXEC}" ] && [ "${target}" = "${REPRACER_DEPLOY_REEXEC}" ] \
+    || { echo "DEPLOY RED: выкладка перезапущена для ${REPRACER_DEPLOY_REEXEC}, а рабочая копия — на $(git rev-parse HEAD): остановлено" >&2; exit 1; }
+  before="${REPRACER_DEPLOY_BEFORE:?перезапуск без прежней версии}"
+  pending="${REPRACER_DEPLOY_PENDING:-0}"
+  at="${REPRACER_DEPLOY_AT:-}"
+  [[ "${pending}" =~ ^[0-9]+$ ]] || { echo "DEPLOY RED: перезапуск с неразобранным планом миграций (${pending})" >&2; exit 1; }
+fi
+if [ ${#FIRST[@]} -eq 0 ] && [ -z "${REPRACER_DEPLOY_REEXEC:-}" ]; then
   # Без <git-ref> выкладывается рабочая копия — её миграции и сверяются
   migrations=/repo/migrations
   if [ -n "${REF}" ]; then
@@ -55,8 +64,13 @@ if [ ${#FIRST[@]} -eq 0 ]; then
   esac
 fi
 
-if [ -n "${REF}" ]; then
+if [ -n "${REF}" ] && [ -z "${REPRACER_DEPLOY_REEXEC:-}" ]; then
   git checkout --quiet --detach "${target}"
+  # Шаг 217.6 (решение владельца 2026-12-17): дальше выкладку ведёт deploy.sh ВЫКЛАДЫВАЕМОЙ версии — запущенный скрипт прежний, а файлы на диске
+  # уже новые (2026-12-17 на QA-A прежний скрипт прочёл новый compose.yaml по своему правилу и взял не тот образ). Один раз: переменная называет
+  # версию; прежняя версия и план миграций — посчитанные здесь, до переключения (журнал выкладок, копия перед миграциями)
+  exec env REPRACER_DEPLOY_REEXEC="${target}" REPRACER_DEPLOY_BEFORE="${before}" REPRACER_DEPLOY_PENDING="${pending}" REPRACER_DEPLOY_AT="${at}" \
+    deploy/pilot/deploy.sh "$@"
 fi
 sha="$(git rev-parse HEAD)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || sha="${sha}-dirty"
