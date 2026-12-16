@@ -9,3 +9,5 @@ RUN rm -rf /usr/local/lib/node_modules /opt/yarn-v* \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
  && for tool in npm npx corepack yarn yarnpkg; do if command -v "$tool"; then echo "$tool остался в рабочем образе" >&2; exit 1; fi; done \
  && node --version
+# Не root: пользователь `node` образа (uid 1000) — тот же, что у `user: "1000:1000"` всех рабочих сервисов (Trivy DS-0002)
+USER node
