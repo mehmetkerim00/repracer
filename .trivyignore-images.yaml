@@ -9,6 +9,9 @@
 # в том числе CRITICAL cross-spawn, исправлены по-настоящему, их записей здесь нет (правило «step 217.3»: purl pkg:npm — красное).
 # Одна CRITICAL — срок 2026-12-23: Go stdlib в gosu образа PostgreSQL (crypto/tls; gosu TLS не использует, работает только при старте
 # контейнера) — «не затрагивает», обоснование VEX — vex/postgres-gosu.openvex.json, на подпись PO.
+# Шаг 217.7 (решение владельца 2026-12-17): CVE-2026-97050 (Go stdlib, исправлено в Go 1.27.5) — caddy 2.11.9 (Go 1.27.3) и cloudflared
+# 2026.12.0 (Go 1.27.4); выпусков на Go ≥ 1.27.5 нет (cloudflared 2026.12.1 — Go 1.27.4, caddy новее 2.11.9 не выпускал). Тот же Go 1.27.3
+# у rpk образа Redpanda v26.2.8 — Trivy этот бинарник не распознаёт, его держит еженедельная проверка выпусков в security.yml.
 vulnerabilities:
   - id: CVE-2026-107494
     purls: ["pkg:apk/alpine/libcrypto3@3.5.9-r0","pkg:apk/alpine/libssl3@3.5.9-r0"]
@@ -258,3 +261,11 @@ vulnerabilities:
     purls: ["pkg:deb/debian/login.defs@4.17.4-2%2Bdeb13u1","pkg:deb/debian/passwd@4.17.4-2%2Bdeb13u1"]
     expired_at: 2027-01-15
     statement: "redpandadata/redpanda:v26.2.8 SR-24 2026-12-16 HIGH: исправлено выше по течению (login.defs 1:4.17.5-0+deb13u1; passwd 1:4.17.5-0+deb13u1), образа с исправлением нет"
+  - id: CVE-2026-97050
+    purls: ["pkg:golang/stdlib@v1.27.3"]
+    expired_at: 2027-01-16
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-17 HIGH: исправлено выше по течению (stdlib 1.27.5), образа с исправлением нет"
+  - id: CVE-2026-97050
+    purls: ["pkg:golang/stdlib@v1.27.4"]
+    expired_at: 2027-01-16
+    statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-17 HIGH: исправлено выше по течению (stdlib 1.27.5), образа с исправлением нет"
