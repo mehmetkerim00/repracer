@@ -2,7 +2,7 @@
 
 Each item uses the six-point format: why it exists, the client's problem, how it works, why this way, whether there is something
 simpler, recommendation. Items marked **Decision** need the QA lead's answer; items marked **Explanation** describe a decision the
-Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
+owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
 
 ## D-04. Amazon «Automate Pricing» on an offer: block, not automatic return — Explanation
 
@@ -31,7 +31,7 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
    - *Return automatically when the next read shows Automate Pricing off.* Saves one click, but TMPrice would start pricing without the
      seller's decision, and catalog reads hours apart would make the offer switch back and forth.
    - *Only warn and keep calculating.* This is defect D-04 itself: the trial shows decisions that live mode never sends.
-6. **Recommendation.** Keep the block with Resume by a person — with 2FA and only for Automate Pricing (Product Owner's decisions,
+6. **Recommendation.** Keep the block with Resume by a person — with 2FA and only for Automate Pricing (owner's decisions,
    December 13). Retest on QA-A after the next deploy: workspace «QA scenarios — Amazon US», the Automate Pricing offer — stopped, no
    price decisions, the sentence in three places; Resume signed in with a password only is refused; with 2FA the offer is no longer
    stopped and the button is gone.
@@ -155,8 +155,8 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
    - *Actions*, 60 px: «Why this price» and «⋯» on one line, the Enable / Turn off button under them.
    - *Effective floor*, 57 px: the amount, and under it where the floor comes from («from your minimum price»), which wraps to two
      lines in this column.
-   Enable / Turn off stays visible in the row: it is the seller's safety lever for one offer, so it does not move into «⋯» (Product
-   Owner's decision).
+   Enable / Turn off stays visible in the row: it is the seller's safety lever for one offer, so it does not move into «⋯» (owner's
+   decision).
 5. **Is there something simpler?** We measured three layouts in the same workspace at 1440 px:
    - *A compact on/off switch next to «⋯», instead of the button under it* (named for screen readers, e.g. «Repricing for Plant pot,
      green: on»). Rows become **74 px**, and the table becomes 24 px wider than the 1440 frame. The floor cell still holds the row.
@@ -164,7 +164,7 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
      table fits the 1440 frame. The cost: to see why the floor is what it is, the seller hovers the amount or opens the floor page.
    - *Keep Standard as it is (77 px).* Every action and the floor source are visible; rows are 20 % shorter than before.
    - Separately, Comfortable could be made ~80 px by keeping the earlier layout with the standard padding instead of more.
-6. **Recommendation.** Keep Standard at 77 px for the pilot (Product Owner's decision). If you prefer your 56–64 px, the only layout
+6. **Recommendation.** Keep Standard at 77 px for the pilot (owner's decision). If you prefer your 56–64 px, the only layout
    that reaches it with the table still fitting 1440 is the switch plus the floor source in a tooltip (61 px) — your decision.
 
 ## #06. Export file names: the workspace in the name, and the spelling «TMPrice» — Decision
@@ -266,4 +266,4 @@ Product Owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
    For Amazon's restrictions, a correct price never makes things worse, and Amazon rejects what it does not accept.
 5. **Is there something simpler?** *Block writes while the offer is unavailable for purchase.* Safer-looking, but it freezes the one lever that can
    restore visibility, and the block would need its own release rules.
-6. **Recommendation.** Leave as is (Product Owner's decision, December 13).
+6. **Recommendation.** Leave as is (owner's decision, December 13).
