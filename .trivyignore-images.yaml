@@ -11,6 +11,8 @@
 # Шаг 217.7 (решение владельца 2026-12-17): CVE-2026-97050 (Go stdlib, исправлено в Go 1.27.5) — caddy 2.11.9 (Go 1.27.3) и cloudflared
 # 2026.12.0 (Go 1.27.4); выпусков на Go ≥ 1.27.5 нет (cloudflared 2026.12.1 — Go 1.27.4, caddy новее 2.11.9 не выпускал). Тот же Go 1.27.3
 # у rpk образа Redpanda v26.2.8 — Trivy этот бинарник не распознаёт, его держит еженедельная проверка выпусков в security.yml.
+# Шаг 217.8 (решение владельца 2026-12-17): CVE-2026-38754 (busybox, исправлено в 1.37.0-r33) — caddy:2.11.9-alpine (1.37.0-r31): тег
+# на закреплённом digest, caddy новее 2.11.9 нет (в Alpine 3.24 пакет уже 1.37.0-r34); его держит еженедельная проверка в security.yml.
 vulnerabilities:
   - id: CVE-2026-107494
     purls: ["pkg:apk/alpine/libcrypto3@3.5.9-r0","pkg:apk/alpine/libssl3@3.5.9-r0"]
@@ -268,3 +270,7 @@ vulnerabilities:
     purls: ["pkg:golang/stdlib@v1.27.4"]
     expired_at: 2027-01-16
     statement: "cloudflare/cloudflared:2026.12.0 SR-24 2026-12-17 HIGH: исправлено выше по течению (stdlib 1.27.5), образа с исправлением нет"
+  - id: CVE-2026-38754
+    purls: ["pkg:apk/alpine/busybox-binsh@1.37.0-r31","pkg:apk/alpine/busybox@1.37.0-r31","pkg:apk/alpine/ssl_client@1.37.0-r31"]
+    expired_at: 2027-01-16
+    statement: "caddy:2.11.9-alpine SR-24 2026-12-17 HIGH: исправлено выше по течению (busybox 1.37.0-r33; busybox-binsh 1.37.0-r33; ssl_client 1.37.0-r33), образа с исправлением нет"

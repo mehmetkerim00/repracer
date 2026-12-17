@@ -60,9 +60,7 @@
 ## 2. gosu PostgreSQL — «не затрагивает»
 
 `vex/postgres-gosu.openvex.json` (OpenVEX 0.2.0): CVE-2025-68121, образ `postgres:16.16-bookworm` по digest, компонент
-`pkg:golang/stdlib@v1.24.6`, статус `not_affected`, обоснование `vulnerable_code_not_in_execute_path`: `gosu` запускается один раз при
-старте контейнера, чтобы сменить пользователя и запустить `postgres`; сетевых соединений и TLS у него нет, поэтому ошибка проверки
-сертификатов в `crypto/tls` недостижима; TLS самого PostgreSQL — OpenSSL, не Go.
+`pkg:golang/stdlib@v1.24.6` — see SR-24.
 
 - **До подписи PO документ в проверку не включён**: находку держит исключение `.trivyignore-images.yaml` до 2026-12-23. Задание образов
   доказывает, что документ верен: на закреплённом образе без VEX находка есть, с VEX — нет (исключения выключены). Если поставщик
