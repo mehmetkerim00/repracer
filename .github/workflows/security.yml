@@ -181,11 +181,10 @@ jobs:
           exit $rebuilt
       # Шаг 217.7: CVE-2026-97050 (Go stdlib, исправлено в Go 1.27.5) — caddy 2.11.9 (Go 1.27.3), cloudflared 2026.12.0 (Go 1.27.4) и rpk
       # образа Redpanda v26.2.8 (Go 1.27.3; Trivy этот бинарник не распознаёт). Выпусков на Go ≥ 1.27.5 на 2026-12-17 нет — исключение до
-      # 2027-01-16 (SR-24). Раз в неделю: на каком Go собран последний выпуск каждого; на Go ≥ 1.27.5 — красное «FIX AVAILABLE»
-      - name: Newest releases of caddy, cloudflared and Redpanda — Go version (step 217.7)
+      # 2027-01-16 (SR-24). Раз в неделю: на каком Go собран самый новый образ каждого (тег по номеру версии из Docker Hub — выпуски Redpanda
+      # на GitHub отстают от образов: последний там v26.2.2); на Go ≥ 1.27.5 — красное «FIX AVAILABLE»
+      - name: Newest images of caddy, cloudflared and Redpanda — Go version (step 217.7)
         if: success() || failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -u
           GO=$(command -v go || ls /opt/hostedtoolcache/go/*/x64/bin/go | sort -V | tail -1)
@@ -193,17 +192,19 @@ jobs:
           atleast() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }
           atleast 1.27.5 1.27.5 && ! atleast 1.27.4 1.27.5 || { echo "the version comparison is broken"; exit 1; }
           status=0
-          while read -r repo image_fmt bin; do
-            tag=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
-            image=$(printf "$image_fmt" "${tag#v}")
+          while read -r ns repo pattern bin; do
+            tags=$(curl -sSf "https://hub.docker.com/v2/namespaces/$ns/repositories/$repo/tags?page_size=100" | jq -r '.results[].name') || { echo "cannot list tags of $ns/$repo"; status=1; continue; }
+            tag=$(printf '%s\n' "$tags" | grep -E "$pattern" | sort -V | tail -1)
+            test -n "$tag" || { echo "no tag of $ns/$repo matches $pattern"; status=1; continue; }
+            image="$repo:$tag"; [ "$ns" = library ] || image="$ns/$image"
             for i in 1 2 3; do docker pull -q "$image" > /dev/null && break; sleep 20; done
             cid=$(docker create "$image" sh) && docker cp -L "$cid:$bin" /tmp/go-bin > /dev/null && docker rm "$cid" > /dev/null || { echo "cannot read $bin from $image"; status=1; continue; }
             v=$("$GO" version /tmp/go-bin | awk '{print $2}' | sed 's/^go//')
-            if atleast "$v" "$fixed"; then echo "FIX AVAILABLE  $image ($repo $tag): Go $v — update the pin and drop the CVE-2026-97050 exception"; status=1
-            else echo "not yet        $image ($repo $tag): Go $v"; fi
+            if atleast "$v" "$fixed"; then echo "FIX AVAILABLE  $image: Go $v — update the pin and drop the CVE-2026-97050 exception"; status=1
+            else echo "not yet        $image: Go $v"; fi
           done <<'LIST'
-          caddyserver/caddy caddy:%s-alpine /usr/bin/caddy
-          cloudflare/cloudflared cloudflare/cloudflared:%s /usr/local/bin/cloudflared
-          redpanda-data/redpanda redpandadata/redpanda:v%s /opt/redpanda/libexec/rpk
+          library caddy ^[0-9]+\.[0-9]+\.[0-9]+-alpine$ /usr/bin/caddy
+          cloudflare cloudflared ^[0-9]{4}\.[0-9]+\.[0-9]+$ /usr/local/bin/cloudflared
+          redpandadata redpanda ^v[0-9]+\.[0-9]+\.[0-9]+$ /opt/redpanda/libexec/rpk
           LIST
           exit $status
