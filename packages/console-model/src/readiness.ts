@@ -122,11 +122,12 @@ function offersTarget(f: ReadinessStorefrontFacts, filters: Record<string, strin
 export const READINESS_OUR_SIDE: ReadonlySet<ReadinessCode> = new Set(['PROPERTY_UNKNOWN', 'LIVE_WRITES_FORBIDDEN']);
 
 /**
- * Шаг R5.2 (спека 1.2): тон пилюли чеклиста. «Not yet», которое держим только мы, — ожидаемое ожидание, нейтральное; держит то, что требует
- * продавца (доступ, рамки Amazon, роль, второй фактор), — блок, красный; советы — внимание; готово — успех
+ * Шаг R5.2 (спека 1.2, решение владельца 2026-12-19): тон пилюли чеклиста. «Not yet», которое держим только мы, — ожидаемое ожидание,
+ * нейтральное; держит то, что требует продавца (доступ, рамки Amazon, роль, второй фактор), — «нужно ваше действие», янтарное. Красный —
+ * только остановка или блок из-за ошибки или риска: среди пунктов чеклиста таких нет. Советы — внимание; готово — успех
  */
 export function readinessTone(r: { blocks: ReadonlyArray<{ code: string }>; advice: ReadonlyArray<unknown> }): Tone {
-  if (r.blocks.length > 0) return r.blocks.every((b) => READINESS_OUR_SIDE.has(b.code as ReadinessCode)) ? 'off' : 'stop';
+  if (r.blocks.length > 0) return r.blocks.every((b) => READINESS_OUR_SIDE.has(b.code as ReadinessCode)) ? 'off' : 'warn';
   return r.advice.length > 0 ? 'warn' : 'ok';
 }
 

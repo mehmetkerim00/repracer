@@ -432,7 +432,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                     сколько ещё пунктов — «+N» рядом с пилюлей, одной линией; имена пунктов (#18) — прежние */}
                 {col.health ? <td className="health pin-start" data-label={c.health}>{r.health ? (
                   <details className="health-details">
-                    <summary title={healthTitle(r.health)}><Badge tone={r.health.tone}>{r.health.text}</Badge>
+                    <summary title={r.health.detail ?? undefined}><Badge tone={r.health.tone}>{r.health.text}</Badge>
                       {r.health.more.length > 0 ? <span className="health-more"> {p.healthMore(r.health.more.length)}</span> : null}
                       <span className="visually-hidden"> · {p.healthDetails}</span></summary>
                     <HealthExplain item={r.health} worldId={view.worldId} />
@@ -605,11 +605,6 @@ export function DisableView(props: { unit: string; done: boolean; busy: boolean;
       </FormActions>
     </div>
   );
-}
-
-/** Шаг R5.2 (п. 7): пилюля Health на широком экране бывает с «…» — подсказка начинается с её полного текста, затем пояснение */
-function healthTitle(h: { text: string; detail?: string }): string {
-  return h.detail === undefined || h.detail.startsWith(h.text) ? h.detail ?? h.text : `${h.text} — ${h.detail}`;
 }
 
 /** Шаг 112 [Р-238]: вторая строка предложения на Offers — цвет товара, идентификатор товара в канале и состояние, если оно не «новое» */

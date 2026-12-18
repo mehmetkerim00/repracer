@@ -2441,7 +2441,7 @@ test('step R5.1 (track R): the shadow tile says «Price checks» as Overview; he
  *     записку (раскрытие); никогда не включённое — «Off» без пункта Health.
  * 11. «Not yet» чеклиста готовности — нейтральная пилюля, когда бой держит только то, что подтверждаем мы.
  */
-test('step R5.2 (track R): a person turning an offer off is named in Health with the note; «Not yet» is neutral when only our side holds the switch', async () => {
+test('step R5.2 (track R): a person turning an offer off is named in Health with the note; «Not yet» is neutral when only our side holds the switch, amber when the seller acts', async () => {
   const id = 'kaufland/pipeline/happy-path';
   const owner = await login('OWNER');
   // Стенд общий у тестов файла: включённое предложение мира могли выключить раньше — тогда включаем выключенное и выключаем с запиской
@@ -2475,7 +2475,7 @@ test('step R5.2 (track R): a person turning an offer off is named in Health with
   const badge = /<p class="readiness-headline"><span class="badge tone-([a-z]+)/.exec(block)?.[1];
   assert.equal(badge, 'off', `«${en.ui.readiness.badge.blocks}» is neutral: only our side holds the switch`);
   const seller = await html('/src/screens/Shadow.tsx', 'ReadinessBlock', { worldId: 'w', r: { ...ours, blocks: [...ours.blocks, { code: 'NO_ACCESS', cls: 'BLOCKS', text: 'x', count: null, links: [] }] } });
-  assert.equal(/<p class="readiness-headline"><span class="badge tone-([a-z]+)/.exec(seller)?.[1], 'stop', 'the seller has to act — a block');
+  assert.equal(/<p class="readiness-headline"><span class="badge tone-([a-z]+)/.exec(seller)?.[1], 'warn', 'the seller has to act — amber «needs your action», not red');
 });
 
 test('step R4 (track R): Why this price — the deciding step, competitors and sending open, passed steps folded into «N of M passed», what decided it in one sentence, retention in one line', async () => {

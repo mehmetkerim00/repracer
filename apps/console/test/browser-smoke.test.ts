@@ -7675,14 +7675,16 @@ test('step R5.1 (track R, Shadow mode): the account name field is empty, no «Co
 });
 
 /**
- * Шаг R5.2 (трек R, разбор владельца 2026-12-18, пп. 7 и 8). Offers при 1440, Standard: колонка предложения шире Health (место берётся у неё),
- * идентификатор в канале виден целиком, название — «…» с полным текстом подсказкой. Телефон (375): строка массовых действий — панелью
+ * Шаг R5.2 (трек R, разбор владельца 2026-12-18, пп. 7 и 8; решения владельца 2026-12-19, пп. 2 и 3). Offers: пилюли Health не обрезаются
+ * ни при 1400, ни при 1440, ни при 1920 (колонка Health — под самую длинную пилюлю, место берётся у предложения); идентификатор в канале
+ * от 1400 px — целиком, уже 1400 px в Standard не показывается (он в подсказке строки), в Comfortable — целиком; название — «…» с полным
+ * текстом подсказкой. Телефон (375): строка массовых действий — панелью
  * внизу поверх списка (липкой к низу окна), без зарезервированного места и пустых полос: первая галочка таблицу не сдвигает, слот выбора не
  * выше своей строки «Select all»; поля карточки — постоянной сеткой: ряд 1 — Status | Price | Floor, ряд 2 — Margin | Buy Box holder.
- * На прежнем коде красный: идентификатор обрезан «…», Health шире предложения; слот выбора выше строки «Select all» (резерв под панель),
+ * На прежнем коде красный: идентификатор обрезан «…» (R3b), пилюля Health — «…» (первая редакция R5.2); слот выбора выше строки «Select all» (резерв под панель),
  * панель — в потоке над таблицей; поля карточки — потоком, ряды у карточек разные
  */
-test('step R5.2 (track R, Offers): 1440 — the offer column wider than Health, the channel id in full; 375 — the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
+test('step R5.2 (track R, Offers): Health pills never cut; the channel id in full from 1400 px, hidden in Standard below it; 375 — the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -7702,17 +7704,45 @@ test('step R5.2 (track R, Offers): 1440 — the offer column wider than Health, 
     await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, `${width}: offers rows`);
   };
   try {
-    await open(1440);
-    const wide = await b.evaluate<{ offer: number; health: number; cutRefs: string[]; tips: number; rows: number }>(`(() => {
-      const rows = [...document.querySelectorAll('table.products tbody tr')];
-      const head = (col) => document.querySelector('table.products thead th[data-col="' + col + '"], table.products thead th.' + col + '-head');
-      const offer = head('offer') ?? rows[0].querySelector('td.offer'); const health = head('health') ?? rows[0].querySelector('td.health');
-      const cutRefs = rows.map((r) => r.querySelector('td.offer .product-ref')).filter((x) => x && x.textContent.trim() !== '' && x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent.trim());
-      return { offer: Math.round(offer.getBoundingClientRect().width), health: health ? Math.round(health.getBoundingClientRect().width) : 0, cutRefs,
-        tips: rows.filter((r) => r.querySelector('td.offer .tip')?.textContent.includes(r.querySelector('td.offer .unit-title').textContent.trim())).length, rows: rows.length }; })()`);
-    if (!(wide.offer > wide.health)) found['1440: the offer column is wider than Health'] = wide;
-    if (wide.cutRefs.length > 0) found['1440: the channel id is shown in full'] = wide.cutRefs;
-    if (wide.tips !== wide.rows) found['1440: the full name in a tooltip on every row'] = wide;
+    // Решения владельца 2026-12-19 (пп. 2, 3): пилюли Health не обрезаются никогда — колонка Health под самую длинную пилюлю, место берёт
+    // у предложения (название — «…», полное — подсказкой строки); ASIN обрезанным не показывается: от 1400 px — целиком, уже — в Standard
+    // только в подсказке, в Comfortable — целиком
+    const OFFER_COLUMN = `(() => {
+      const rows = [...document.querySelectorAll('table.products tbody tr')]; const frame = document.querySelector('table.products').closest('.table-wrap').getBoundingClientRect();
+      const pills = rows.flatMap((r) => [...r.querySelectorAll('td.health details.health-details > summary .badge')]).map((x) => { const p = x.getBoundingClientRect(); const c = x.closest('td').getBoundingClientRect();
+        return { text: x.textContent.trim(), cut: x.scrollWidth > x.clientWidth + 1 || p.right > c.right + 1 || p.left < c.left - 1 || p.right > frame.right + 1 || p.left < frame.left - 1 }; });
+      const refs = rows.map((r) => r.querySelector('td.offer .offer-line > .product-ref')).filter((x) => x && x.textContent.trim() !== '').map((x) => {
+        const p = x.getBoundingClientRect(); const c = x.closest('td').getBoundingClientRect();
+        return { text: x.textContent.trim(), shown: getComputedStyle(x).display !== 'none' && p.width > 0, cut: x.scrollWidth > x.clientWidth + 1 || p.right > c.right + 1 || getComputedStyle(x).textOverflow === 'ellipsis' && x.scrollWidth > x.clientWidth }; });
+      const tips = rows.filter((r) => { const tip = r.querySelector('td.offer .tip'); const ref = r.querySelector('td.offer .offer-line > .product-ref');
+        return tip && tip.textContent.includes(r.querySelector('td.offer .unit-title').textContent.trim()) && (!ref || tip.textContent.includes(ref.textContent.trim())); }).length;
+      return { rows: rows.length, pills: pills.length, cutPills: pills.filter((x) => x.cut).map((x) => x.text), refs: refs.length, hidden: refs.filter((x) => !x.shown).map((x) => x.text),
+        cutRefs: refs.filter((x) => x.shown && x.cut).map((x) => x.text), tips }; })()`;
+    const density = async (d: string, width: number) => {
+      await b.evaluate(`(localStorage.setItem('repracer.products.view', JSON.stringify({ density: ${JSON.stringify(d)} })), location.hash = '#/workspaces', true)`);
+      await settled(b, 'workspaces');
+      await open(width);
+      return b.evaluate<{ rows: number; pills: number; cutPills: string[]; refs: number; hidden: string[]; cutRefs: string[]; tips: number }>(OFFER_COLUMN);
+    };
+    try {
+      for (const width of [1400, 1440, 1920]) {
+        const w = await density('STANDARD', width);
+        if (w.pills === 0 || w.refs === 0) found[`${width}: the world has Health pills and channel ids to check`] = w;
+        if (w.cutPills.length > 0) found[`${width}: no Health pill is cut`] = w.cutPills;
+        if (w.hidden.length > 0 || w.cutRefs.length > 0) found[`${width}: the channel id in full`] = { hidden: w.hidden, cut: w.cutRefs };
+        if (w.tips !== w.rows) found[`${width}: the full name and id in a tooltip on every row`] = w;
+      }
+      for (const width of [1280, 1366]) {
+        const std = await density('STANDARD', width);
+        if (std.cutPills.length > 0) found[`${width}: no Health pill is cut`] = std.cutPills;
+        if (std.hidden.length !== std.refs || std.cutRefs.length > 0) found[`${width} Standard: the channel id is not shown cut — hidden, in the tooltip`] = std;
+        if (std.tips !== std.rows) found[`${width} Standard: the id in the tooltip`] = std;
+        const comfy = await density('COMFORTABLE', width);
+        if (comfy.hidden.length > 0 || comfy.cutRefs.length > 0) found[`${width} Comfortable: the channel id in full`] = { hidden: comfy.hidden, cut: comfy.cutRefs };
+      }
+    } finally {
+      await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
+    }
 
     await open(375);
     const idle = await b.evaluate<{ slot: number; idleView: number; gap: number; frameTop: number }>(`(() => {
