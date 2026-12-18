@@ -213,12 +213,14 @@ jobs:
       # исключение до 2027-01-16 (SR-24). Раз в неделю: busybox в образе, на который сейчас указывает закреплённый тег, и в самом новом caddy
       # x.y.z-alpine; не ниже 1.37.0-r33 — красное «FIX AVAILABLE». Версии сравнивает apk самого образа (со встроенным контролем сравнения);
       # положительный контроль — закреплённый образ с busybox из репозитория Alpine проверка называет исправленным
-      - name: busybox in caddy — the pinned tag now and the newest release (step 217.8)
+      # Шаг 217.9 (решение владельца 2026-12-18): CVE-2026-124747 (busybox, исправлено в 1.37.0-r35) — тот же caddy:2.11.9-alpine (1.37.0-r31),
+      # образа с исправлением нет; порог проверки поднят до 1.37.0-r35 — он исправляет обе CVE, контроль (busybox из Alpine 3.24) — r35
+      - name: busybox in caddy — the pinned tag now and the newest release (steps 217.8, 217.9)
         if: success() || failure()
         run: |
           set -u
-          fixed=1.37.0-r33
-          bb='v=$(apk info -v 2>/dev/null | sed -n "s/^busybox-\([0-9][^ ]*\)$/\1/p"); test -n "$v" || exit 2; [ "$(apk version -t 1.37.0-r31 1.37.0-r33)" = "<" ] && [ "$(apk version -t 1.37.0-r34 1.37.0-r33)" = ">" ] || exit 3; echo "$v $(apk version -t "$v" "$1")"'
+          fixed=1.37.0-r35
+          bb='v=$(apk info -v 2>/dev/null | sed -n "s/^busybox-\([0-9][^ ]*\)$/\1/p"); test -n "$v" || exit 2; [ "$(apk version -t 1.37.0-r34 1.37.0-r35)" = "<" ] && [ "$(apk version -t 1.37.0-r36 1.37.0-r35)" = ">" ] || exit 3; echo "$v $(apk version -t "$v" "$1")"'
           check() { docker run --rm --entrypoint sh "$1" -c "$bb" sh "$fixed"; }
           pinned=$(grep -rhoE 'image: *caddy:[^ @]+@sha256:[0-9a-f]{64}' deploy | sed 's/image: *//' | sort -u)
           test "$(printf '%s\n' "$pinned" | wc -l)" = 1 || { echo "expected one pinned caddy image, got: $pinned"; exit 1; }
@@ -234,6 +236,6 @@ jobs:
             for i in 1 2 3; do docker pull -q "$image" > /dev/null && break; sleep 20; done
             out=$(check "$image") || { echo "cannot read busybox of $image"; status=1; continue; }
             if [ "${out#* }" = "<" ]; then echo "not yet        $image: busybox ${out% *}"
-            else echo "FIX AVAILABLE  $image: busybox ${out% *} — update the caddy pin and drop the CVE-2026-38754 exception"; status=1; fi
+            else echo "FIX AVAILABLE  $image: busybox ${out% *} — update the caddy pin and drop the CVE-2026-38754 and CVE-2026-124747 exceptions"; status=1; fi
           done
           exit $status
