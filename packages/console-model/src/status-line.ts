@@ -119,13 +119,6 @@ export function freshnessItems(input: Pick<StatusLineInput, 'now' | 'accounts' |
   });
 }
 
-/** Шаг R1b: подпись аккаунта — витрины словами; второй аккаунт того же канала — и имя аккаунта, как на Channels (правило D-05) */
-function accountText(a: StatusLineInput['accounts'][number], all: StatusLineInput['accounts'], m: Messages): string {
-  const storefronts = a.marketplaces.map((id) => storefrontName(a.channel, id, m)).join(', ');
-  const name = a.displayName ?? a.externalAccountId ?? null;
-  return name && all.some((b) => b.channel === a.channel && b.channelAccountId !== a.channelAccountId) ? `${storefronts} · ${name}` : storefronts;
-}
-
 const TONE_RANK: Readonly<Record<Tone, number>> = { stop: 5, warn: 4, shadow: 3, progress: 2, ok: 1, off: 0, unknown: 0 };
 
 export function statusLineView(input: StatusLineInput, m: Messages): StatusLineView {

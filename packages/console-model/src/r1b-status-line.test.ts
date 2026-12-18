@@ -14,7 +14,7 @@ const en = messagesFor('en');
 const NOW = '2026-12-15T12:00:00.000Z';
 const US = 'ATVPDKIKX0DER';
 const ago = (seconds: number) => new Date(Date.parse(NOW) - seconds * 1000).toISOString();
-const NONE = { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } };
+const NONE = { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } };
 type Acc = StatusLineInput['accounts'][number];
 const acc = (id: string, writeMode: 'SHADOW' | 'LIVE', over: Partial<Acc> = {}): Acc => ({ channelAccountId: id, channel: 'AMAZON', marketplaces: [US], authStatus: 'ACTIVE', writeMode, ...over });
 const input = (over: Partial<StatusLineInput> = {}): StatusLineInput => ({

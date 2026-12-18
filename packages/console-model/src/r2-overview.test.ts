@@ -14,8 +14,8 @@ const NOW = '2026-12-15T17:00:00.000Z';
 const SINCE = '2026-12-08T17:00:00.000Z';
 const m = messagesFor('en', { timeZone: 'America/New_York' });
 
-function status(attention: Partial<Record<'NO_UNIT_COST' | 'AUTOMATED_PRICING' | 'CHANNEL_BOUNDS' | 'NOT_BUYABLE' | 'TURNED_OFF', number>> = {}, activeStops = 0, mode: 'SHADOW' | 'LIVE' = 'SHADOW') {
-  const byReason = { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, ...attention };
+function status(attention: Partial<Record<'NO_UNIT_COST' | 'AUTOMATED_PRICING' | 'CHANNEL_BOUNDS' | 'NOT_BUYABLE' | 'TURNED_OFF' | 'BELOW_BREAK_EVEN', number>> = {}, activeStops = 0, mode: 'SHADOW' | 'LIVE' = 'SHADOW') {
+  const byReason = { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0, ...attention };
   return statusLineView({ worldId: 'w', now: NOW, tenantStop: null, activeStops,
     accounts: [{ channelAccountId: 'a1', channel: 'AMAZON', marketplaces: ['ATVPDKIKX0DER'], writeMode: mode, authStatus: 'ACTIVE', label: 'amazon.com' }],
     freshness: [], attention: { any: Object.values(byReason).reduce((n, x) => n + x, 0), byReason } } as never, m);
@@ -74,7 +74,8 @@ test('step R2: with an account sending prices the second card is «Prices sent»
 
 test('step R2: «Needs you» is only what needs the seller, each with its own button; Amazon price limits, other tools and access come from the readiness checklist', () => {
   const v = overviewView(input({
-    status: status({ NO_UNIT_COST: 2, TURNED_OFF: 1 }), money: { CLEARANCE: 1, BELOW_BREAK_EVEN: 3 },
+    // Шаг 216 (в main): цена ниже безубыточности — причина строки состояния; её число — то же, что у фильтра Money
+    status: status({ NO_UNIT_COST: 2, TURNED_OFF: 1, BELOW_BREAK_EVEN: 3 }), money: { CLEARANCE: 1, BELOW_BREAK_EVEN: 3 },
     readiness: readiness([
       { code: 'OTHER_TOOL_UNANSWERED', cls: 'ADVISE', text: 'Answer whether another tool changes prices or stock.' },
       { code: 'NO_UNIT_COST', cls: 'ADVISE', text: 'duplicate of the status line' },

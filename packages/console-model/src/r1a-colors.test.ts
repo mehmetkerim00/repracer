@@ -18,7 +18,7 @@ const NOW = '2026-12-15T12:00:00.000Z';
 const acc = (id: string, writeMode: 'SHADOW' | 'LIVE') => ({ channelAccountId: id, channel: 'AMAZON', marketplaces: ['ATVPDKIKX0DER'], authStatus: 'ACTIVE', writeMode });
 const input = (accounts: StatusLineInput['accounts']): StatusLineInput => ({
   worldId: 'w', now: NOW, accounts, tenantStop: null, activeStops: 0, freshness: [],
-  attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } },
+  attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } },
 });
 
 test('step R1a: shadow mode on the status line is the shadow tone, never the attention (amber) tone', () => {
