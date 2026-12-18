@@ -452,8 +452,11 @@ test('шаг 96: периоды и поиск через консоль — те
   assert.equal(JSON.stringify([guestExport.status, guestExport.body.error.code, guestExport.body.error.message]), JSON.stringify([403, 'EXPORT_NOT_IN_DEMO', 'Export is not available in the public demo']));
 
   // Защита: отчёт о поле и список остановленного — за период; свой диапазон называется датами
-  const report = await get<{ headline: string; clipped: boolean }>(`dangerous?from=${dateOf(now - 3 * 86_400_000)}&to=${dateOf(now)}`);
-  assert.match(report.headline, / from [A-Z][a-z]{2} \d+, \d{4} to [A-Z][a-z]{2} \d+, \d{4}/);
+  // Трек R (R1c, спека 1.4, п. 8 — изменённое ожидание): заголовок пола — «Your floor blocked N price cuts…» без периода; свой диапазон
+  // называется датами в строке периода отчёта и в заголовке опасных изменений
+  const report = await get<{ headline: string; phrase: string; gateHeadline: string; clipped: boolean }>(`dangerous?from=${dateOf(now - 3 * 86_400_000)}&to=${dateOf(now)}`);
+  assert.match(report.phrase, /^from [A-Z][a-z]{2} \d+, \d{4} to [A-Z][a-z]{2} \d+, \d{4}$/);
+  assert.ok(report.gateHeadline.endsWith(report.phrase), `${report.gateHeadline} — ${report.phrase}`);
   assert.equal(report.clipped, false);
   assert.equal((await get<{ clipped: boolean }>(`dangerous?from=${dateOf(now - 60 * 86_400_000)}&to=${dateOf(now)}`)).clipped, true, 'глубже 30 дней — отрезано и названо');
   await get('rejected?period=24h');
