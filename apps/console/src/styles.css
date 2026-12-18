@@ -186,11 +186,20 @@ p.empty {
  * график недели — тонкая линия цвета успеха, однотонная заливка 8%, без анимации
  */
 .summary-head { margin-bottom: var(--space-3); }
+/* Трек R, R5: шапка блока чисел тени — подпись слева, поле периода справа; своей карточки у периода нет */
+.stats-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
+.stats-head .stats-caption { margin: 0; flex: 1 1 18rem; }
+.stats-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
+.stats-period > .field { min-width: 14rem; margin: 0; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-3); }
-.stats > .card.stat { margin: 0; display: flex; flex-direction: column; }
+/*
+ * Трек R, R5 (хвост R1–R3): строки плиток одного ряда — одной сеткой (подпись, число, пояснение), и число стоит на одной высоте, сколько бы
+ * строк ни заняла подпись или пояснение соседей (прежде `margin-top: auto` прижимал число к низу, и короткое пояснение опускало его на 18 px)
+ */
+.stats > .card.stat { margin: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--space-2); align-content: start; }
 .stat .stat-label { font-size: var(--font-size-sm); color: var(--text-2); }
 /* число — по нижнему краю: длинная немецкая подпись в две строки не сдвигает своё число ниже соседних */
-.stat .stat-value { margin-top: auto; padding-top: var(--space-2); font-size: var(--font-size-xl); line-height: var(--line-height-tight); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
+.stat .stat-value { margin-top: 0; padding-top: 0; font-size: var(--font-size-xl); line-height: var(--line-height-tight); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .stat .money-line { display: block; }
 .stat .stat-sub { font-size: var(--font-size-xs); color: var(--text-2); }
 /* Шаг R1a (спека 1.2) и шаг 214 (D-11): денежный KPI — цветом основного текста (зелёная сумма читалась как прибыль); ссылка — подчёркиванием при наведении */
@@ -1104,6 +1113,15 @@ ul.channels > li.card ul { margin: var(--space-2) 0 0; }
 .card-consequence { margin: var(--space-2) 0 0; }
 /* шаг 157 (#28): строка состояния Stop pricing — та же точка тона, что у строки состояния шага 146; системные остановки без случаев — одной строкой */
 .stop-headline { margin: var(--space-3) 0 var(--space-4); }
+/* Трек R, R5: первым на Stop pricing — блок остановки: состояние, кнопка и строка о безопасности рядом с ней, последствие */
+.stop-first .stop-headline { margin: 0 0 var(--space-3); }
+.stop-first-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.stop-first-action > button { flex: 0 0 auto; }
+.stop-first-action .pause-safe { margin: 0; flex: 1 1 18rem; color: var(--text-2); font-size: var(--font-size-sm); }
+.stop-first .notice { margin: var(--space-3) 0 0; }
+.stop-first .card-consequence { margin: var(--space-3) 0 0; }
+.stop-first .same-cover { margin: var(--space-2) 0 0; color: var(--text-2); }
+.stop-first + section.stop-human { margin-top: var(--space-4); }
 .stop-system-quiet { margin: var(--space-4) 0; }
 .stop-system-quiet > p { margin: 0 0 var(--space-1); }
 section.stop-human + .stop-system-quiet, .stop-system-quiet + details { margin-top: var(--space-4); }
@@ -1173,18 +1191,18 @@ td.as-of .when { white-space: normal; }
 
 /* шаг 81: аккаунты на экране тени — карточками: аккаунт, режим записи пилюлей покрупнее, включение боя */
 section.account-modes { display: flex; flex-direction: column; gap: var(--space-3); }
+/* Трек R, R5: карточка аккаунта — одной колонкой: шапка (аккаунт и режим), чеклист готовности, форма начала отправки */
 .account-mode {
-  display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(200px, 0.9fr) minmax(280px, 1.4fr); gap: var(--space-3) var(--space-5);
+  display: flex; flex-direction: column; gap: var(--space-3);
   background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius); padding: var(--space-4);
 }
-.am-label { font-size: var(--font-size-xs); font-weight: var(--weight-heading); color: var(--text-2); margin-bottom: var(--space-2); }
-.am-name { font-size: var(--font-size-md); font-weight: var(--weight-heading); color: var(--text); word-break: break-word; }
-.am-account .note, .am-mode .note { margin-top: var(--space-1); }
-.am-action .live-card { max-width: none; }
+.account-mode .am-head .note { margin: var(--space-1) 0 0; }
+.account-mode .am-access { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.account-mode .am-access .note { margin: 0; }
+.account-mode > .live-card { max-width: 36rem; }
 p.notice.live-blocked { margin: 0; }
-@media (width < 63.25rem) { .account-mode { grid-template-columns: 1fr; } }
 /* Шаг 170 (#35): чеклист готовности к бою — во всю ширину карточки аккаунта; «нельзя» и «не стоит» — раздельными списками, ссылки в выборки */
-.account-mode > .readiness { grid-column: 1 / -1; border-top: var(--border-width) solid var(--border); padding-top: var(--space-3); }
+.account-mode > .readiness { border-top: var(--border-width) solid var(--border); padding-top: var(--space-3); }
 .readiness h3 { margin: 0 0 var(--space-2); }
 .readiness h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--font-size-sm); }
 .readiness .readiness-headline { margin: 0; }

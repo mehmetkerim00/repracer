@@ -91,14 +91,20 @@ export function ShadowHero({ view, periods, period }: { view: ShadowView; period
   const s = view.summary;
   return (
     <section className="shadow-summary">
-      <div className="summary-head">{periods}</div>
-      {/* Шаг 145 (аудит UX, 1.2): период у чисел; число — ссылка на свою выборку */}
-      <p className="note stats-caption">{st.caption(view.phrase)}</p>
+      {/* Шаг 145 (аудит UX, 1.2): период у чисел; число — ссылка на свою выборку. Трек R, R5: период — в шапке блока, справа */}
+      <div className="stats-head">
+        <p className="note stats-caption">{st.caption(view.phrase)}</p>
+        {periods}
+      </div>
       <div className="stats">
         {/* Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили (остатки — в сводке ниже) */}
         <Metric label={st.decisions} value={nf.format(s.decisions)} sub={st.decisionsSub} />
-        <Metric label={st.changes} value={nf.format(s.changes)} sub={st.changesSub} />
-        <Metric label={st.held} value={nf.format(s.heldPriceWrites)} sub={st.heldSub} to={href(view.worldId, 'feed', 'held', periodSearch(period))} />
+        {/*
+          * Трек R, R5: «Price would change» и «Held back» — одна плитка: в тени каждое одобренное изменение цены удержано, и оба числа считают
+          * только тень. Разошлись (решение и его запись по разные стороны границы периода) — второе число названо под плиткой, а не спрятано
+          */}
+        <Metric label={st.heldOne} value={nf.format(s.heldPriceWrites)} to={href(view.worldId, 'feed', 'held', periodSearch(period))}
+          sub={s.changes === s.heldPriceWrites ? st.heldOneSub : `${st.heldOneSub} · ${st.heldOneDiffers(s.changes)}`} />
         {s.floorSavings.length > 0 ? (
           // Шаг 144 (аудит UX, 1.2–1.3): сумма разниц предложенных цен — с числом событий и уникальных SKU, тем же определением, что у Protections
           <Metric label={st.savings} sub={st.savingsSub(s.floorSavingsHolds, s.floorHoldSkus)} to={href(view.worldId, 'protections', 'rules', periodSearch(period), 'shadow')}

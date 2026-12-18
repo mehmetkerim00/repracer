@@ -187,6 +187,8 @@ let boundsPatch: ((body: { items: Array<Record<string, unknown>> }) => void) | n
 let stockPatch: ((body: { rows: Array<Record<string, unknown>> }) => void) | null = null;
 /** Шаг 170: правка ответа чеклиста готовности — аккаунт мира смоука становится теневым аккаунтом синтетической тени (их карточки — одно) */
 let readinessPatch: ((body: { accounts: Array<Record<string, unknown>> }) => void) | null = null;
+/** Трек R, шаг R5: правка ответа Stop pricing — один аккаунт и одна витрина с покрытием всего пространства (строка «These cover the same N offers») */
+let stopPatch: ((body: Record<string, unknown>) => void) | null = null;
 
 /** Шаг 139 (BUG-02): решение мира смоука у удержанных строк тени — только на время своего теста (ссылка «Why this price» из тени) */
 let shadowDecisionId: string | null = null;
@@ -355,6 +357,7 @@ before(async () => {
     : boundsPatch && /\/bounds\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) boundsPatch!(r.body as never); return r; })
     : stockPatch && /\/stock\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) stockPatch!(r.body as never); return r; })
     : readinessPatch && /\/readiness(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) readinessPatch!(r.body as never); return r; })
+    : stopPatch && /\/stop\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) stopPatch!(r.body as never); return r; })
     : decisionChip && /\/decisions\?/.test(req.url) ? currentApi(req).then((r) => {
       const body = r.body as { items?: Array<Record<string, unknown>> };
       if (r.status === 200 && body.items?.length) body.items[0] = { ...body.items[0], trigger: decisionChip };
@@ -4954,17 +4957,24 @@ test('step 157 (#28): Stop pricing leads with one status line, then the stop con
       await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/stop`)}, true)`);
       await settled(b, `${width}: stop`);
       await waitFor(b, `!!document.querySelector('.stop-headline')`, `${width}: the status line`);
-      const seen = await b.evaluate<{ afterPause: boolean; headline: string; order: string[]; kindsOpen: boolean; kindsRows: number; auditOpen: boolean; quiet: boolean; systemSections: number; how: string }>(`(() => {
+      const seen = await b.evaluate<{ statusFirst: boolean; safeBesideButton: boolean; headline: string; order: string[]; kindsOpen: boolean; kindsRows: number; auditOpen: boolean; quiet: boolean; systemSections: number; how: string }>(`(() => {
         const content = document.querySelector('.world-content section');
-        const order = [...content.children].map((c) => c.classList.contains('stop-headline') ? 'headline' : c.matches('section.stop-human') ? 'human' : c.matches('details.stop-kinds') ? 'kinds'
+        const order = [...content.children].map((c) => c.matches('section.stop-first') ? 'first' : c.matches('section.stop-human') ? 'human' : c.matches('details.stop-kinds') ? 'kinds'
           : c.matches('details.stop-audit') ? 'audit' : c.matches('.stop-system-quiet, section.stop-system, section.stop-distrust') ? 'system' : '').filter(Boolean);
         const kinds = document.querySelector('details.stop-kinds'); const audit = document.querySelector('details.stop-audit'); const quiet = document.querySelector('.stop-system-quiet');
-        return { afterPause: document.querySelector('.pause-safe').nextElementSibling === document.querySelector('.stop-headline'), headline: document.querySelector('.stop-headline').textContent.trim(),
+        const first = content.querySelector('section.stop-first'); const action = first?.querySelector('.stop-first-action');
+        return { statusFirst: first?.firstElementChild === first?.querySelector('.stop-headline'),
+          safeBesideButton: !!action && action.firstElementChild?.tagName === 'BUTTON' && action.querySelector(':scope > .pause-safe') !== null,
+          headline: document.querySelector('.stop-headline').textContent.trim(),
           order: [...new Set(order)], kindsOpen: kinds.open, kindsRows: kinds.querySelectorAll('tbody tr').length, auditOpen: audit.open, quiet: !!quiet,
           systemSections: document.querySelectorAll('section.stop-system, section.stop-distrust').length, how: quiet ? quiet.querySelector('details').textContent : '' }; })()`);
-      assert.ok(seen.afterPause && seen.headline !== '', `${width}: the status line right after «Pause is safe» — ${seen.headline}`);
+      /**
+       * Трек R, R5 (изменённое ожидание, проверяет новое место): строка состояния открывает блок остановки, блок — первый на экране, «Pause is safe» —
+       * рядом с кнопкой в том же блоке (прежде — отдельная плашка, а строка состояния сразу за ней)
+       */
+      assert.ok(seen.statusFirst && seen.safeBesideButton && seen.headline !== '', `${width}: the status line opens the stop block, «Pause is safe» beside the button — ${JSON.stringify(seen)}`);
       // Шаг 191 (B): журнал аудита — выше справки о трёх видах остановки
-      assert.deepEqual(seen.order, ['headline', 'human', 'system', 'audit', 'kinds'], `${width}: status, stop controls, system, the audit log, then the kinds reference`);
+      assert.deepEqual(seen.order, ['first', 'human', 'system', 'audit', 'kinds'], `${width}: the stop block, stop controls, system, the audit log, then the kinds reference`);
       assert.deepEqual([seen.kindsOpen, seen.kindsRows, seen.auditOpen], [false, 3, false], `${width}: the kinds table and the audit log folded, the table on the page`);
       assert.ok(seen.quiet ? seen.systemSections === 0 && seen.how.includes(en.ui.stop.systemTitle) && seen.how.includes(en.ui.stop.distrustTitle) : seen.systemSections === 2,
         `${width}: no system stops — one line with the explanations on demand; some — the sections`);
@@ -7579,6 +7589,102 @@ test('step R3d (track R, Offers on a phone): each row is a card — the name on 
   } finally {
     await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
     await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Трек R, шаг R5 (спецификация, «R5 Shadow mode и Stop pricing»; хвост R1–R3 — плитки на разной высоте). Shadow mode: сначала карточка
+ * аккаунта — чеклист и форма начала отправки, затем числа; «Would change» и «Held back» — одна плитка; период — в шапке чисел, своей
+ * карточки нет; число каждой плитки на одной высоте. Stop pricing: сначала блок остановки — состояние, кнопка и строка о безопасности
+ * рядом; один аккаунт и одна витрина с тем же покрытием — одна строка «These cover the same N offers», их карточки — свёрнуты
+ */
+test('step R5 (track R, Shadow mode and Stop pricing): what to do first, then the figures; one held tile; the period in the figures header; figures level; the stop button first with the safety line; one «same cover» line', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await settled(b, 'first screen');
+  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+  const st = en.ui.shadow.stats;
+  const found: Record<string, unknown> = {};
+  // Аккаунт синтетической тени смоук-мира — теневой с одним пунктом «Stops the switch» (как шаг 170): у карточки есть и чеклист, и форма
+  readinessPatch = (body) => {
+    Object.assign(body.accounts[0]!, { channelAccountId: 'smoke-account', writeMode: 'SHADOW', canSwitch: false, headline: en.ui.readiness.headline.blocks(1), advice: [],
+      blocks: [{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, text: en.ui.readiness.items.propertyUnknown('kaufland.de · Day boundary'), links: [{ label: '', target: ['shadow', 'properties'], count: null }] }] });
+  };
+  try {
+    for (const width of [1440, 1012, 375]) {
+      await b.setViewport(width, 900);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/shadow`)}, true)`);
+      await settled(b, `${width}: shadow`);
+      await waitFor(b, `!!document.querySelector('.stat .stat-value') && !!document.querySelector('section.account-modes .readiness')`, `${width}: tiles and the checklist`);
+      const shadow = await b.evaluate<{ accountFirst: boolean; checklistBeforeForm: boolean | null; labels: string[]; periodInHead: boolean; periodCard: boolean; tops: number[]; rows: number }>(`(() => {
+        const acc = document.querySelector('section.account-modes'); const sum = document.querySelector('.shadow-summary');
+        const art = acc.querySelector('.account-mode'); const r = art.querySelector('.readiness'); const form = art.querySelector('.live-card');
+        const labels = [...document.querySelectorAll('.stats .stat-label')].map((x) => x.textContent.trim());
+        const field = document.querySelector('.shadow-summary .date-range-trigger, .shadow-summary .field');
+        const head = document.querySelector('.shadow-summary .stats-head');
+        const values = [...document.querySelectorAll('.stats .stat-value')];
+        const byRow = new Map(); for (const v of values) { const card = v.closest('.stat'); const key = Math.round(card.getBoundingClientRect().top); byRow.set(key, [...(byRow.get(key) ?? []), Math.round(v.getBoundingClientRect().top)]); }
+        const spread = [...byRow.values()].map((ts) => Math.max(...ts) - Math.min(...ts));
+        return { accountFirst: !!(acc.compareDocumentPosition(sum) & Node.DOCUMENT_POSITION_FOLLOWING),
+          checklistBeforeForm: form ? !!(r.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING) : null,
+          labels, periodInHead: !!head && !!field && head.contains(field), periodCard: !!document.querySelector('.shadow-summary .toolbar, .shadow-summary .period-bar'),
+          tops: spread, rows: byRow.size }; })()`);
+      if (!shadow.accountFirst) found[`${width}: the account card (checklist, start sending) above the figures`] = 'below';
+      if (shadow.checklistBeforeForm === false) found[`${width}: «Ready to send prices?» above the start-sending form`] = 'below';
+      if (shadow.labels.includes(st.changes) || shadow.labels.filter((x) => x === st.heldOne).length !== 1) found[`${width}: one held tile, no separate «${st.changes}»`] = shadow.labels;
+      if (!shadow.periodInHead || shadow.periodCard) found[`${width}: the period in the figures header, not a card of its own`] = { inHead: shadow.periodInHead, card: shadow.periodCard };
+      if (shadow.tops.some((d) => d > 1)) found[`${width}: tile figures of a row at one height`] = shadow.tops;
+      if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found[`${width}: shadow — sideways scroll`] = true;
+      const out = await b.evaluate<string[]>(OUT_OF_BOX);
+      if (out.length) found[`${width}: shadow — sticks out`] = out;
+
+      // Stop pricing дважды: как есть (у мира смоука витрины покрывают разное — прежние разделы) и с одним аккаунтом и одной витриной того же покрытия
+      for (const same of [false, true]) {
+        stopPatch = same ? (body) => {
+          const v = body as { tenant: { label: string; impact: unknown }; accounts: Array<{ label: string; impact: unknown }>; storefronts: Array<{ label: string; impact: unknown }>; sameCover: string | null };
+          v.storefronts = v.storefronts.slice(0, 1);
+          for (const c of [...v.accounts, ...v.storefronts]) c.impact = v.tenant.impact;
+          // На коде до R5 словаря строки нет — ответ остаётся рабочим, а красным его делают проверки экрана ниже
+          const text = (en.ui.stop as { sameCover?: (n: number, labels: string[]) => string }).sameCover;
+          v.sameCover = text ? text(12, [v.tenant.label, v.accounts[0]!.label, v.storefronts[0]!.label]) : 'These cover the same 12 offers';
+        } : null;
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/shadow`)}, true)`);
+        await settled(b, `${width}: back to shadow`);
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/stop`)}, true)`);
+        await settled(b, `${width}: stop`);
+        await waitFor(b, `!!document.querySelector('.stop-headline')`, `${width}: the stop status line`);
+        const stop = await b.evaluate<{ firstButton: string; safeNextToButton: boolean; headlineInBlock: boolean; headline: string; sameCover: string; visibleCards: number; folded: boolean | null }>(`(() => {
+          const content = document.querySelector('.world-content section');
+          const first = [...content.querySelectorAll('button')].find((x) => x.offsetParent !== null);
+          const block = first?.closest('.stop-first');
+          // Содержимое закрытого <details> в Chrome держит offsetParent (::details-content): видимость — ещё и «не внутри закрытого раскрытия»
+          const visible = [...content.querySelectorAll('.target-card:not(.stop-first)')].filter((c) => c.offsetParent !== null && !c.closest('details:not([open])')).length;
+          const narrower = content.querySelector('details.stop-narrower');
+          return { firstButton: first?.textContent.trim() ?? '', safeNextToButton: !!block && !!block.querySelector('.pause-safe'), headlineInBlock: !!block && !!block.querySelector('.stop-headline'),
+            headline: document.querySelector('.stop-headline').textContent.trim(), sameCover: content.querySelector('.same-cover')?.textContent.trim() ?? '',
+            visibleCards: visible, folded: narrower ? !narrower.open : null }; })()`);
+        const tag = `${width}${same ? ' (same cover)' : ''}`;
+        if (stop.firstButton !== en.ui.stop.stopTenant || !stop.safeNextToButton || !stop.headlineInBlock) found[`${tag}: the first button is «${en.ui.stop.stopTenant}», the status line and «Pause is safe» in its block`] = stop;
+        if (same && (stop.sameCover === '' || stop.visibleCards !== 0 || stop.folded !== true)) found[`${tag}: one «same cover» line, the account and storefront cards folded`] = stop;
+        if (!same && (stop.sameCover !== '' || stop.folded !== null || stop.visibleCards < 2)) found[`${tag}: different cover — the account and storefront cards on the page`] = stop;
+        if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found[`${tag}: stop — sideways scroll`] = true;
+        const outStop = await b.evaluate<string[]>(OUT_OF_BOX);
+        if (outStop.length) found[`${tag}: stop — sticks out`] = outStop;
+      }
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    readinessPatch = null;
+    stopPatch = null;
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');

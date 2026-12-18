@@ -124,6 +124,11 @@ export interface StopView {
   headline: { tone: Tone; text: string };
   /** Шаг 157 (#28): системных остановок и недоверия нет и не было — разделы одной строкой, пояснения по раскрытию */
   systemQuiet: boolean;
+  /**
+   * Трек R, R5: аккаунты и витрины покрывают ровно те же предложения, что всё пространство (то же число предложений и ждущих записей,
+   * своих остановок нет) — вместо трёх одинаковых карточек одна строка «These cover the same N offers: …»; иначе — null
+   */
+  sameCover: string | null;
 }
 
 export interface StopPlan {
@@ -257,7 +262,7 @@ function targetCard(world: StandWorld, target: StopTarget, m: Messages): TargetC
 /** Р-154: аудит — последние события (свежие первыми) отдельным запросом, а не весь журнал тенанта в состоянии */
 export function stopView(world: StandWorld, audit: readonly ConsoleAuditRow[], m: Messages): StopView {
   const role = world.viewer.role;
-  return {
+  const view: StopView = {
     worldId: world.id,
     permissions: {
       canStop: can(role, 'STOP_PRICING'), canResumeTenant: can(role, 'RESUME_TENANT_STOP'),
@@ -289,7 +294,23 @@ export function stopView(world: StandWorld, audit: readonly ConsoleAuditRow[], m
     gaps: world.state.distrusts.length > 0 ? [gap(m, 'DISTRUST_DETAILS')] : [],
     headline: stopHeadline(world, m),
     systemQuiet: world.state.halts.length === 0 && world.state.distrusts.length === 0,
+    sameCover: null,
   };
+  return { ...view, sameCover: sameCover(view, m) };
+}
+
+/**
+ * Трек R, R5: покрытия совпадают, когда у каждой карточки аккаунта и витрины — то же влияние, что у всего пространства (а влияние меньшей
+ * области — подмножество большей, поэтому равные числа — те же предложения), и ни у одной нет своей остановки или остановки шире, чем у
+ * пространства. Ноль предложений — сказать «те же» не о чем
+ */
+function sameCover(view: StopView, m: Messages): string | null {
+  const t = view.tenant;
+  const narrower = [...view.accounts, ...view.storefronts];
+  if (narrower.length === 0 || t.impact.prices === 0) return null;
+  const same = narrower.every((c) => c.impact.prices === t.impact.prices && c.impact.pendingWritesDropped === t.impact.pendingWritesDropped
+    && c.ownStop === null && c.stillStoppedBy === null && (c.coveredBy?.stopId ?? null) === (t.coveredBy?.stopId ?? null));
+  return same ? m.ui.stop.sameCover(t.impact.prices, [t.label, ...narrower.map((c) => c.label)]) : null;
 }
 
 /**
@@ -303,8 +324,11 @@ function stopHeadline(world: StandWorld, m: Messages): { tone: Tone; text: strin
   const halts = world.state.halts.filter((x) => x.releasedAt === null).length;
   const distrusts = world.state.distrusts.filter((x) => x.releasedAt === null).length;
   const first = active[0] ? stopCard(world, active[0], m) : null;
+  // Трек R, R5: работающее пространство в тени говорит это в той же строке — «работает» без оговорки читалось как «цены уходят в магазин»
+  const shadow = world.accounts.filter((a) => a.writeMode === 'SHADOW').length;
+  const running = shadow === 0 ? h.running : shadow === world.accounts.length ? h.runningShadow : h.runningSomeShadow(shadow, world.accounts.length);
   const parts = [
-    first ? h.stopped(first.scopeLabel, first.by, first.since, first.note) : h.running,
+    first ? h.stopped(first.scopeLabel, first.by, first.since, first.note) : running,
     ...(active.length > 1 ? [h.more(active.length - 1)] : []),
     ...(halts > 0 ? [h.halts(halts)] : []),
     ...(distrusts > 0 ? [h.distrusts(distrusts)] : []),
