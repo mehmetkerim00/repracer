@@ -1144,7 +1144,7 @@ export const en = {
         savings: 'Proposed price differences held by your floor', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'event' : 'events'}, ${skus} unique ${skus === 1 ? 'SKU' : 'SKUs'} — one event per hold`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
-      stats: { decisions: 'Decisions', decisionsSub: 'times the engine checked prices', changes: 'Price would change', changesSub: 'times the price would have moved', held: 'Held back', heldSub: 'price changes we did NOT send to your store', savings: 'Price reductions your floor prevented', notForecast: 'not realized profit',
+      stats: { decisions: 'Decisions', decisionsSub: 'times the engine checked prices', changes: 'Price would change', changesSub: 'times the price would have moved', held: 'Held back', heldOne: 'Would change — held back', heldOneSub: 'price changes shadow mode did not send to your store', heldOneDiffers: (n: number) => `${n} approved price ${n === 1 ? 'decision' : 'decisions'} in the same period`, heldSub: 'price changes we did NOT send to your store', savings: 'Price reductions your floor prevented', notForecast: 'not realized profit',
         // Шаг 145 (аудит UX, 1.2): период у чисел, и что число — ссылка на свою выборку
         caption: (phrase: string) => `Counts ${phrase}. Click a number to open the list it was counted from.`,
         savingsSub: (events: number, skus: number) => `in proposed price differences · ${events} ${events === 1 ? 'event' : 'events'} · ${skus} unique ${skus === 1 ? 'SKU' : 'SKUs'} — not realized profit` },
@@ -2442,7 +2442,7 @@ export const en = {
       distrustHolds: 'Holds all prices, including fixed and margin prices, and the channel price threshold',
       haltManualOnly: (channel: string) => `${channel} gives no competitor sample: only a person releases this halt`,
       // Шаг 157 (#28): строка состояния Stop pricing и одна строка, пока системных остановок нет
-      headline: { running: 'Pricing is running', stopped: (scope: string, by: string, when: string, note: string) => `Stopped: ${scope} — by ${by}, ${when}. Note: ${note}`, more: (n: number) => `${n} more ${n === 1 ? 'stop' : 'stops'}`, halts: (n: number) => `${n} storefront ${n === 1 ? 'halt' : 'halts'} by the system`, distrusts: (n: number) => `${n} ${n === 1 ? 'channel' : 'channels'} distrusted by the system` },
+      headline: { running: 'Pricing is running', runningShadow: 'Pricing is running (shadow mode: nothing is sent)', runningSomeShadow: (n: number, total: number) => `Pricing is running (${n} of ${total} channel accounts in shadow mode: nothing is sent from ${n === 1 ? 'it' : 'them'})`, stopped: (scope: string, by: string, when: string, note: string) => `Stopped: ${scope} — by ${by}, ${when}. Note: ${note}`, more: (n: number) => `${n} more ${n === 1 ? 'stop' : 'stops'}`, halts: (n: number) => `${n} storefront ${n === 1 ? 'halt' : 'halts'} by the system`, distrusts: (n: number) => `${n} ${n === 1 ? 'channel' : 'channels'} distrusted by the system` },
       systemNone: 'No storefront halts and no distrusted channels.', systemHow: 'How the system stops prices',
       kindsTitle: 'Three kinds of stop',
       kindsColumns: { kind: 'Kind', holds: 'What it holds', setBy: 'Who sets it', release: 'How it ends', active: 'Active' },
@@ -2457,7 +2457,7 @@ export const en = {
       activeStops: 'Active stops', stopHistory: 'Resumed', activeHalts: 'Active halts', haltHistory: 'Released halts', none: 'None.', noAccounts: 'No channel account yet.', noneStops: 'No active stops — prices change normally.', noneHalts: 'No storefront is halted — competitor-derived prices change normally.', noneDistrusts: 'Every channel is trusted — no prices are held.',
       by: (who: string) => `By: ${who}`, noteLabel: (note: string) => `Note: “${note}”`, notStoppedTitle: 'Not stopped:',
       noRight: 'Your role may view this screen but not stop or resume pricing.',
-      tenantTitle: 'Whole workspace', accountsTitle: 'Channel accounts', storefrontsTitle: 'Storefronts',
+      tenantTitle: 'Whole workspace', sameCover: (n: number, labels: readonly string[]) => `These cover the same ${n} ${n === 1 ? 'offer' : 'offers'}: ${labels.join(', ')}.`, narrowerTitle: 'Stop only a channel account or a storefront', accountsTitle: 'Channel accounts', storefrontsTitle: 'Storefronts',
       impact: (prices: number, pending: number) => `All prices of ${prices} ${prices === 1 ? 'offer' : 'offers'} stop changing${pending ? `; ${pending} queued price ${pending === 1 ? 'update is' : 'updates are'} not sent` : ''}`,
       wholeTenant: 'the whole workspace', account: (channel: string) => `${channel} account`, storefront: (_channel: string, storefront: string) => storefront,
       unknownMember: 'unknown member', you: (role: string) => `${role} (you)`,

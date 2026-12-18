@@ -32,6 +32,34 @@ function TargetCardView({ card, onStop, onResume }: { card: TargetCard; onStop?:
   );
 }
 
+/**
+ * Трек R, R5: первым на экране — блок остановки всего пространства: состояние, кнопка и строка о безопасности рядом с ней, последствие.
+ * Классы `target-card whole` — тот же адрес, что у прежней карточки пространства (Resume и остановка ищутся по нему)
+ */
+function StopFirst({ view, onStop, onResume }: { view: StopView; onStop?: (target: StopTarget) => void; onResume?: (stop: StopCard) => void }) {
+  const m = useMessages();
+  const s = m.ui.stop;
+  const card = view.tenant;
+  const own = card.ownStop;
+  const action = own ? (own.canResume && onResume ? <button type="button" onClick={() => onResume(own)}>{s.resume}</button> : null)
+    : card.canStop && onStop ? <button type="button" className="danger" onClick={() => onStop(card.target)}>{s.stopTenant}</button> : null;
+  return (
+    <section className={`card target-card whole stop-first${card.coveredBy ? ' stopped' : ''}`} aria-label={card.label}>
+      {/* Шаг 157 (#28): одна строка состояния — работает (в тени — с оговоркой) или что остановлено, кем, когда и с какой запиской */}
+      <p className="stop-headline"><span className={`status-dot dot-${view.headline.tone}`} aria-hidden="true" /> <strong>{view.headline.text}</strong></p>
+      {/* Шаг 96 (аудит А10): что пауза безопасна — рядом с кнопкой, которую она объясняет */}
+      <div className="stop-first-action">
+        {action}
+        <p className="pause-safe">{s.pauseSafe}</p>
+      </div>
+      {!view.permissions.canStop ? <p className="notice">{s.noRight}</p> : null}
+      <p className="small consequence card-consequence">{card.impact.text}</p>
+      {own ? <p className="small">{s.stoppedAt(own.since)} · {s.by(own.by)}</p> : null}
+      {view.sameCover ? <p className="small same-cover">{view.sameCover}</p> : null}
+    </section>
+  );
+}
+
 function StopCardView({ stop, onResume }: { stop: StopCard; onResume?: (stop: StopCard) => void }) {
   const m = useMessages();
   const s = m.ui.stop;
@@ -89,27 +117,32 @@ export function StopScreenView({ view, onStop, onResume, onRelease, onReleaseDis
     <section>
       <h2>{s.pageTitle}</h2>
       <p className="subtitle">{m.ui.app.subtitles.stop}</p>
-      {/* Шаг 96 (аудит А10): первой строкой — что пауза безопасна */}
-      <p className="notice pause-safe">{s.pauseSafe}</p>
-      {/* Шаг 157 (#28, Р-254): одна строка состояния — работает или что остановлено, кем, когда и с какой запиской; системные — следом */}
-      <p className="stop-headline"><span className={`status-dot dot-${view.headline.tone}`} aria-hidden="true" /> <strong>{view.headline.text}</strong></p>
+      {/* Трек R, R5: первым — состояние, кнопка остановки и строка о безопасности рядом */}
+      <StopFirst view={view} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />
 
       <section className="stop-human">
         <h3>{s.humanTitle}</h3>
         <Help className="section-sub" text={s.humanIntro} />
-        {!view.permissions.canStop ? <p className="notice">{s.noRight}</p> : null}
-        <h4>{s.tenantTitle}</h4>
-        <div className="cards"><TargetCardView card={view.tenant} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} /></div>
-        <h4>{s.accountsTitle}</h4>
-        {/* Шаг 79: без аккаунтов канала разделы аккаунтов и витрин — одной строкой с путём, а не двумя пустыми заголовками */}
-        {view.accounts.length === 0 ? <p className="muted empty">{s.noAccounts} <a href={href(view.worldId, 'channels', 'accounts')}>{m.ui.app.connectChannel}</a></p> : (
-          <>
-            {/* Шаг 176: ключ — цель остановки, а не подпись: два аккаунта Amazon одного пространства подписаны одинаково, и React терял карточку */}
-            <div className="cards">{view.accounts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />)}</div>
-            <h4>{s.storefrontsTitle}</h4>
-            <div className="cards">{view.storefronts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />)}</div>
-          </>
-        )}
+        {(() => {
+          const narrower = (
+            <>
+              <h4>{s.accountsTitle}</h4>
+              {/* Шаг 176: ключ — цель остановки, а не подпись: два аккаунта Amazon одного пространства подписаны одинаково, и React терял карточку */}
+              <div className="cards">{view.accounts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />)}</div>
+              <h4>{s.storefrontsTitle}</h4>
+              <div className="cards">{view.storefronts.map((c) => <TargetCardView key={JSON.stringify(c.target)} card={c} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />)}</div>
+            </>
+          );
+          // Шаг 79: без аккаунтов канала разделы аккаунтов и витрин — одной строкой с путём, а не двумя пустыми заголовками
+          if (view.accounts.length === 0) return <p className="muted empty">{s.noAccounts} <a href={href(view.worldId, 'channels', 'accounts')}>{m.ui.app.connectChannel}</a></p>;
+          // Трек R, R5: то же покрытие — карточки аккаунта и витрины свёрнуты (строка «These cover the same …» — в блоке остановки); иначе — прежние разделы
+          return view.sameCover ? (
+            <details className="card more-block stop-narrower" open={blocks.isOpen('narrower')} onToggle={blocks.toggle('narrower')}>
+              <summary>{s.narrowerTitle}</summary>
+              {narrower}
+            </details>
+          ) : narrower;
+        })()}
         {/* Шаг 79: что остановка не останавливает — карточкой-пояснением, а не списком на фоне страницы */}
         <div className="notice not-stopped"><strong>{s.notStoppedTitle}</strong><ul>{view.notStopped.map((n) => <li key={n}>{n}</li>)}</ul></div>
         <h4>{s.activeStops}</h4>

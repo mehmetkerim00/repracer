@@ -2407,6 +2407,17 @@ test('step R4 (track R): Why this price — the deciding step, competitors and s
   }
   assert.ok(approvedHtml.includes(`<span class="deciding-tag">${en.ui.trace.decidingStep}</span>`), 'the deciding step is marked');
   assert.ok(approvedHtml.includes('<p class="retention">'), 'the retention line at the bottom');
+  /**
+   * R4, правило владельца 2026-12-18: ожидание сменилось из-за нового места на экране — тест проверяет новое место. Заметка «channel values
+   * not kept» у решения без намерения стоит в строке сроков (модель — tests/contract/src/console.test.ts, B); здесь — что строка сроков
+   * отрисована целиком и под шагами, и с этой заметкой тоже
+   */
+  const unescape = (x: string) => x.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const retentionOf = (h: string) => { const r = /<p class="retention">([^<]*)<\/p>/.exec(h); return r ? unescape(r[1]!) : null; };
+  assert.equal(retentionOf(approvedHtml), approved.retention, 'the retention line is the trace line in full');
+  const agedHtml = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: { ...approved, retention: `${approved.retention} ${en.gaps.CHANNEL_VALUES_WITHHELD.why}` } });
+  assert.ok(retentionOf(agedHtml)?.includes(en.gaps.CHANNEL_VALUES_WITHHELD.why), 'a decision without its intent: «channel values not kept» in the retention line');
+  assert.ok(agedHtml.indexOf('<p class="retention">') > agedHtml.lastIndexOf('</ol>'), 'the retention line is under the steps');
 
   const kept = await get<DecisionTrace>(auth, api(happy, 'decisions', decisions.find((d) => d.outcome === 'No change')!.decisionId));
   assert.equal(kept.summary.decided.text, kept.headline, '«no change» says the old headline');

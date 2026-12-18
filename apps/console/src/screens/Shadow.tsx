@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { periodSearch, type AccountReadiness, type ListQuery, type Period, type ReadinessItem, type ReadinessView, type ShadowView } from '@repracer/console-model';
 import { requestJson, useResource, worldPath } from '../api.ts';
-import { Badge, commonZone, ErrorBox, errorText, Gaps, href, Intro, Load, Pager, useMessages, useOpenBlocks, When, WhenHead, UnitName } from '../components.tsx';
+import { Badge, CardHeader, commonZone, ErrorBox, errorText, Gaps, href, Intro, Load, Pager, useMessages, useOpenBlocks, When, WhenHead, UnitName } from '../components.tsx';
 import { PeriodPicker } from '../date-range.tsx';
 import { Field, FormActions } from '../forms.tsx';
 import { NextStepCard } from './Onboarding.tsx';
@@ -90,16 +90,63 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
           <h2>{m.ui.shadow.title}{v.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}</h2>
           {/* Вступление говорит «канал подключён» — без аккаунта оно было бы неправдой; пустое состояние ниже объясняет экран само */}
           {v.accounts.length === 0 ? <p className="subtitle">{m.ui.app.subtitles.shadow}</p> : <Intro text={v.intro} />}
-          {/* Шаг 96 (В22): следующий шаг — из того же вида пути, что Channels */}
-          <NextStepCard worldId={worldId} />
           {/* Шаг 79: без аккаунта канала тени нечего показать — пустое состояние с путём, а не таблица без строк */}
-          {v.accounts.length === 0 ? (
+          {v.accounts.length === 0 ? (<>
+            {/* Шаг 96 (В22): следующий шаг — из того же вида пути, что Channels */}
+            <NextStepCard worldId={worldId} />
             <section className="card"><p className="muted empty">{m.ui.shadow.noAccounts} <a href={href(worldId, 'channels', 'accounts')}>{m.ui.app.connectChannel}</a></p></section>
-          ) : <>
-          {/* Шаг 82: окно отчёта — переключатель над сводкой; шаг 83: сводка — белые плитки и график, строки сводки — карточкой под ними */}
+          </>) : <>
+          {/* Шаг 81: аккаунты — карточками. Трек R, R5: первыми на экране — что осталось до отправки цен и кнопка её начала */}
+          <section className="account-modes">
+                {v.accounts.map((a) => (
+                  <article key={a.channelAccountId} className="account-mode">
+                    {/* Трек R, R5: шапка — аккаунт и режим; за ней — что осталось до отправки цен (чеклист), затем форма начала отправки */}
+                    <div className="am-head">
+                      <CardHeader title={a.label} state={<Badge tone={a.writeMode === 'SHADOW' ? 'shadow' : 'ok'}>{a.modeText}</Badge>} />
+                      <p className="note">{m.ui.shadow.volume(a.offers, a.engineScopes)}</p>
+                      {a.channelLimitText === null ? null : <p className="note">{a.channelLimitText}</p>}
+                      {a.changedText === null ? null : <p className="note">{a.changedText}</p>}
+                    </div>
+                    {a.accessText === null ? null : (
+                      <div className="am-access">
+                        <Badge tone={a.authStatus === 'REVOKED' ? 'stop' : 'warn'}>{a.accessText}</Badge>
+                        <p className="note">{a.accessHint}</p>
+                      </div>
+                    )}
+                    {(() => { const r = readinessOf(a.channelAccountId); return r && r.writeMode === 'SHADOW' ? <ReadinessBlock worldId={worldId} r={r} /> : null; })()}
+                    {a.canGoLive ? (
+                      <div className="live-card">
+                        {/* Шаг 94: подсказка — подписью над полем, второй фактор — пояснением под ним; поле не уже имени (шаг 86) */}
+                        <Field label={a.confirmationHint} caption={v.mfaHint}>
+                          <input value={typed[a.channelAccountId] ?? ''} placeholder={a.externalAccountId} size={a.externalAccountId.length + 2}
+                            onChange={(e) => setTyped({ ...typed, [a.channelAccountId]: e.currentTarget.value })} />
+                        </Field>
+                        {/* Шаг 170 (#35): перевод откажет — кнопка неактивна и называет почему; что именно — пункты «Stops the switch» чеклиста карточки */}
+                        <FormActions hint={readinessOf(a.channelAccountId)?.canSwitch === false ? m.ui.readiness.switchBlocked : null}>
+                          {/* Яркая кнопка — только когда имя набрано верно: до этого глаз не ведут к самому опасному действию экрана */}
+                          <button type="button" className={(typed[a.channelAccountId] ?? '') === a.externalAccountId && readinessOf(a.channelAccountId)?.canSwitch !== false ? 'primary' : ''}
+                            disabled={readinessOf(a.channelAccountId)?.canSwitch === false} title={readinessOf(a.channelAccountId)?.canSwitch === false ? m.ui.readiness.switchBlocked : undefined}
+                            onClick={() => switchMode(a.channelAccountId, 'LIVE')}>{v.liveButton}</button>
+                          {/* Шаг 96 (Б13): имя копируется кнопкой; подтверждение и журнал прежние [Р-170] — имя по-прежнему вставляет человек */}
+                          <button type="button" title={m.ui.shadow.copyHint} onClick={() => copy(a.externalAccountId)}>{copied === a.externalAccountId ? m.ui.shadow.copied : m.ui.shadow.copy}</button>
+                        </FormActions>
+                      </div>
+                    ) : null}
+                    {a.canGoShadow ? (
+                      <div className="am-actions"><button type="button" onClick={() => switchMode(a.channelAccountId, 'SHADOW')}>{v.shadowButton}</button></div>
+                    ) : null}
+                  </article>
+                ))}
+            {v.liveBlockedText === null ? null : <p className="notice live-blocked">{v.liveBlockedText}</p>}
+            {error === null ? null : <ErrorBox message={error} />}
+          </section>
+
+          {/* Шаг 96 (В22): следующий шаг онбординга — после карточки аккаунта (трек R, R5) */}
+          <NextStepCard worldId={worldId} />
+          {/* Шаг 82: окно отчёта над сводкой; шаг 83: сводка — белые плитки и график. Трек R, R5: период — в шапке блока чисел, своей карточки нет */}
           {(() => {
             const periods = (
-              <div className="toolbar field-toolbar period-bar">
+              <div className="stats-period">
                 <PeriodPicker value={period} onChange={(p) => { setPeriod(p); setQuery({ ...query, offset: 0 }); }} />
                 {v.clipped ? <span className="filters-count">{m.ui.period.clipped(30)}</span> : null}
               </div>
@@ -113,58 +160,6 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
               </section>
             );
           })()}
-
-          {/* Шаг 81: аккаунты — карточками; подписи бывших колонок — у полей карточки (шаг 96: «Channel account», «Mode», «Sending prices») */}
-          <section className="account-modes">
-                {v.accounts.map((a) => (
-                  <article key={a.channelAccountId} className="account-mode">
-                    <div className="am-account">
-                      <div className="am-label">{c.account}</div>
-                      <div className="am-name">{a.label}</div>
-                      <div className="note">{m.ui.shadow.volume(a.offers, a.engineScopes)}</div>
-                      {a.channelLimitText === null ? null : <div className="note">{a.channelLimitText}</div>}
-                    </div>
-                    <div className="am-mode">
-                      <div className="am-label">{c.mode}</div>
-                      <Badge tone={a.writeMode === 'SHADOW' ? 'shadow' : 'ok'}>{a.modeText}</Badge>
-                      {a.changedText === null ? null : <div className="note">{a.changedText}</div>}
-                    </div>
-                    <div className="am-action">
-                      <div className="am-label">{c.action}</div>
-                      {a.accessText === null ? null : (
-                        <>
-                          <Badge tone={a.authStatus === 'REVOKED' ? 'stop' : 'warn'}>{a.accessText}</Badge>
-                          <div className="note">{a.accessHint}</div>
-                        </>
-                      )}
-                      {a.canGoLive ? (
-                        <div className="live-card">
-                          {/* Шаг 94: подсказка — подписью над полем, второй фактор — пояснением под ним; поле не уже имени (шаг 86) */}
-                          <Field label={a.confirmationHint} caption={v.mfaHint}>
-                            <input value={typed[a.channelAccountId] ?? ''} placeholder={a.externalAccountId} size={a.externalAccountId.length + 2}
-                              onChange={(e) => setTyped({ ...typed, [a.channelAccountId]: e.currentTarget.value })} />
-                          </Field>
-                          {/* Шаг 170 (#35): перевод откажет — кнопка неактивна и называет почему; что именно — пункты «Stops the switch» чеклиста карточки */}
-                          <FormActions hint={readinessOf(a.channelAccountId)?.canSwitch === false ? m.ui.readiness.switchBlocked : null}>
-                            {/* Яркая кнопка — только когда имя набрано верно: до этого глаз не ведут к самому опасному действию экрана */}
-                            <button type="button" className={(typed[a.channelAccountId] ?? '') === a.externalAccountId && readinessOf(a.channelAccountId)?.canSwitch !== false ? 'primary' : ''}
-                              disabled={readinessOf(a.channelAccountId)?.canSwitch === false} title={readinessOf(a.channelAccountId)?.canSwitch === false ? m.ui.readiness.switchBlocked : undefined}
-                              onClick={() => switchMode(a.channelAccountId, 'LIVE')}>{v.liveButton}</button>
-                            {/* Шаг 96 (Б13): имя копируется кнопкой; подтверждение и журнал прежние [Р-170] — имя по-прежнему вставляет человек */}
-                            <button type="button" title={m.ui.shadow.copyHint} onClick={() => copy(a.externalAccountId)}>{copied === a.externalAccountId ? m.ui.shadow.copied : m.ui.shadow.copy}</button>
-                          </FormActions>
-                        </div>
-                      ) : null}
-                      {a.canGoShadow ? (
-                        <button type="button" onClick={() => switchMode(a.channelAccountId, 'SHADOW')}>{v.shadowButton}</button>
-                      ) : null}
-                    </div>
-                    {(() => { const r = readinessOf(a.channelAccountId); return r && r.writeMode === 'SHADOW' ? <ReadinessBlock worldId={worldId} r={r} /> : null; })()}
-                  </article>
-                ))}
-            {v.liveBlockedText === null ? null : <p className="notice live-blocked">{v.liveBlockedText}</p>}
-            {error === null ? null : <ErrorBox message={error} />}
-          </section>
 
           {/* Шаг 96 (В21): «полезно знать» — сводка чисел, что мы ещё проверяем о магазинах и оговорки экрана; данные те же, блок свёрнут */}
           <details className="card more-block" open={blocks.isOpen('more')} onToggle={blocks.toggle('more')}>
