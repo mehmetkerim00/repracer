@@ -103,6 +103,15 @@ and a separate "Details" link, and the Status cell said "On · shadow mode". In 
 
 **Why.** On a 1440 px screen the old rows pushed the table wider than its frame, and the two-line cells made the table hard to scan.
 
+## 7. Why this price: one step for the data checks (track R, step R4)
+
+**Before.** The receipt shows seven steps. "Data checks" and "Sanity checks" both list the same four anchors (unit cost, consistency of
+the snapshot, same EAN on another channel, price history).
+
+**After (proposed).** One step, "Input checks", with every rule and anchor once — six steps instead of seven.
+
+Until you agree, the receipt keeps seven steps. Both are folded into one line with their count, for example "7 of 9 passed, 2 skipped".
+
 ## What we checked
 
 - Automated checks in all four languages: the new names are present, and no old name is left in any text.

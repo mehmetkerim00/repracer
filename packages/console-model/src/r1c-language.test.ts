@@ -65,8 +65,9 @@ test('step R1c (1.4, item 5): the sending station of a receipt held in shadow mo
     attemptCount: 0, createdAt: decision.decidedAt, dispatchedAt: null, endReason: 'WRITE_HELD_IN_SHADOW', endParams: {} };
   const t = decisionTrace(world, { decision, intent, writes: [write] } as never, en);
   const sending = t.steps.find((s) => s.key === 'WRITE')!;
-  assert.deepEqual([sending.title, sending.summary], ['Not sent (shadow mode)', 'Store price stays $18.50.']);
-  assert.equal(t.summary.sending, 'Store price stays $18.50.');
+  // Шаг R4 (трек R): спека R4 — «Your store price stays $18.50.» (изменённое ожидание; название станции — прежнее, по 1.4 п. 5)
+  assert.deepEqual([sending.title, sending.summary], ['Not sent (shadow mode)', 'Your store price stays $18.50.']);
+  assert.equal(t.summary.sending, 'Your store price stays $18.50.');
 });
 
 test('step R1c (1.4, item 7): no decision in the period — «No price check in the last 7 days.», why it is skipped, and what starts a check in Details', () => {

@@ -55,88 +55,90 @@ export function TraceView({ trace, embedded = false }: { trace: DecisionTrace; e
   const m = useMessages();
   const t = m.ui.trace;
   const s = trace.summary;
-  // Шаг 147: раскрытие — по решению модели (отказ, пауза, станция STOP); дальше — выбор зрителя на этой квитанции
-  const [open, setOpen] = useState(s.evidenceOpen);
+  // Шаг R4 (трек R): раскрытие станции — по модели (снимок, решающая станция, отправка); дальше — выбор зрителя на этой квитанции
+  const [open, setOpen] = useState<Readonly<Record<string, boolean>>>(() => Object.fromEntries(trace.steps.map((x) => [x.key, x.open])));
   // Шаг 139 (BUG-02): «назад» — на экран, с которого квитанцию открыли, и его именем; без него — в журнал решений
   const origin = receiptBack(trace.worldId);
   const originName = origin ? (m.ui.app.screens as Readonly<Record<string, string | undefined>>)[origin.screen] : undefined;
+  const write = trace.steps.find((x) => x.key === 'WRITE');
   return (
     <article className="trace">
       {embedded ? null : <>
       <p className="back">{origin && originName ? <a href={origin.hash}>{t.backTo(originName)}</a> : <a href={href(trace.worldId, 'feed', 'decisions')}>{t.back}</a>}</p>
-      <h2>{t.pageTitle}</h2>
-      <p className="subtitle">{t.meta(trace.unit?.label ?? m.ui.common.noValue, trace.decisionId, trace.decidedAt)}
-        {/* Шаг 76 (предполётный прогон демо): от решения — к границам и разбивке пола этого же предложения. Без ссылки вопрос «что
-            помешает продать ниже себестоимости» вёл на экран товаров без поиска, где нужное предложение — на пятой странице */}
+      {/* Шаг R4 (трек R, эталон WhyThisPrice): заголовок — товар; «Why this price · витрина · время» и ссылка на страницу пола — строкой под ним */}
+      <h2>{trace.title}</h2>
+      <p className="subtitle">{trace.subline}
+        {/* Шаг 76 (предполётный прогон демо): от решения — к границам и разбивке пола этого же предложения */}
         {trace.unit ? <> · <a href={href(trace.worldId, 'bounds', trace.unit.writeScopeId)}>{m.ui.products.bounds}</a></> : null}</p>
       </>}
       {/*
-        Шаг 147 (#24, Р-254): итог — краткий вид. Карточка своего тона: знак исхода, итоговая цена крупно (только у одобренного), пилюля статуса
-        словарём шага 137 и пометки; у отказа и паузы рядом — их причина (это и есть решение). Ниже — повод, предложение, решение и судьба
-        цены теми же сводками, что у станций. Распродажа (шаг 102) — своей строкой, как была
+        Шаг 147 (#24) и R4: итог — краткий вид. Карточка своего тона: знак исхода, цена «было → стало» крупно с пометкой (у удержанной тенью —
+        «Not sent · shadow mode»), пилюля статуса словарём Р-252 и судьба цены одной строкой («Your store price stays $18.50.»). Распродажа
+        (шаг 102) — своей строкой. Класс `receipt-summary` — краткий вид квитанции: его фразы — сводки станций по построению (правило шага 153)
       */}
       <section className={`verdict verdict-${trace.tone}`}>
         <span className="verdict-icon">{trace.tone === 'shadow' ? <Octicon name="eye" size={22} /> : <Icon name={VERDICT_ICON[trace.tone] ?? 'help'} size={22} />}</span>
-        <div className="verdict-body">
-          {/* Шаг 214 (D-10): у цены, удержанной тенью, — «было → стало (изменение) · Not sent (shadow mode)» */}
+        <div className="verdict-body receipt-summary">
           {trace.headlinePrice ? <div className="verdict-price">{trace.headlinePrice}{trace.headlineNote ? <span className="verdict-note"> · {trace.headlineNote}</span> : null}</div> : null}
-          {/* Шаг 137 (BUG-03): статус решения — тем же словом, что строка Protections и журнала решений */}
-          <p className="headline"><Badge tone={trace.status.tone}>{trace.status.label}</Badge>{trace.headlinePrice ? null : <> {s.decision}</>}{trace.dangerous ? <> <Badge tone="stop">{t.dangerousBadge}</Badge></> : null}{trace.clearance ? <> <Badge tone="warn">{trace.clearance.pill}</Badge></> : null}</p>
-          <dl className="receipt-summary">
-            {s.trigger ? <div><dt>{t.trigger}</dt><dd>{s.trigger}</dd></div> : null}
-            {s.proposed ? <div><dt>{t.summaryLabels.proposed}</dt><dd>{s.proposed}</dd></div> : null}
-            {trace.headlinePrice ? <div><dt>{t.summaryLabels.decision}</dt><dd>{s.decision}</dd></div> : null}
-            {/* Шаг 175: подпись — та же, что у станции отправки: в тени «Not sent — shadow mode», а не «Sending to your store» */}
-            <div><dt>{trace.steps.find((x) => x.key === 'WRITE')?.title ?? t.titles.WRITE}</dt><dd>{s.sending}</dd></div>
-          </dl>
-          {/* Шаг 102 [Р-227]: пол ниже безубыточности намеренно — пол, убыток на штуку, кто включил, когда и зачем */}
+          <p className="headline"><Badge tone={trace.status.tone}>{trace.status.label}</Badge>{trace.dangerous ? <> <Badge tone="stop">{t.dangerousBadge}</Badge></> : null}{trace.clearance ? <> <Badge tone="warn">{trace.clearance.pill}</Badge></> : null}</p>
+          {write ? <p className="verdict-fate">{s.sending}</p> : null}
           {trace.clearance ? <p className="clearance-line">{trace.clearance.line}</p> : null}
         </div>
       </section>
+      {/* Шаг R4: «What decided it» — одна фраза; зелёная у решённой цены, красная у отказа и блока (спека 1.2: красный — только блок) */}
+      <section className={`decided-block decided-${s.decided.tone} receipt-summary`}>
+        <h3>{t.decidedTitle}</h3>
+        <p>{s.decided.text}</p>
+      </section>
       {/*
-        Шаг 147: станции — доказательства, без изменений внутри; свёрнуты, кроме отказа, паузы и станции со статусом STOP. Станция, которая
-        решила, помечена. Содержимое свёрнутого блока остаётся в разметке (ничего не удаляется) — образец блоков экрана тени (шаг 96)
+        Шаг R4: станции — раскрываемыми блоками. Раскрыты снимок конкурентов, решающая станция (пометка «deciding step») и отправка; остальные
+        свёрнуты в строку — счёт проверок («12 of 12 passed») или сводка станции. Содержимое свёрнутых — в разметке (ничего не удаляется)
       */}
-      <details className="card more-block evidence" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>{open ? t.evidence.hide : t.evidence.show(trace.steps.length, s.remarks)}</summary>
-        <section className="trace-card">
+      <section className="card trace-card evidence">
+        <h3 className="evidence-title">{t.stepsTitle(trace.steps.length)}</h3>
         <ol className="steps">
           {trace.steps.map((step) => (
-            <li key={step.key} className={`step status-${step.status}${s.decidedBy === step.key ? ' decided' : ''}`} data-step={step.key}>
-              <div className="step-head">
-                <h3>{step.title}</h3>
-                <Badge tone={STATUS_TONE[step.status]}>{t.status[step.status]}</Badge>
-              </div>
-              <p>{step.summary}</p>
-              {step.items.length > 0 ? (
-                <ul className="items">
-                  {step.items.map((item, i) => (
-                    <li key={i}>
-                      <span className={`mark outcome-${item.outcome ?? 'INFO'}`}>{t.marks[item.outcome ?? 'INFO']}</span>{' '}
-                      <span className="label">{item.label}</span>
-                      {item.value ? <span>{m.colon}{item.value}</span> : null}
-                      {item.reason ? <ReasonLine reason={item.reason} /> : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {/* Шаг 97 [C]: шаг снимка раскрывается таблицей конкурентов того момента; срок хранения деталей — подписью */}
-              {step.competitors ? (step.competitors.rows.length > 0 ? (
-                <details className="competitors-at" open>
-                  <summary>{t.competitors.title} ({step.competitors.rows.length})</summary>
-                  {/* Шаг 101 [Р-226]: с кем стратегия соревновалась — по всему снимку; исключённые строки остаются в таблице приглушёнными */}
-                  {step.competitors.filter ? (
-                    <p className="competitors-filter">{step.competitors.filter.head}{step.competitors.filter.unknown ? <span className="muted"> · {step.competitors.filter.unknown}</span> : null}</p>
-                  ) : null}
-                  <CompetitorTable rows={step.competitors.rows} columns={step.competitors.columns} foot={[step.competitors.note]} />
-                </details>
-              ) : <p className="note">{step.competitors.note}</p>) : null}
+            <li key={step.key} className={`step status-${step.status}${step.deciding ? ' decided' : ''}`} data-step={step.key}>
+              <details className="step-block" open={open[step.key] ?? false} onToggle={(e) => { const now = e.currentTarget.open; setOpen((o) => (o[step.key] === now ? o : { ...o, [step.key]: now })); }}>
+                <summary className="step-head">
+                  <span className="step-title">{step.title}</span>
+                  {step.deciding ? <span className="deciding-tag">{t.decidingStep}</span> : null}
+                  <span className="step-line">{step.tally ?? step.summary}</span>
+                  <Badge tone={STATUS_TONE[step.status]}>{t.status[step.status]}</Badge>
+                  <span className="step-chevron" aria-hidden="true"><Octicon name="chevron-right" size={16} /></span>
+                </summary>
+                {step.tally ? <p>{step.summary}</p> : null}
+                {step.items.length > 0 ? (
+                  <ul className="items">
+                    {step.items.map((item, i) => (
+                      <li key={i}>
+                        <span className={`mark outcome-${item.outcome ?? 'INFO'}`}>{t.marks[item.outcome ?? 'INFO']}</span>{' '}
+                        <span className="label">{item.label}</span>
+                        {item.value ? <span>{m.colon}{item.value}</span> : null}
+                        {item.reason ? <ReasonLine reason={item.reason} /> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {/* Шаг 97 [C]: шаг снимка раскрывается таблицей конкурентов того момента; сроки хранения — строкой внизу квитанции (R4) */}
+                {step.competitors && step.competitors.rows.length > 0 ? (
+                  <details className="competitors-at" open>
+                    <summary>{t.competitors.title} ({step.competitors.rows.length})</summary>
+                    {/* Шаг 101 [Р-226]: с кем стратегия соревновалась — по всему снимку; исключённые строки остаются в таблице приглушёнными */}
+                    {step.competitors.filter ? (
+                      <p className="competitors-filter">{step.competitors.filter.head}{step.competitors.filter.unknown ? <span className="muted"> · {step.competitors.filter.unknown}</span> : null}</p>
+                    ) : null}
+                    <CompetitorTable rows={step.competitors.rows} columns={step.competitors.columns} foot={step.competitors.note ? [step.competitors.note] : []} />
+                  </details>
+                ) : null}
+              </details>
             </li>
           ))}
         </ol>
-        </section>
-      </details>
+      </section>
       <Gaps gaps={trace.gaps} />
+      {/* Шаг R4: три оговорки о сроках хранения — одной приглушённой строкой */}
+      {trace.retention ? <p className="retention">{trace.retention}</p> : null}
     </article>
   );
 }

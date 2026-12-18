@@ -1000,8 +1000,10 @@ test('step 95 (Р-217): nine menu items; every old address leads to its new plac
   await b.evaluate(`(location.hash = ${JSON.stringify(receipt)}, true)`);
   await settled(b, 'receipt');
   assert.match(await at(), /^decisions\/[^/]+$/, 'the receipt keeps its address');
-  assert.deepEqual(await b.evaluate<{ heading: string; active: string | null }>(`({ heading: document.querySelector('.world-content h2')?.textContent.trim() ?? '', active: document.querySelector('.nav-group a.active')?.getAttribute('href').split('/')[3] ?? null })`),
-    { heading: en.ui.trace.pageTitle, active: 'feed' }, 'the receipt «Why this price» under Price changes');
+  // Шаг R4 (трек R, эталон WhyThisPrice): заголовок квитанции — товар, «Why this price» — первым словом строки под ним (изменённое ожидание)
+  const head = await b.evaluate<{ heading: string; sub: string; active: string | null }>(`({ heading: document.querySelector('.world-content h2')?.textContent.trim() ?? '', sub: document.querySelector('.world-content h2 + p.subtitle')?.textContent.trim() ?? '', active: document.querySelector('.nav-group a.active')?.getAttribute('href').split('/')[3] ?? null })`);
+  assert.ok(head.heading.length > 0 && head.heading !== en.ui.trace.pageTitle && head.sub.startsWith(`${en.ui.trace.pageTitle} · `) && head.active === 'feed',
+    `the receipt «Why this price» under Price changes, titled by the product — ${JSON.stringify(head)}`);
   // Страница предложения — своим адресом под Costs & floors
   await go('costs');
   await settled(b, 'costs');
@@ -3075,7 +3077,7 @@ test('step 146 (#34): the status line heads every workspace screen in four langu
  * evidence», но остаются на странице; клик раскрывает; на 375 — без бокового прокрута, заголовок блока — цель касания 44 px. Отказ раскрывает
  * станции сам — разметку держит тест консоли (в смоук-мире отказов нет)
  */
-test('step 147 (#24): the receipt — a summary card, the seven stations folded behind «Show full evidence» but kept in the page; a click opens them; 375 keeps the page', async () => {
+test('step 147 (#24) and R4 (track R): the receipt — a summary card, «What decided it», competitors, the deciding step and sending open, the rest folded with a tally but kept in the page; a click opens one; 375 keeps the page', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -3103,22 +3105,27 @@ test('step 147 (#24): the receipt — a summary card, the seven stations folded 
         await settled(b, `${scheme} ${width}: feed`);
         await b.evaluate(`(location.hash = ${JSON.stringify(receipt)}, true)`);
         await settled(b, `${scheme} ${width}: receipt`);
-        const seen = await b.evaluate<{ labels: string[]; open: boolean; summary: string; stations: number; titles: string[] } | null>(`(() => {
-          const d = document.querySelector('details.evidence');
-          if (!d) return null;
-          return { labels: [...document.querySelectorAll('.verdict .receipt-summary dt')].map((x) => x.textContent.trim()), open: d.open,
-            summary: d.querySelector(':scope > summary').textContent.trim(), stations: d.querySelectorAll('li.step').length,
-            titles: [...d.querySelectorAll('li.step h3')].map((h) => h.textContent.trim()) }; })()`);
-        assert.ok(seen, `${scheme} ${width}: the stations are in a folded evidence block`);
-        assert.deepEqual(seen.labels.slice(-3), [t.summaryLabels.proposed, t.summaryLabels.decision, t.titles.WRITE], `${scheme} ${width}: the summary rows`);
-        assert.equal(seen.open, false, `${scheme} ${width}: an approved decision keeps the evidence folded`);
-        assert.ok(seen.stations >= 5 && seen.summary.startsWith(t.evidence.show(seen.stations, 0).split(' — ')[0]!), `${scheme} ${width}: «${seen.summary}» over ${seen.stations} stations`);
-        assert.ok(seen.titles.includes(t.titles.GATE) && seen.titles.includes(t.titles.WRITE), `${scheme} ${width}: the folded stations stay in the page`);
+        // Шаг R4 (трек R, спека «R4 Why this price»): блока «Show full evidence» больше нет — станции раскрываются сами: снимок, решающая
+        // станция и отправка раскрыты, остальные свёрнуты в строку со счётом проверок; над станциями — «What decided it» (изменённое ожидание)
+        const seen = await b.evaluate<{ open: string[]; deciding: string[]; stations: number; titles: string[]; decided: string; gateLine: string } | null>(`(() => {
+          const list = document.querySelector('.trace-card.evidence ol.steps');
+          if (!list) return null;
+          const steps = [...list.querySelectorAll(':scope > li.step')];
+          return { open: steps.filter((li) => li.querySelector(':scope > details.step-block').open).map((li) => li.dataset.step),
+            deciding: steps.filter((li) => li.querySelector('.deciding-tag')).map((li) => li.dataset.step), stations: steps.length,
+            titles: steps.map((li) => li.querySelector('.step-title').textContent.trim()), decided: document.querySelector('.decided-block > h3')?.textContent.trim() ?? '',
+            gateLine: steps.find((li) => li.dataset.step === 'GATE')?.querySelector('.step-line')?.textContent.trim() ?? '' }; })()`);
+        assert.ok(seen, `${scheme} ${width}: the stations are in the steps card`);
+        assert.equal(seen.decided, t.decidedTitle, `${scheme} ${width}: «What decided it» above the stations`);
+        assert.deepEqual(seen.deciding, ['STRATEGY'], `${scheme} ${width}: the strategy decided an approved price`);
+        assert.deepEqual(seen.open, ['SNAPSHOT', 'STRATEGY', 'WRITE'], `${scheme} ${width}: open — competitors, the deciding step, sending`);
+        assert.match(seen.gateLine, /^\d+ of \d+ passed/, `${scheme} ${width}: a folded step says its tally`);
+        assert.ok(seen.stations >= 5 && seen.titles.includes(t.titles.GATE) && seen.titles.includes(t.titles.WRITE), `${scheme} ${width}: the folded stations stay in the page — ${seen.titles.join(' | ')}`);
         assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), `${scheme} ${width}: no sideways scroll`);
         assert.deepEqual(await b.evaluate<string[]>(OUT_OF_BOX), [], `${scheme} ${width}: nothing sticks out`);
         if (width === 375) assert.deepEqual(await b.evaluate<string[]>(SMALL_TARGETS), [], `${scheme} 375: touch targets`);
-        await b.evaluate(`(document.querySelector('details.evidence > summary').click(), true)`);
-        await waitFor(b, `document.querySelector('details.evidence').open && document.querySelector('details.evidence > summary').textContent.trim() === ${JSON.stringify(t.evidence.hide)}`, `${scheme} ${width}: a click opens the evidence`);
+        await b.evaluate(`(document.querySelector('li.step[data-step=GATE] > details.step-block > summary').click(), true)`);
+        await waitFor(b, `document.querySelector('li.step[data-step=GATE] > details.step-block').open`, `${scheme} ${width}: a click opens a folded step`);
         assert.deepEqual(await b.evaluate<string[]>(OUT_OF_BOX), [], `${scheme} ${width}: open — nothing sticks out`);
       }
     }
