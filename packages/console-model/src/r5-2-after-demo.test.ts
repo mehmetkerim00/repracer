@@ -7,8 +7,9 @@ import * as readiness from './readiness.ts';
 /**
  * Шаг R5.2 (трек R, разбор владельца 2026-12-18: пункт 11 «до демо» и пункты 7–10). Ожидания — из разбора; данные синтетические.
  *  10. «Next step» на Shadow mode — только шаг пути цен; источник остатков для пилота не нужен — его шаг ведёт Inventory.
- *  11. «Not yet» чеклиста — нейтральная пилюля, когда бой держит только то, что закрываем мы (продавцу делать нечего); красная — когда
- *      держит то, что требует продавца (доступ, рамки Amazon, роль, второй фактор): красный — стоп или блок (спека 1.2).
+ *  11. «Not yet» чеклиста — нейтральная пилюля, когда бой держит только то, что закрываем мы (продавцу делать нечего); янтарная — когда
+ *      держит то, что требует продавца (доступ, рамки Amazon, роль, второй фактор): янтарный — «нужно ваше действие», красный — только
+ *      стоп или блок по ошибке или риску (спека 1.2, решение владельца 2026-12-19).
  */
 const en = messagesFor('en');
 const step = (s: string, done: boolean) => ({ step: s, doneCount: done ? 1 : 0, totalCount: 1, done, awaiting: false });
@@ -35,13 +36,16 @@ test('step R5.2, item 10: the stock source is not «Next step» on Shadow mode �
   }
 });
 
-test('step R5.2, item 11: «Not yet» is neutral when only our side holds the switch; red when the seller has to act', () => {
+test('step R5.2, item 11: «Not yet» is neutral when only our side holds the switch; amber when the seller has to act — never red', () => {
   const tone = (readiness as unknown as { readinessTone?: (r: { blocks: Array<{ code: string }>; advice: unknown[] }) => string }).readinessTone;
   assert.equal(typeof tone, 'function', 'the checklist tone is the model’s rule, one place for the screen');
   const of = (codes: string[], advice = 0) => tone!({ blocks: codes.map((code) => ({ code })), advice: Array.from({ length: advice }) });
   assert.equal(of(['PROPERTY_UNKNOWN']), 'off', 'the storefront property — we confirm it, nothing is needed from the seller');
   assert.equal(of(['LIVE_WRITES_FORBIDDEN']), 'off', 'an environment that never sends prices — not the seller’s doing');
   assert.equal(of(['PROPERTY_UNKNOWN', 'LIVE_WRITES_FORBIDDEN']), 'off');
-  for (const code of ['NO_ACCESS', 'BOUNDS_UNREAD', 'ROLE', 'SECOND_FACTOR']) assert.equal(of(['PROPERTY_UNKNOWN', code]), 'stop', `${code}: the seller has to act — a block`);
+  for (const code of ['NO_ACCESS', 'BOUNDS_UNREAD', 'ROLE', 'SECOND_FACTOR']) {
+    assert.equal(of(['PROPERTY_UNKNOWN', code]), 'warn', `${code}: the seller has to act — amber, «needs your action»`);
+    assert.equal(of([code]), 'warn', `${code} alone`);
+  }
   assert.deepEqual([of([], 2), of([])], ['warn', 'ok'], 'advice and ready — as before');
 });
