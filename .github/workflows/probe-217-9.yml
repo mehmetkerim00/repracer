@@ -1,0 +1,45 @@
+# Одноразовая проба (не сливается): находки скана образов main — аннотациями (журналы заданий с машины недоступны)
+name: probe-217.9-images
+on: push
+permissions:
+  contents: read
+jobs:
+  findings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Docker Hub without the runner's stored login (anonymous pulls)
+        run: |
+          docker logout > /dev/null 2>&1 || true
+          if jq -e '(.auths // {}) | has("https://index.docker.io/v1/")' ~/.docker/config.json > /dev/null 2>&1; then echo "the runner's Docker Hub login is still stored"; exit 1; fi
+          echo "no stored Docker Hub login: pulls are anonymous"
+      - name: Install trivy 0.77.0 (archive checked by SHA-256)
+        run: |
+          curl -sSfL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tgz" | sha256sum -c -
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
+      # Шаг 217.2: исключения образов — свой файл (исправлено выше по течению, образа с исправлением нет; срок 30 суток у HIGH, 7 у
+      # CRITICAL; правило scripts/test/pinned-images.test.ts). Исключения зависимостей (.trivyignore.yaml) сюда не относятся.
+      # Шаг 217.3: процессы работают в образе, собранном из deploy/runtime/Dockerfile (официальный Node без npm, npx, corepack, yarn).
+      # Проверка собранного образа и положительный контроль: та же проверка на официальном образе находит npm — иначе она ничего не доказывает
+      - name: Runtime image (deploy/runtime) has no package managers
+        run: |
+          docker build -q -t repracer-node-runtime:ci deploy/runtime
+          check='for t in npm npx corepack yarn yarnpkg; do if command -v "$t"; then exit 1; fi; done; test ! -e /usr/local/lib/node_modules'
+          docker run --rm --entrypoint sh repracer-node-runtime:ci -c "$check" || { echo "runtime image still has a package manager (path above)"; exit 1; }
+          base=$(awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile)
+          if docker run --rm --entrypoint sh "$base" -c "$check" > /dev/null; then echo "control: the check did not find npm in the official image $base"; exit 1; fi
+          docker run --rm repracer-node-runtime:ci node --version
+      - name: Findings as annotations (image, id, severity, package, installed, fixed)
+        run: |
+          images=$(grep -rhoE 'image: *[^ ]+@sha256:[0-9a-f]{64}' deploy infra | sed 's/image: *//' | sort -u)
+          images="$images repracer-node-runtime:ci"
+          for img in $images; do
+            case "$img" in *@sha256:*) docker pull -q "$img" > /dev/null ;; esac
+            /tmp/trivy image -q --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore-images.yaml --format json -o /tmp/r.json "$img"
+            line=$(jq -r '[.Results[]? | .Vulnerabilities[]? | "\(.VulnerabilityID) \(.Severity) \(.PkgName) \(.InstalledVersion) fixed:\(.FixedVersion)"] | unique | join(" | ")' /tmp/r.json)
+            name="${img%%@*}"
+            if [ -n "$line" ]; then echo "::error title=FINDING ${name}::$line"; else echo "clean: $name"; fi
+          done
+          echo "::notice title=SCANNED::$(echo $images | sed 's/@sha256:[0-9a-f]*//g')"
