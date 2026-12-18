@@ -216,14 +216,21 @@ const ACTIVE_WRITE = new Set(['PENDING', 'DISPATCHED', 'FAILED', 'ACCEPTED', 'BL
  * Шаг 148 (#27, UX-03): `shadow` — аккаунт предложения в тени; «On» без оговорки — только в бою. Итоги каталога зовут без него: включённое
  * в тени — включённое
  */
+/** Шаг 118: кто выключил автоцену предложения — имя, адрес или роль; одно правило у статуса и Health (шаг R5.2) */
+function turnedOffBy(scope: ConsoleScope, m: Messages, world?: StandWorld): string | null {
+  const sw = scope.pricingSwitch;
+  if (scope.pricingMode !== 'OFF' || sw?.action !== 'OFF') return null;
+  const role = world?.state.members.find((x) => x.membershipId === sw.membershipId)?.role;
+  return sw.byName ?? (sw.byEmail ? world?.people?.[sw.byEmail] ?? sw.byEmail : role ? m.values[role as keyof typeof m.values] ?? role : m.ui.common.noValue);
+}
+
 export function enabledCell(scope: ConsoleScope, m: Messages, world?: StandWorld, shadow = false): StatusCell {
   const e = m.ui.enabled;
   if (scope.pricingMode === 'OFF') {
     // Шаг 118: выключил человек — кто и когда видно под пилюлей, записка — в подсказке
     const sw = scope.pricingSwitch;
-    if (sw?.action === 'OFF') {
-      const role = world?.state.members.find((x) => x.membershipId === sw.membershipId)?.role;
-      const who = sw.byName ?? (sw.byEmail ? world?.people?.[sw.byEmail] ?? sw.byEmail : role ? m.values[role as keyof typeof m.values] ?? role : m.ui.common.noValue);
+    const who = turnedOffBy(scope, m, world);
+    if (sw?.action === 'OFF' && who !== null) {
       const short = e.offBy(who, m.when(sw.at));
       return { tone: 'off', label: e.off, short, detail: sw.note ? e.offByNote(who, m.when(sw.at), sw.note) : short };
     }
@@ -459,6 +466,12 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
     const reasons = attentionReasons(world, scope, m);
     const reasonItem = (reason: 'NO_UNIT_COST' | 'TURNED_OFF' | 'BELOW_BREAK_EVEN', whatToDo: string, link?: string): HealthItem =>
       ({ tone: 'warn', text: p.filters.attentionValues[reason], whatToDo: { label: p.whatToDo, text: whatToDo, ...(link ? { link: { label: link, writeScopeId: scope.writeScopeId } } : {}) }, reason });
+    const turnedOffItem = (): HealthItem => {
+      const who = turnedOffBy(scope, m, world) ?? m.ui.common.noValue;
+      const sw = scope.pricingSwitch!;
+      const e = m.ui.enabled;
+      return { ...reasonItem('TURNED_OFF', p.healthTurnedOff), text: e.offByWho(who), detail: sw.note ? e.offByNote(who, m.when(sw.at), sw.note) : e.offByNoNote(who, m.when(sw.at)) };
+    };
     // Порядок важности: блокировки (stop) — пол выше потолка, затем блокирующие заметки канала; затем внимание — конфликт рамок, прочие заметки,
     // истёкшая комиссия, распродажа
     const marks: HealthItem[] = [
@@ -468,7 +481,9 @@ export function productList(world: StandWorld, m: Messages, query?: ListQuery, s
       ...notes.filter((n) => n.tone !== 'stop').map(noteItem),
       // Истёкшая оценка комиссии в распродаже — та же причина «нет себестоимости или комиссии», названная точнее: второго пункта нет
       ...(reasons.includes('NO_UNIT_COST') && !feePill ? [reasonItem('NO_UNIT_COST', p.healthNoUnitCost, p.healthNoUnitCostLink)] : []),
-      ...(reasons.includes('TURNED_OFF') ? [reasonItem('TURNED_OFF', p.healthTurnedOff)] : []),
+      // Шаг R5.2 (разбор владельца, п. 9): «Turned off» отличается от «Off» только тем, что его выключил человек, — пункт называет кого,
+      // а подробности — когда и почему (записка) или что записки нет
+      ...(reasons.includes('TURNED_OFF') ? [turnedOffItem()] : []),
       // Шаг 216: цена ниже безубыточности — причина строки состояния, своим пунктом Health (правило шага 174), ссылкой — на страницу пола
       ...(reasons.includes('BELOW_BREAK_EVEN') ? [reasonItem('BELOW_BREAK_EVEN', p.healthBelowBreakEven, p.healthBelowBreakEvenLink)] : []),
       ...(feePill ? [{ tone: 'warn' as const, text: feePill, ...(reasons.includes('NO_UNIT_COST') ? { reason: 'NO_UNIT_COST' as const } : {}) }] : []),

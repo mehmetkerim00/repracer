@@ -608,7 +608,8 @@ details.more-filters .menu select { width: 100%; }
 .selection-slot.is-idle > .selection-active, .selection-slot:not(.is-idle) > .selection-idle { visibility: hidden; }
 /* Шаг R3d (трек R, решение владельца 2026-12-18): и на телефоне оба вида — в одной клетке, место под строку выбора зарезервировано
    заранее: первая галочка таблицу не сдвигает (прежде ниже 768 px показывался только текущий вид — таблица уезжала на ~150 px).
-   Кнопки активного вида — рядами, а не столбцом: резерв невелик. Плавное появление — R7 */
+   Кнопки активного вида — рядами, а не столбцом: резерв невелик. Плавное появление — R7. Шаг R5.2 (п. 8): на телефоне резерва больше нет —
+   панель выбора внизу окна (ниже) */
 .selection-idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); align-self: center; }
 /* Ничего не выбрано — строка без рамки карточки: рамка прозрачная той же толщины, отступы те же — размер слота не меняется при галочке;
    фон — холст страницы, а не прозрачный: строка липкая, и строки таблицы под ней при прокрутке не просвечивают */
@@ -622,6 +623,21 @@ details.more-filters .menu select { width: 100%; }
 .selection-active > .buttons { order: 1; }
 .selection-active .selection-badges, .selection-active .selection-bar > .notice { order: 2; flex-basis: 100%; margin: 0; }
 .selection-idle > .buttons { display: flex; gap: var(--space-2); }
+/*
+ * Шаг R5.2 (разбор владельца 2026-12-18, п. 8): на телефоне места под строку выбора не резервируем — пустой полосы над списком нет.
+ * В потоке — только строка «ничего не выбрано» (подсказка и «Select all»); она остаётся и при выборе, поэтому первая галочка список не
+ * сдвигает. Панель действий с выбором — внизу окна поверх списка; под последней карточкой — запас, чтобы её можно было прокрутить выше панели
+ */
+@media (width < 48rem) {
+  .selection-slot { display: block; }
+  .selection-slot:not(.is-idle) > .selection-idle { visibility: visible; }
+  .selection-sticky, .selection-sticky:has(> .selection-slot.is-idle) { background: var(--bg); border-color: transparent; box-shadow: none; }
+  .selection-slot > .selection-active {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: var(--space-3) var(--space-4);
+    background: var(--surface); border-top: var(--border-width) solid var(--border); box-shadow: var(--shadow-lg);
+  }
+  .selection-scope:has(.selection-slot:not(.is-idle)) { padding-bottom: var(--base-size-128); }
+}
 /* шаг 89: колонка «Channel says» (снят с публикации Walmart) — длинная пилюля и пояснение переносятся, стратегия тоже: таблица
    с этой колонкой помещается в рамку при 1440, а без неё вид прежний */
 /* шаг 162 (#27): Health (прежняя колонка заметок канала) — пометки переносятся, а не растягивают таблицу на 1440 */
@@ -1840,6 +1856,22 @@ table.products .clip { display: block; min-width: 0; overflow: hidden; text-over
 table.products .offer-line > .product-ref { margin-top: 0; flex: 0 1000 auto; min-width: 4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (width >= 87.5rem) { table.products .offer-line { max-width: 13rem; } }
 table.products td.bb-holder .clip { max-width: 12rem; }
+/*
+ * Шаг R5.2 (разбор владельца 2026-12-18, п. 7): на широком экране (от 1400 px) предложение шире Health — за счёт Health. Идентификатор
+ * в канале (ASIN — 10 знаков) — целиком, сжимается только название (полное — подсказкой строки); пилюля Health — не шире 10.5rem, длинная —
+ * «…», полный текст — подсказкой и в раскрытии. Ширины — так, что маржа при 1440 не уходит под закреплённые Health и Actions, а при 1920
+ * таблица помещается в рамку. Уже 1400 px — как в R3b: сжимается сначала идентификатор
+ */
+@media (width >= 87.5rem) {
+  table.products .offer-line { max-width: 17rem; }
+  table.products .offer-line > .product-ref { flex: 0 0 auto; min-width: auto; overflow: visible; text-overflow: clip; }
+}
+table.products.density-standard td.health { min-width: 0; }
+table.products details.health-details:not([open]) { max-width: 10.5rem; }
+table.products details.health-details:not([open]) > summary { max-width: 100%; }
+table.products details.health-details:not([open]) > summary .badge { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+table.products details.health-details > summary .health-more { flex: none; }
+table.products details.health-details[open] > summary .badge { white-space: normal; }
 table.products td.status-cell .tip-host + .tip-host { margin: 0 0 0 var(--space-1); }
 table.products td.status-cell .tip.cell-detail, table.products td.floor .tip.floor-parts { display: block; margin: 0; min-width: 0; color: var(--text); }
 table.products td.health .badge { white-space: nowrap; max-width: none; }
@@ -1918,10 +1950,25 @@ table.products.density-comfortable td { padding-top: var(--space-5); padding-bot
   }
   /* статус и цифры — рядом, по содержимому; сумма не переносится и не режется — не помещается, уходит на следующий ряд */
   .table-wrap table.products tbody tr > td:is(.status-cell, .num, .bb-holder, .strategy) { flex: 1 0 auto; width: auto; }
+  /*
+   * Шаг R5.2 (разбор владельца 2026-12-18, п. 8): поля карточки — в постоянной сетке, а не потоком по содержимому (поля прыгали между
+   * карточками): ряд 1 — Status | Price | Floor, ряд 2 — Margin | Buy Box holder; остальные колонки по выбору — следом по клеткам; название,
+   * Health, стратегия и действия — во всю ширину. Галочка и номер строки — вне сетки (на своих местах слева)
+   */
+  .table-wrap table.products tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+  .table-wrap table.products tbody tr > td, .table-wrap table.products tbody tr:hover > td, .table-wrap table.products tbody tr.attention > td { grid-column: 1 / -1; }
+  .table-wrap table.products tbody tr > td:is(.status-cell, .num), .table-wrap table.products tbody tr:hover > td:is(.status-cell, .num),
+  .table-wrap table.products tbody tr.attention > td:is(.status-cell, .num) { grid-column: auto; }
+  .table-wrap table.products tbody tr > td.bb-holder, .table-wrap table.products tbody tr:hover > td.bb-holder, .table-wrap table.products tbody tr.attention > td.bb-holder { grid-column: span 2; }
+  /* галочка и номер строки — вне сетки: с местом в сетке абсолютная ячейка отсчитывается от своей клетки, а не от карточки (смоук шага 198) */
+  .table-wrap table.products tbody tr > td:is(.pick, .row-number), .table-wrap table.products tbody tr:hover > td:is(.pick, .row-number),
+  .table-wrap table.products tbody tr.attention > td:is(.pick, .row-number) { grid-column: auto; }
   .table-wrap table.products tbody tr > td.num { white-space: nowrap; }
   .table-wrap table.products td.num .tip-host { max-width: none; }
   .table-wrap table.products td.num .tip { left: 0; right: auto; }
   .table-wrap table.products td.status-cell .tip-host { max-width: 100%; }
+  /* Шаг R5.2: в клетке сетки карточки пилюля статуса не шире клетки и в любой плотности (у Comfortable был минимум 96–150 px) */
+  .table-wrap table.products td.status-cell .cell { min-width: 0; }
   .table-wrap table.products td:is(.health, .status-cell) .badge { white-space: normal; max-width: 100%; }
   .table-wrap table.products details.health-details > summary { white-space: normal; flex-wrap: wrap; }
   .table-wrap table.products tbody tr > td.bb-holder .clip { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }

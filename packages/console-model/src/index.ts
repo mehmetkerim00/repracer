@@ -29,7 +29,7 @@ export {
 } from './imports.ts';
 export { bulkJobsView, bulkJobView, canCancelBulkJob, CANCEL_ACTION, type BulkJobView, type BulkJobsView } from './jobs.ts';
 export { csvOf, PRICE_FEED_CSV_HEADER, priceFeedFileName, priceFeedRowsOf } from './exports.ts';
-export { onboardingView, type OnboardingView, type OnboardingStepView, type ChannelAccountView, type EnableResultView, type OnboardingPathChoice } from './onboarding.ts';
+export { onboardingView, type NextStep, type OnboardingView, type OnboardingStepView, type ChannelAccountView, type EnableResultView, type OnboardingPathChoice } from './onboarding.ts';
 export { stockView, stockDivergencesView, stockReturnsView, stockTraps, syncPreview, type StockView, type StockRowView, type StockChannelCell, type StockTrap, type StockDivergencesView, type StockReturnsView, type StockReturnItem } from './stock.ts';
 // Шаг 41 [Р-169…Р-171]: экран теневого режима — сводка, would-be изменения и включение боя
 export { shadowView, shadowSummaryLines, shadowSummaryList, type ShadowSummaryRow, shadowChart, type ShadowChartView, liveRefusalText, SHADOW_PERIOD_DAYS, type ShadowView, type ShadowAccountView,
@@ -62,6 +62,6 @@ export { channelBoundsConflicts, channelBoundsFacts, channelBoundsPill, channelB
 export { AGEING_SECONDS, ATTENTION_FILTERS, ATTENTION_REASONS, attentionCounts, attentionReasons, FRESH_SECONDS, freshnessItems, freshnessLevel, matchesAttention, statusLineView, type FreshnessItem,
   type AttentionCounts, type AttentionFilter, type AttentionReason, type FreshnessLevel, type FreshnessRow, type StatusLineInput, type StatusLineView, type StatusMode } from './status-line.ts';
 export { unchangedView, type UnchangedState, type UnchangedView } from './unchanged.ts';
-export { readinessFactsOf, readinessView, setupGaps, type AccountReadiness, type ReadinessAccountInput, type ReadinessClass, type ReadinessCode, type ReadinessInput, type ReadinessItem, type ReadinessLink, type ReadinessView } from './readiness.ts';
+export { READINESS_OUR_SIDE, readinessFactsOf, readinessTone, readinessView, setupGaps, type AccountReadiness, type ReadinessAccountInput, type ReadinessClass, type ReadinessCode, type ReadinessInput, type ReadinessItem, type ReadinessLink, type ReadinessView } from './readiness.ts';
 export { moneyCounts, moneyExceptions, overviewView, OVERVIEW_PERIODS, type OverviewCauseGroup, type OverviewInput, type OverviewItem, type OverviewKpi, type OverviewLayout, type OverviewLine, type OverviewPeriod, type OverviewView } from './overview.ts';
 export { canPickMore, FILTER_KEYS, filterParamsOf, MAX_MATCHES, MAX_PICKED, NO_SELECTION, parseOfferSelection, removeMatch, sameFilter, selectAllMatching, selectionEmpty, toggleOffer, type OfferFilterParams, type OfferSelection } from './selection.ts';

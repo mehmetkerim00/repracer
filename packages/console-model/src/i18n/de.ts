@@ -626,6 +626,7 @@ export const de: Messages = {
       haltedButWorks: 'Die Storefront ist für Preise aus Wettbewerbsdaten angehalten, diese Strategie verwendet sie nicht', on: 'An', onDetail: 'Der Preis wird automatisch berechnet',
       distrusted: 'Gehalten: Kanal misstraut', distrustedDetail: (when: string) => `Der Kanal übernimmt unsere Preise nicht wie gesendet — alle Preise dieser Storefront sind seit ${when} gehalten, bis eine Person es aufhebt`,
       offBy: (who: string, when: string) => `Ausgeschaltet von ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Ausgeschaltet von ${who}, ${when}. Notiz: ${note}`,
+      offByWho: (who: string) => `Ausgeschaltet von ${who}`, offByNoNote: (who: string, when: string) => `Ausgeschaltet von ${who}, ${when}. Keine Notiz hinterlassen.`,
       resume: {
         button: 'Fortsetzen', notBlocked: 'Dieses Angebot ist nicht blockiert — es gibt nichts fortzusetzen.',
         mfa: 'Das Fortsetzen eines Angebots erfordert eine Anmeldung mit Zwei-Faktor-Authentifizierung (2FA).',

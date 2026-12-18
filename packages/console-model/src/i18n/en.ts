@@ -655,6 +655,7 @@ export const en = {
       haltedButWorks: 'The storefront is halted for competitor-derived prices, this strategy does not use them', on: 'On', onDetail: 'The price is calculated automatically',
       distrusted: 'Held: channel distrusted', distrustedDetail: (when: string) => `The channel does not apply our prices as sent — all prices of this storefront are held since ${when} until a person releases it`,
       offBy: (who: string, when: string) => `Turned off by ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Turned off by ${who}, ${when}. Note: ${note}`,
+      offByWho: (who: string) => `Turned off by ${who}`, offByNoNote: (who: string, when: string) => `Turned off by ${who}, ${when}. No note was left.`,
       /** Шаг 196.1 (D-04): снять блок предложения — человек; заблокировать снова может следующее наблюдение канала */
       resume: {
         button: 'Resume', notBlocked: 'This offer is not blocked — there is nothing to resume.',

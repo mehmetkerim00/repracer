@@ -2149,9 +2149,11 @@ async function languagesOffered(b: Browser): Promise<string[]> {
 
 /**
  * Шаг R3a (трек R): у строки выбора Offers два вида в одной клетке слота, скрытый — `visibility: hidden`. Текст ВИДИМОГО вида: подсказка
- * «ничего не выбрано» (`OFFERS_IDLE`) или счётчик выбора; кнопка строки выбора — только видимая
+ * «ничего не выбрано» (`OFFERS_IDLE`) или счётчик выбора; кнопка строки выбора — только видимая. Шаг R5.2 (п. 8): на телефоне при выборе видны
+ * оба — строка «ничего не выбрано» на месте и панель выбора внизу окна; текст выбора — у панели
  */
-const OFFERS_SELECTION_TEXT = `(() => { const box = [...document.querySelectorAll('.offers-selection')].find((x) => x.checkVisibility({ visibilityProperty: true }));
+const OFFERS_SELECTION_TEXT = `(() => { const shown = [...document.querySelectorAll('.offers-selection')].filter((x) => x.checkVisibility({ visibilityProperty: true }));
+  const box = shown.find((x) => x.classList.contains('selection-active')) ?? shown[0];
   return box?.classList.contains('selection-idle') ? 'idle: ' + (box.querySelector('.selection-hint')?.textContent.trim() ?? '') : (box?.querySelector('.selection-count')?.textContent.trim() ?? ''); })()`;
 const OFFERS_IDLE = `idle: ${en.ui.selection.hint}`;
 const visibleButton = (scope: string, label: string) => `(() => { const x = [...document.querySelectorAll(${JSON.stringify(`${scope} button`)})]
@@ -7451,7 +7453,8 @@ test('step R3b (track R, Offers rows): every cell one line, headers one line, mo
 /*
  * Шаг R3d (трек R, хвост R1–R3, решение владельца 2026-12-18): Offers на телефоне. Строка — карточка: галочка и название своей строкой
  * над цифрами (название целиком, без «…»), цена, пол, маржа и статус — целиком и в пределах экрана, без прокрутки вбок; первая галочка
- * таблицу не сдвигает — место под строку выбора зарезервировано заранее (плавное появление — R7)
+ * таблицу не сдвигает — место под строку выбора зарезервировано заранее (плавное появление — R7). Шаг R5.2 (п. 8): резерва больше нет —
+ * панель выбора внизу окна, строка «ничего не выбрано» остаётся на месте; эта проверка — та же, новое место панели держит тест R5.2
  */
 test('step R3d (track R, Offers on a phone): each row is a card — the name on its own line above the figures, money and status never cut and on screen; the first tick does not move the table', async () => {
   const b = browser!;
@@ -7666,6 +7669,87 @@ test('step R5.1 (track R, Shadow mode): the account name field is empty, no «Co
     assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
   } finally {
     readinessPatch = null;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R5.2 (трек R, разбор владельца 2026-12-18, пп. 7 и 8). Offers при 1440, Standard: колонка предложения шире Health (место берётся у неё),
+ * идентификатор в канале виден целиком, название — «…» с полным текстом подсказкой. Телефон (375): строка массовых действий — панелью
+ * внизу поверх списка (липкой к низу окна), без зарезервированного места и пустых полос: первая галочка таблицу не сдвигает, слот выбора не
+ * выше своей строки «Select all»; поля карточки — постоянной сеткой: ряд 1 — Status | Price | Floor, ряд 2 — Margin | Buy Box holder.
+ * На прежнем коде красный: идентификатор обрезан «…», Health шире предложения; слот выбора выше строки «Select all» (резерв под панель),
+ * панель — в потоке над таблицей; поля карточки — потоком, ряды у карточек разные
+ */
+test('step R5.2 (track R, Offers): 1440 — the offer column wider than Health, the channel id in full; 375 — the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await settled(b, 'first screen');
+  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+  const found: Record<string, unknown> = {};
+  const open = async (width: number) => {
+    await b.setViewport(width, 900);
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+    await settled(b, `${width}: offers`);
+    await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, `${width}: offers rows`);
+  };
+  try {
+    await open(1440);
+    const wide = await b.evaluate<{ offer: number; health: number; cutRefs: string[]; tips: number; rows: number }>(`(() => {
+      const rows = [...document.querySelectorAll('table.products tbody tr')];
+      const head = (col) => document.querySelector('table.products thead th[data-col="' + col + '"], table.products thead th.' + col + '-head');
+      const offer = head('offer') ?? rows[0].querySelector('td.offer'); const health = head('health') ?? rows[0].querySelector('td.health');
+      const cutRefs = rows.map((r) => r.querySelector('td.offer .product-ref')).filter((x) => x && x.textContent.trim() !== '' && x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent.trim());
+      return { offer: Math.round(offer.getBoundingClientRect().width), health: health ? Math.round(health.getBoundingClientRect().width) : 0, cutRefs,
+        tips: rows.filter((r) => r.querySelector('td.offer .tip')?.textContent.includes(r.querySelector('td.offer .unit-title').textContent.trim())).length, rows: rows.length }; })()`);
+    if (!(wide.offer > wide.health)) found['1440: the offer column is wider than Health'] = wide;
+    if (wide.cutRefs.length > 0) found['1440: the channel id is shown in full'] = wide.cutRefs;
+    if (wide.tips !== wide.rows) found['1440: the full name in a tooltip on every row'] = wide;
+
+    await open(375);
+    const idle = await b.evaluate<{ slot: number; idleView: number; gap: number; frameTop: number }>(`(() => {
+      const slot = document.querySelector('.selection-slot'); const idle = slot.querySelector('.selection-idle'); const frame = document.querySelector('table.products').closest('.table-frame, .table-wrap');
+      return { slot: Math.round(slot.getBoundingClientRect().height), idleView: Math.round(idle.getBoundingClientRect().height),
+        gap: Math.round(frame.getBoundingClientRect().top - idle.getBoundingClientRect().bottom), frameTop: Math.round(frame.getBoundingClientRect().top + window.scrollY) }; })()`);
+    if (idle.slot > idle.idleView + 1) found['375: no space reserved under «Select all» for the bulk panel'] = idle;
+    await b.evaluate(`(document.querySelector('table.products tbody tr td.pick input').click(), true)`);
+    await waitFor(b, `!document.querySelector('.selection-slot').classList.contains('is-idle')`, '375: one offer ticked');
+    const active = await b.evaluate<{ frameTop: number; position: string; bottom: number; inner: number; visible: boolean }>(`(() => {
+      const panel = document.querySelector('.selection-slot .selection-active'); const frame = document.querySelector('table.products').closest('.table-frame, .table-wrap');
+      const sticky = panel.closest('.selection-sticky') ?? panel; const r = panel.getBoundingClientRect();
+      return { frameTop: Math.round(frame.getBoundingClientRect().top + window.scrollY), position: getComputedStyle(panel).position, bottom: Math.round(r.bottom),
+        inner: window.innerHeight, visible: r.height > 0 && getComputedStyle(panel).visibility !== 'hidden' }; })()`);
+    if (Math.abs(active.frameTop - idle.frameTop) > 1) found['375: the first tick does not move the list'] = { before: idle.frameTop, after: active.frameTop };
+    if (active.position !== 'fixed' || Math.abs(active.bottom - active.inner) > 1 || !active.visible) found['375: the bulk panel sits at the bottom of the window over the list'] = active;
+    await b.evaluate(`(document.querySelector('table.products tbody tr td.pick input').click(), true)`);
+    await waitFor(b, `document.querySelector('.selection-slot').classList.contains('is-idle')`, '375: nothing ticked again');
+    type At = [number, number];
+    const grid = await b.evaluate<Array<{ row: string; status: At; price: At; floor: At; margin: At | null; holder: At | null }>>(`(() => {
+      const at = (td) => { if (!td) return null; const r = td.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left)]; };
+      return [...document.querySelectorAll('table.products tbody tr')].map((tr) => ({ row: tr.querySelector('td.offer .unit-title')?.textContent.trim() ?? '',
+        status: at(tr.querySelector('td.status-cell')), price: at(tr.querySelector('td.money')), floor: at(tr.querySelector('td.floor')),
+        margin: at(tr.querySelector('td.margin')), holder: at(tr.querySelector('td.bb-holder')) })); })()`);
+    const lefts = new Set<string>();
+    for (const g of grid) {
+      const row1 = g.status[0] === g.price[0] && g.price[0] === g.floor[0] && g.status[1] < g.price[1] && g.price[1] < g.floor[1];
+      const row2 = !g.margin || (g.margin[0] > g.status[0] && Math.abs(g.margin[1] - g.status[1]) <= 1 && (!g.holder || (g.holder[0] === g.margin[0] && g.holder[1] > g.margin[1])));
+      if (!row1 || !row2) found[`375: ${g.row} — Status | Price | Floor, then Margin | Buy Box holder`] = g;
+      lefts.add([g.status[1], g.price[1], g.floor[1], g.margin?.[1] ?? '', g.holder?.[1] ?? ''].join(','));
+    }
+    if (lefts.size > 1) found['375: the same grid on every card'] = [...lefts];
+    if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found['375: sideways scroll'] = true;
+    const out = await b.evaluate<string[]>(OUT_OF_BOX);
+    if (out.length) found['375: sticks out'] = out;
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');

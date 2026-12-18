@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { periodSearch, type AccountReadiness, type ListQuery, type Period, type ReadinessItem, type ReadinessView, type ShadowView } from '@repracer/console-model';
+import { periodSearch, readinessTone, type AccountReadiness, type ListQuery, type Period, type ReadinessItem, type ReadinessView, type ShadowView } from '@repracer/console-model';
 import { requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, CardHeader, commonZone, ErrorBox, errorText, Gaps, href, Intro, Load, Pager, useMessages, useOpenBlocks, When, WhenHead, UnitName } from '../components.tsx';
 import { PeriodPicker } from '../date-range.tsx';
@@ -40,7 +40,7 @@ export function ReadinessBlock({ worldId, r }: { worldId: string; r: AccountRead
     <section className={`readiness readiness-${r.blocks.length > 0 ? 'blocked' : r.advice.length > 0 ? 'advised' : 'ready'}`} aria-label={t.title}>
       <h3>{t.title}</h3>
       <p className="readiness-headline">
-        <Badge tone={r.blocks.length > 0 ? 'stop' : r.advice.length > 0 ? 'warn' : 'ok'}>{r.blocks.length > 0 ? t.badge.blocks : r.advice.length > 0 ? t.badge.advice : t.badge.ready}</Badge> {r.headline}
+        <Badge tone={readinessTone(r)}>{r.blocks.length > 0 ? t.badge.blocks : r.advice.length > 0 ? t.badge.advice : t.badge.ready}</Badge> {r.headline}
       </p>
       {r.blocks.length > 0 ? <><h4>{t.blocksTitle}</h4><ReadinessItems worldId={worldId} items={r.blocks} cls="blocks" /></> : null}
       {r.advice.length > 0 ? <><h4>{t.adviceTitle}</h4><ReadinessItems worldId={worldId} items={r.advice} cls="advice" /></> : null}
@@ -90,7 +90,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
           {/* Шаг 79: без аккаунта канала тени нечего показать — пустое состояние с путём, а не таблица без строк */}
           {v.accounts.length === 0 ? (<>
             {/* Шаг 96 (В22): следующий шаг — из того же вида пути, что Channels */}
-            <NextStepCard worldId={worldId} />
+            <NextStepCard worldId={worldId} kind="pricing" />
             <section className="card"><p className="muted empty">{m.ui.shadow.noAccounts} <a href={href(worldId, 'channels', 'accounts')}>{m.ui.app.connectChannel}</a></p></section>
           </>) : <>
           {/* Шаг 81: аккаунты — карточками. Трек R, R5: первыми на экране — что осталось до отправки цен и кнопка её начала */}
@@ -139,7 +139,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
           </section>
 
           {/* Шаг 96 (В22): следующий шаг онбординга — после карточки аккаунта (трек R, R5) */}
-          <NextStepCard worldId={worldId} />
+          <NextStepCard worldId={worldId} kind="pricing" />
           {/* Шаг 82: окно отчёта над сводкой; шаг 83: сводка — белые плитки и график. Трек R, R5: период — в шапке блока чисел, своей карточки нет */}
           {(() => {
             const periods = (

@@ -3,7 +3,7 @@ import { DECISION_CAUSES, OFFER_MONEY_FILTERS } from '@repracer/pricing-pipeline
 import { breakEvenOf } from './bounds.ts';
 import type { Messages } from './i18n/index.ts';
 import { periodDays, periodPhrase, periodSearch, type Period } from './period.ts';
-import type { ReadinessCode, ReadinessView } from './readiness.ts';
+import { READINESS_OUR_SIDE, type ReadinessCode, type ReadinessView } from './readiness.ts';
 import { shadowChart, type ShadowChartView } from './shadow.ts';
 import type { StatusLineView } from './status-line.ts';
 import type { ConsoleScope, StandWorld, Tone } from './world.ts';
@@ -135,7 +135,6 @@ export function moneyCounts(world: StandWorld): Record<OfferMoneyFilter, number>
 
 /** Шаг R2: пункты чеклиста, которые делает продавец (кнопка — что сделать), и которые закрываем мы («on our side») */
 const SELLER_STEPS: Readonly<Partial<Record<ReadinessCode, 'connect' | 'answer' | 'review'>>> = { NO_ACCESS: 'connect', OTHER_TOOL_UNANSWERED: 'answer', OTHER_TOOL: 'review', BOUNDS_UNREAD: 'review' };
-const OUR_STEPS: ReadonlySet<ReadinessCode> = new Set(['PROPERTY_UNKNOWN', 'LIVE_WRITES_FORBIDDEN']);
 
 export function overviewView(input: OverviewInput, m: Messages): OverviewView {
   const t = m.ui.overview;
@@ -189,7 +188,7 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
   ];
   // «Worth knowing» — не требует действия: распродажа и шаги к бою, которые закрываем мы. Точка распродажи — янтарная: исключение из
   // «янтарный = нужно действие», намеренный убыток должен быть заметен (решение владельца 2026-12-15, шаг R1d; шаг 102)
-  const ours = steps.filter((x) => OUR_STEPS.has(x.code));
+  const ours = steps.filter((x) => READINESS_OUR_SIDE.has(x.code));
   const worth: OverviewItem[] = [
     ...(input.money.CLEARANCE > 0 ? [{ text: t.money.CLEARANCE(input.money.CLEARANCE), detail: null, button: t.buttons.view, tone: 'warn' as Tone,
       target: ['products', 'filter', new URLSearchParams({ money: 'CLEARANCE' }).toString()], count: input.money.CLEARANCE }] : []),

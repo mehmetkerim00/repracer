@@ -86,9 +86,18 @@ export interface OnboardingView {
   /** Шаг 96: путь ждёт только решения владельца (запись количества на Channels) — экран сворачивает его в строку */
   waitsForOwner: boolean;
   collapsedText: string | null;
-  /** Шаг 96 (В22): следующий шаг — карточка на Shadow mode; null — путь пройден */
-  nextStep: { title: string; hint: string; progress: string | null; goTo: OnboardingStepView['goTo']; waitsForOwner: boolean } | null;
+  /**
+   * Шаг 96 (В22): следующий шаг — карточкой. Шаг R5.2 (разбор владельца, п. 10): у пути два хозяина — Shadow mode ведёт путь цен
+   * (`pricing`), Inventory — путь остатков (`stock`); источник остатков для пилота не нужен и «Next step» на Shadow mode не бывает.
+   * null — на этой ветке пути делать нечего
+   */
+  next: { pricing: NextStep | null; stock: NextStep | null };
 }
+
+export interface NextStep { title: string; hint: string; progress: string | null; goTo: OnboardingStepView['goTo']; waitsForOwner: boolean }
+
+/** Шаг R5.2: шаги пути остатков; остальные (кроме тенанта) — путь цен. Канал — общий первый шаг обеим веткам */
+const STOCK_STEPS: ReadonlySet<OnboardingStep> = new Set(['STOCK_SOURCE', 'STOCK_SYNC']);
 
 /** Шаг 95 [Р-217]: экраны меню из 9 пунктов — канал на Channels, себестоимость разделом и границы на Costs & floors */
 const GO_TO: Record<Exclude<OnboardingStep, 'TENANT'>, readonly [string, string | null]> = {
@@ -144,7 +153,7 @@ export function onboardingView(world: Pick<StandWorld, 'id' | 'demo' | 'viewer'>
     canLead: path === 'STOCK' ? can(world.viewer.role, 'MANAGE_CATALOG') : can(world.viewer.role, 'MANAGE_PRICING'),
     canEnable: can(world.viewer.role, 'ENABLE_REPRICING'),
     enableCount: enable ? enable.totalCount - enable.doneCount : 0,
-    ...ownerDecision(steps, path === null ? 'CHANNEL' : resumeAt, ownerPending, m),
+    ...ownerDecision(steps, path, ownerPending, m),
   };
 }
 
@@ -153,20 +162,23 @@ export function onboardingView(world: Pick<StandWorld, 'id' | 'demo' | 'viewer'>
  * источником для Channels и карточки «Next step» на Shadow mode. «Только решение владельца» — открыт один шаг синхронизации
  * остатков, и у аккаунта есть неподтверждённая запись количества [Р-202]: её подтверждает владелец на Channels, больше ничего не нужно
  */
-function ownerDecision(steps: readonly OnboardingStepView[], resumeAt: OnboardingStep | 'DONE', ownerPending: number, m: Messages): Pick<OnboardingView, 'waitsForOwner' | 'collapsedText' | 'nextStep'> {
+function ownerDecision(steps: readonly OnboardingStepView[], path: OnboardingPath | null, ownerPending: number, m: Messages): Pick<OnboardingView, 'waitsForOwner' | 'collapsedText' | 'next'> {
   const t = m.ui.onboarding;
   const open = steps.filter((s) => !s.done);
   const waitsForOwner = ownerPending > 0 && open.length > 0 && open.every((s) => s.step === 'STOCK_SYNC');
-  const current = steps.find((s) => s.step === resumeAt) ?? null;
-  const index = current ? steps.indexOf(current) + 1 : 0;
+  const firstOpen = open[0] ?? null;
+  const card = (current: OnboardingStepView | undefined, owner: boolean): NextStep | null => current === undefined ? null : {
+    // Шаг R1c (спека 1.4, п. 2): «Next step» говорит, что сделать, а не состояние «сделано»; «(0 of 1)» — шум, ход — только когда он есть
+    title: t.next.todo[current.step as keyof typeof t.next.todo] ?? current.title, hint: owner ? t.next.yourDecision : current.hint,
+    progress: current.totalCount > 0 && current.doneCount > 0 ? current.progress : null,
+    goTo: owner ? { screen: 'channels', param: 'accounts', label: t.next.open } : current.goTo, waitsForOwner: owner,
+  };
+  // Без выбранного пути он стоит на выборе после канала — Shadow mode ведёт туда, как прежде
+  const pricing = path === 'STOCK' ? undefined : path === null ? steps.find((s) => s.step === 'CHANNEL') : open.find((s) => !STOCK_STEPS.has(s.step));
+  const stock = path === null ? undefined : open.find((s) => STOCK_STEPS.has(s.step) || s.step === 'CHANNEL');
   return {
     waitsForOwner,
-    collapsedText: waitsForOwner && current ? t.collapsed(index, steps.length, current.title, current.progress) : null,
-    nextStep: resumeAt === 'DONE' || current === null ? null : {
-      // Шаг R1c (спека 1.4, п. 2): «Next step» говорит, что сделать, а не состояние «сделано»; «(0 of 1)» — шум, ход — только когда он есть
-      title: t.next.todo[current.step as keyof typeof t.next.todo] ?? current.title, hint: waitsForOwner ? t.next.yourDecision : current.hint,
-      progress: current.totalCount > 0 && current.doneCount > 0 ? current.progress : null,
-      goTo: waitsForOwner ? { screen: 'channels', param: 'accounts', label: t.next.open } : current.goTo, waitsForOwner,
-    },
+    collapsedText: waitsForOwner && firstOpen ? t.collapsed(steps.indexOf(firstOpen) + 1, steps.length, firstOpen.title, firstOpen.progress) : null,
+    next: { pricing: card(pricing, false), stock: card(stock, ownerPending > 0 && stock?.step === 'STOCK_SYNC') },
   };
 }

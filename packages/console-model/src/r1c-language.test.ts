@@ -32,8 +32,8 @@ test('step R1c (1.4, item 2): «Next step» says what to do — «connect a stoc
   const v = onboardingView({ id: 'w', demo: false, viewer: { role: 'OWNER' } } as never,
     { scopeWriteScopeIds: null, path: 'STOCK', startedAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' } as never,
     [step('TENANT', true), step('CHANNEL', true), step('STOCK_SOURCE', false), step('STOCK_SYNC', false)] as never, [], en);
-  assert.equal(v.nextStep?.title, 'connect a stock source (file or Inbound API)');
-  assert.equal(v.nextStep?.progress, null);
+  assert.equal(v.next.stock?.title, 'connect a stock source (file or Inbound API)');
+  assert.equal(v.next.stock?.progress, null);
 });
 
 test('step R1c (1.4, items 3, 4, 6): shadow mode, Automate Pricing and a target capped at the minimum — in the words of the spec', () => {
