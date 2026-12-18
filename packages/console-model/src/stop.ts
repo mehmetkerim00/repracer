@@ -260,7 +260,11 @@ function targetCard(world: StandWorld, target: StopTarget, m: Messages): TargetC
 }
 
 /** Р-154: аудит — последние события (свежие первыми) отдельным запросом, а не весь журнал тенанта в состоянии */
-export function stopView(world: StandWorld, audit: readonly ConsoleAuditRow[], m: Messages): StopView {
+/**
+ * Трек R, R5: `writeModes` — режимы записи аккаунтов, как их знает хранилище (у мира стенда и демо в списке аккаунтов режима нет —
+ * тот же источник, что у Offers, шаг 148); без него — режим из списка мира
+ */
+export function stopView(world: StandWorld, audit: readonly ConsoleAuditRow[], m: Messages, writeModes?: ReadonlyMap<string, 'SHADOW' | 'LIVE'>): StopView {
   const role = world.viewer.role;
   const view: StopView = {
     worldId: world.id,
@@ -292,7 +296,7 @@ export function stopView(world: StandWorld, audit: readonly ConsoleAuditRow[], m
     audit: auditCards(world, audit, m),
     notStopped: m.ui.stop.notStopped,
     gaps: world.state.distrusts.length > 0 ? [gap(m, 'DISTRUST_DETAILS')] : [],
-    headline: stopHeadline(world, m),
+    headline: stopHeadline(world, m, writeModes),
     systemQuiet: world.state.halts.length === 0 && world.state.distrusts.length === 0,
     sameCover: null,
   };
@@ -318,14 +322,14 @@ function sameCover(view: StopView, m: Messages): string | null {
  * записка — те же, что у карточки; ещё остановки — числом; системные остановки и недоверие — следом. Тон: человек остановил — stop,
  * только система — внимание, ничего — ok
  */
-function stopHeadline(world: StandWorld, m: Messages): { tone: Tone; text: string } {
+function stopHeadline(world: StandWorld, m: Messages, writeModes?: ReadonlyMap<string, 'SHADOW' | 'LIVE'>): { tone: Tone; text: string } {
   const h = m.ui.stop.headline;
   const active = world.state.stops.filter((x) => x.releasedAt === null).sort((a, b) => Number(b.scope === 'TENANT') - Number(a.scope === 'TENANT'));
   const halts = world.state.halts.filter((x) => x.releasedAt === null).length;
   const distrusts = world.state.distrusts.filter((x) => x.releasedAt === null).length;
   const first = active[0] ? stopCard(world, active[0], m) : null;
   // Трек R, R5: работающее пространство в тени говорит это в той же строке — «работает» без оговорки читалось как «цены уходят в магазин»
-  const shadow = world.accounts.filter((a) => a.writeMode === 'SHADOW').length;
+  const shadow = world.accounts.filter((a) => (writeModes?.get(a.channelAccountId) ?? a.writeMode) === 'SHADOW').length;
   const running = shadow === 0 ? h.running : shadow === world.accounts.length ? h.runningShadow : h.runningSomeShadow(shadow, world.accounts.length);
   const parts = [
     first ? h.stopped(first.scopeLabel, first.by, first.since, first.note) : running,

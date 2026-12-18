@@ -1068,7 +1068,8 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       const probe = await live.store.auditPage(world.tenantId, { ...window, offset: 0, limit: 1 });
       const clamped = { ...audit.query, offset: clampOffset(audit.query, probe.total) };
       const page = await live.store.auditPage(world.tenantId, { ...window, ...clamped });
-      return { ...stopView(world, page.items, m), auditPage: pageInfo(clamped, page.total, m) };
+      // Трек R, R5: строка состояния называет тень — режимы аккаунтов тем же путём, что у Offers (шаг 148)
+      return { ...stopView(world, page.items, m, await writeModesOf()), auditPage: pageInfo(clamped, page.total, m) };
     };
     const complianceScreen = async (query?: ListQuery) => {
       const [announcements, page, f] = await Promise.all([live.store.discountAnnouncements(live.tenantId), catalogPageFor(listQuery(query)), facts({ first: OFFER_CHOICES })]);
