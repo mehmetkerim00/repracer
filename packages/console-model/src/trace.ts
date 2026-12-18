@@ -41,7 +41,16 @@ export interface TraceStep {
   gaps: Gap[];
   /** Шаг 97 [Р-218]: шаг снимка раскрывается в таблицу конкурентов того момента и «кто подвинул цену» */
   competitors?: TraceCompetitors;
+  /** Шаг R4 (трек R): счёт проверок станции — «12 of 12 passed», «7 of 9 passed, 2 skipped»; null — у станции нет проверок с исходом */
+  tally: string | null;
+  /** Шаг R4: станция раскрыта сразу — снимок конкурентов, решающая станция и отправка; остальные свёрнуты в строку */
+  open: boolean;
+  /** Шаг R4: решающая станция — пометка «deciding step»: станция отказа или блока, иначе стратегия */
+  deciding: boolean;
 }
+
+/** Станция до раскладки шага R4 — счёт, раскрытие и решающая станция выводятся из всех станций вместе */
+type RawStep = Omit<TraceStep, 'tally' | 'open' | 'deciding'>;
 
 /** Шаг 97 [Р-218]: картина рынка в квитанции: строки — то, что канал назвал; наша строка подсвечена; подвинувшиеся помечены «было → стало» */
 export interface TraceCompetitors {
@@ -59,8 +68,10 @@ export interface TraceCompetitors {
   filter: { head: string; unknown: string | null } | null;
   /** Правило таблиц 96.2: колонки из одного значения — подписью */
   columns: CompetitorColumns;
-  /** Подпись честности: сколько хранятся детали, или что срок истёк */
-  note: string;
+  /** Подпись таблицы: «никто не двигался» — только когда повода нет; сроки хранения — в строке квитанции внизу (шаг R4) */
+  note: string | null;
+  /** Шаг R4: сколько хранятся детали (или что срок истёк) — часть строки сроков внизу квитанции */
+  retention: string;
 }
 
 export interface DecisionTrace {
@@ -68,6 +79,12 @@ export interface DecisionTrace {
   decisionId: string;
   unit: UnitRef | null;
   decidedAt: string;
+  /** Шаг R4 (трек R, эталон WhyThisPrice): заголовок страницы — название товара; без предложения — «Why this price» */
+  title: string;
+  /** Шаг R4: строка под заголовком — «Why this price · витрина · время решения» (ссылка на страницу пола — рядом, у экрана) */
+  subline: string;
+  /** Шаг R4: оговорки о сроках хранения одной строкой внизу; null — оговаривать нечего (у решения не было снимка) */
+  retention: string | null;
   headline: string;
   /** Шаг 137 (BUG-03): статус решения тем же словарём, что Protections и журнал решений — одно слово для одного случая */
   status: { code: PriceStatus; label: string; tone: Tone };
@@ -106,8 +123,8 @@ export interface TraceSummary {
   sending: string;
   /** Станция, которая решила: Price Gate у отказа и паузы, иначе первая со статусом STOP; null — решили все в порядке */
   decidedBy: TraceStepKey | null;
-  /** Доказательства раскрыты сразу */
-  evidenceOpen: boolean;
+  /** Шаг R4 (трек R): «What decided it» — одна фраза; тон — красный у отказа и блока, иначе зелёный */
+  decided: { text: string; tone: Tone };
   /** Станций с замечанием или остановкой — подпись свёрнутого блока говорит, что внутри есть на что посмотреть */
   remarks: number;
 }
@@ -203,10 +220,10 @@ export function triggerChip(view: CompetitorView | null | undefined, currency: s
 }
 
 /** Шаг 97 [Р-218], шаг 101 [Р-226]: таблица конкурентов квитанции — строки, пометки фильтра и его шапка */
-export function traceCompetitors(d: ConsoleDecision, world: StandWorld, m: Messages): TraceCompetitors {
+export function traceCompetitors(d: ConsoleDecision, world: StandWorld, m: Messages, until: string | null = null): TraceCompetitors {
   const c = m.ui.trace.competitors;
   const view = d.competitorView ?? null;
-  if (!view) return { trigger: null, rows: [], columns: competitorColumns([], m), note: c.expired, filter: null };
+  if (!view) return { trigger: null, rows: [], columns: competitorColumns([], m), note: null, retention: c.expired(until), filter: null };
   const scope = scopeById(world, d.writeScopeId);
   const channel = channelOf(world, scope?.channelAccountId ?? '');
   const channelName = (m.values as Record<string, string | undefined>)[channel] ?? channel;
@@ -232,7 +249,8 @@ export function traceCompetitors(d: ConsoleDecision, world: StandWorld, m: Messa
   } : null;
   // Повод — одной фразой сверху квитанции; никто не двигался — так и сказано в подписи таблицы, а не наверху
   const trigger = triggerPhrase(view, view.currency, m);
-  return { trigger, rows, columns: competitorColumns(rows, m), note: trigger ? c.kept : `${c.noTrigger} ${c.kept}`, filter };
+  // Шаг R4: сроки хранения — строкой квитанции внизу; у таблицы — только «никто не двигался»
+  return { trigger, rows, columns: competitorColumns(rows, m), note: trigger ? null : c.noTrigger, retention: c.kept(until), filter };
 }
 
 export function isDangerous(d: ConsoleDecision): boolean {
@@ -280,7 +298,7 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
   const stillWithheld = (r: ExpandedReason | null | undefined) => (r?.withheld.length ?? 0) > 0 && !fresh.has(r!.code);
   const expanded = explanationOf(world, d);
   const e = expanded?.value ?? null;
-  const steps: TraceStep[] = [];
+  const steps: RawStep[] = [];
   const gaps: Gap[] = [];
   const withheldSomewhere = (reasons: Array<ExpandedReason | null | undefined>) => reasons.some((r) => stillWithheld(r));
   if (expanded && expanded.gaps.length > 0) gaps.push(gap(m, 'EXPLANATION_DICTIONARY_MISSING'));
@@ -309,7 +327,7 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
       const source = snapshotSourceText(e.snapshot.source, world.state.demo === true, m);
       const ref = d.snapshotRef;
       // Шаг 97 [Р-218]: картина рынка решения живёт с ним 30 суток — тогда пробела «предложения того момента» нет
-      const competitors = traceCompetitors(d, world, m);
+      const competitors = traceCompetitors(d, world, m, ref ? m.when(snapshotRefUntil(d.decidedAt)) : null);
       const stepGaps: Gap[] = d.competitorView ? [] : [gap(m, 'SNAPSHOT_CONTENT')];
       if (!ref) stepGaps.push(gap(m, 'SNAPSHOT_REF_EXPIRED'));
       steps.push({
@@ -319,7 +337,7 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
           { label: t.source, value: source },
           { label: t.observed, value: ref ? m.when(ref.observedAt) : t.refExpired },
           ...(ref ? [{ label: t.readingAge, value: readingAgeText(ref.observedAt, d.decidedAt, m) }] : []),
-          ...(ref ? [{ label: t.snapshotRef, value: t.refUntil(m.when(snapshotRefUntil(d.decidedAt))) }] : []),
+          // Шаг R4: срок полного снимка («kept until …») — в строке сроков внизу квитанции, а не пунктом станции
         ],
         gaps: stepGaps,
         competitors,
@@ -461,14 +479,44 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
   // Предложение — без слова «Proposed» (оно — подпись строки): цена, изменение и причина стратегии; «оставить цену» — сводкой станции
   const proposedShort = e && e.strategy.intentClass === 'CHANGED'
     ? ((change) => `${money(e.strategy.proposedMinor)}${change ? ` (${change})` : ''}${m.colon}${say(e.strategy.reason).text}`)(m.change(e.strategy.currentMinor, e.strategy.proposedMinor)) : null;
-  const summary = traceSummary(steps, statusCode, headline, e ? ((m.ui.triggers as Record<string, string | undefined>)[e.strategy.trigger] ?? e.strategy.trigger) : null, proposedShort, m);
+  const reasonText = e && e.strategy.intentClass === 'CHANGED' ? say(e.strategy.reason).text : null;
+  const summary = traceSummary(steps, statusCode, headline, e ? ((m.ui.triggers as Record<string, string | undefined>)[e.strategy.trigger] ?? e.strategy.trigger) : null, proposedShort, reasonText, m);
+  const unit = scope ? unitOf(world, scope, m) : null;
+  const decidedAt = m.when(d.decidedAt);
+  /**
+   * Шаг R4 (трек R, спека «R4 Why this price»): три оговорки о сроках хранения — пункт «Full market snapshot (kept 18 months)», подпись
+   * таблицы конкурентов и заметка «Competitor prices in older decisions» — одной строкой внизу; заметка уходит из «Good to know»
+   */
+  const allGaps = uniqueGaps([...gaps, ...steps.flatMap((s) => s.gaps)]);
+  const withheld = allGaps.find((g) => g.code === 'CHANNEL_VALUES_WITHHELD');
+  const retention = [steps.find((x) => x.key === 'SNAPSHOT')?.competitors?.retention ?? null, withheld?.why ?? null].filter((x): x is string => !!x).join(' ');
+  /**
+   * Шаг R4: решающая станция — та, что решила (отказ, блок, станция STOP), иначе стратегия. Раскрыты сразу — снимок конкурентов, решающая
+   * станция и отправка; остальные свёрнуты в строку со счётом проверок. Содержимое свёрнутых — в разметке, ничего не удаляется
+   */
+  const deciding: TraceStepKey | null = summary.decidedBy ?? (steps.some((x) => x.key === 'STRATEGY') ? 'STRATEGY' : null);
+  const laid: TraceStep[] = steps.map((x) => ({
+    ...x, tally: tallyOf(x.items, m), deciding: x.key === deciding,
+    open: x.key === 'SNAPSHOT' || x.key === 'WRITE' || x.key === deciding || x.key === summary.decidedBy,
+  }));
   return {
-    worldId: world.id, decisionId: d.decisionId, unit: scope ? unitOf(world, scope, m) : null, decidedAt: m.when(d.decidedAt), headline,
+    worldId: world.id, decisionId: d.decisionId, unit, decidedAt, headline,
+    title: unit?.name ?? t.pageTitle,
+    subline: [t.pageTitle, unit?.storefront.full ?? null, decidedAt].filter((x): x is string => !!x).join(' · '),
+    retention: retention || null,
     status: { code: statusCode, label: m.ui.statuses[statusCode], tone: PRICE_STATUS_TONE[statusCode] },
     ...verdictOf(), clearance,
-    tone: traceTone(last?.status ?? null, d.outcome), dangerous: isDangerous(d), steps,
-    gaps: uniqueGaps([...gaps, ...steps.flatMap((s) => s.gaps)]), summary,
+    tone: traceTone(last?.status ?? null, d.outcome), dangerous: isDangerous(d), steps: laid,
+    gaps: allGaps.filter((g) => g.code !== 'CHANNEL_VALUES_WITHHELD'), summary,
   };
+}
+
+/** Шаг R4: счёт проверок станции по исходу пунктов; пункты-сведения (INFO, без исхода) не считаются */
+function tallyOf(items: readonly TraceItem[], m: Messages): string | null {
+  const checks = items.filter((i) => i.outcome !== undefined && i.outcome !== 'INFO');
+  if (checks.length === 0) return null;
+  const count = (o: ItemOutcome) => checks.filter((i) => i.outcome === o).length;
+  return m.ui.trace.tally(count('PASS'), checks.length, count('SKIPPED') + count('NOT_RUN'), count('FAIL'));
 }
 
 /**
@@ -476,7 +524,7 @@ export function decisionTrace(world: StandWorld, detail: DecisionDetail, m: Mess
  * иначе повод стратегии словами. Судьба цены: подтверждение канала, если оно было, иначе станция отправки; удержание рамками Amazon (шаг 127) —
  * та же строка. Отказ и пауза раскрывают доказательства на Price Gate; станция со статусом STOP раскрывает их на себе
  */
-function traceSummary(steps: readonly TraceStep[], status: PriceStatus, headline: string, triggerWord: string | null, proposed: string | null, m: Messages): TraceSummary {
+function traceSummary(steps: readonly RawStep[], status: PriceStatus, headline: string, triggerWord: string | null, proposed: string | null, reasonText: string | null, m: Messages): TraceSummary {
   const t = m.ui.trace;
   const at = (key: TraceStepKey) => steps.find((x) => x.key === key);
   const write = at('WRITE');
@@ -485,14 +533,23 @@ function traceSummary(steps: readonly TraceStep[], status: PriceStatus, headline
   const fate = channel && channel.status !== 'SKIPPED' ? channel.summary : write?.summary ?? t.nothingSent;
   const stopped = steps.find((x) => x.status === 'STOP')?.key ?? null;
   const decidedBy: TraceStepKey | null = status === 'REJECTED' || status === 'BLOCKED' ? (at('GATE') ? 'GATE' : stopped) : stopped;
+  const trigger = at('SNAPSHOT')?.competitors?.trigger ?? triggerWord;
+  /**
+   * Шаг R4 (трек R): «What decided it» — одна фраза. Отказ, блок и станция STOP — сводка станции, которая решила, красным; «без изменения» —
+   * фраза итога; иначе — повод (кто подвинул цену) и причина стратегии, зелёным
+   */
+  const sentence = (x: string) => { const y = x.trim(); const z = y.charAt(0).toUpperCase() + y.slice(1); return /[.!?…]$/.test(z) ? z : `${z}.`; };
+  const decided: TraceSummary['decided'] = decidedBy !== null ? { text: at(decidedBy)?.summary ?? headline, tone: 'stop' }
+    : status === 'NO_CHANGE' ? { text: headline, tone: 'ok' }
+    : { text: [trigger, reasonText ?? at('STRATEGY')?.summary ?? headline].filter((x): x is string => !!x).map(sentence).join(' '), tone: 'ok' };
   return {
-    trigger: at('SNAPSHOT')?.competitors?.trigger ?? triggerWord,
+    trigger,
     proposed: proposed ?? at('STRATEGY')?.summary ?? null,
     // «Без изменения» — фраза итога («No change: …»): у решения без слепка станция Gate говорит лишь, что детали не хранятся
     decision: status === 'NO_CHANGE' ? headline : at('GATE')?.summary ?? headline,
     sending: held?.value ? `${fate}. ${held.value}` : fate,
     decidedBy,
-    evidenceOpen: decidedBy !== null || status === 'REJECTED' || status === 'BLOCKED',
+    decided,
     remarks: steps.filter((x) => x.status === 'WARN' || x.status === 'STOP').length,
   };
 }
@@ -507,7 +564,7 @@ export function writeTitleOf(d: Pick<ConsoleDecision, 'shadow'>, writes: readonl
   return shadow ? m.ui.trace.titles.WRITE_SHADOW : m.ui.trace.titles.WRITE;
 }
 
-function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages, boundsHeld: TraceItem | null = null, storeMinor: number | null = null): TraceStep {
+function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages, boundsHeld: TraceItem | null = null, storeMinor: number | null = null): RawStep {
   const t = { ...m.ui.trace, titles: { ...m.ui.trace.titles, WRITE: writeTitleOf(d, writes, m) } };
   const money = (v: number) => m.money(v, d.currency);
   const status = (s: string) => (m.ui.writeStatus as Record<string, string | undefined>)[s] ?? s;
@@ -528,7 +585,7 @@ function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messa
   return { key: 'WRITE', title: t.titles.WRITE, status: st, summary, items, gaps: [] };
 }
 
-function channelStep(world: StandWorld, d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages): TraceStep {
+function channelStep(world: StandWorld, d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messages): RawStep {
   const t = m.ui.trace;
   const last = writes[writes.length - 1];
   const money = (v: number) => m.money(v, d.currency);

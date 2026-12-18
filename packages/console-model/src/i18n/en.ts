@@ -1709,8 +1709,8 @@ export const en = {
         moved: { UP: 'up', DOWN: 'down', APPEARED: 'new', GONE: 'left' },
         was: (from: string, to: string) => `${from} → ${to}`,
         // Шаг 145 (аудит UX, 1.4): рядом два срока — что хранится сколько, одной фразой
-        kept: 'This table stays with the decision for 30 days; the full market snapshot it was taken from is kept for 18 months — the longest we may keep channel data.',
-        expired: 'This table is no longer kept: it stays with a decision for 30 days. The full market snapshot is kept for 18 months.',
+        kept: (until: string | null) => `Competitor details stay with this decision for 30 days; the full market snapshot is kept for 18 months${until ? `, until ${until}` : ''} — the longest we may keep channel data.`,
+        expired: (until: string | null) => `Competitor details are no longer kept: they stay with a decision for 30 days. The full market snapshot is kept for 18 months${until ? `, until ${until}` : ''}.`,
       },
       missingTitle: 'Decision not found', missingText: 'This link does not lead to a price decision of this workspace. The list shows every decision with its explanation.', pageTitle: 'Why this price', back: '← Price changes', noDecisions: 'No pricing decisions yet. They appear once repricing or Shadow mode runs for an offer.',
       columns: { when: 'When', unit: 'Offer', outcome: 'Outcome', price: 'Price', reason: 'Reason' }, why: 'Why this price',
@@ -1734,7 +1734,7 @@ export const en = {
       sourceUnnamed: 'Competitor data from the channel',
       source: 'Source', observed: 'Observed', readingAge: 'Age at the decision', ageValue: (min: number) => (min < 1 ? 'under a minute' : `${min} min`),
       ageQuiet: (min: number) => `${min} min — older than 15 minutes: such a reading serves only a raise step while the Buy Box is yours`,
-      snapshotRef: 'Full market snapshot (kept 18 months)', refUntil: (when: string) => `kept until ${when}`, refExpired: 'reference expired',
+      refExpired: 'reference expired',
       sanityMissing: 'The result of the data checks was not stored with the snapshot',
       warning: 'Warning',
       sanityTitle: (_ruleset: string) => 'Data checks',
@@ -1757,14 +1757,15 @@ export const en = {
       headlineApproved: (price: string, status: string) => `The price ${price} was approved; sending to your store: ${status}`,
       headlineNoWrite: (price: string) => `The price ${price} was approved, but no update for your store was created`,
       // Шаг 147 (#24): краткий вид квитанции и блок доказательств
-      summaryLabels: { proposed: 'Proposed', decision: 'Decision' },
-      evidence: { show: (steps: number, remarks: number) => `Show full evidence — ${steps} steps${remarks > 0 ? `, ${remarks} with remarks` : ''}`, hide: 'Hide full evidence' },
+      // Шаг R4 (трек R): «What decided it», заголовок станций, пометка решающей станции и счёт проверок
+      decidedTitle: 'What decided it', decidingStep: 'deciding step', stepsTitle: (n: number) => `How the price was decided · ${n} steps`,
+      tally: (passed: number, total: number, skipped: number, failed: number) => `${passed} of ${total} passed${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} skipped` : ''}`,
       headlineNoChange: (text: string) => `The price stayed: ${text}`,
       // Шаг 193 (п. 1): тень снова пришла к удержанной цене — обе суммы; без горячего намерения — без сумм
       // Шаг 214 (D-10): у цены, удержанной тенью, шапка квитанции — «было → стало (изменение) · Not sent (shadow mode)»
-      verdictShadow: 'Not sent (shadow mode)',
+      verdictShadow: 'Not sent · shadow mode',
       headlineShadowProposed: (held: string | null, store: string | null) => `Already proposed ${held ?? 'earlier'}, held in shadow mode; ${store ? `your store price stays ${store}` : 'your store price did not change'}`,
-      shadowStore: (price: string) => `Store price stays ${price}.`, shadowStoreUnknown: 'Your store price did not change.',
+      shadowStore: (price: string) => `Your store price stays ${price}.`, shadowStoreUnknown: 'Your store price did not change.',
       nothingSent: 'Nothing was sent to the channel', noReply: 'No reply expected', replyNotShown: 'The reply is no longer shown here', writeMissing: 'The price was approved; its update is no longer shown here — finished updates stay on this screen for about a day',
       writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,
       writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; attempts ${attempts}${sent ? `; sent ${sent}` : ''}`,

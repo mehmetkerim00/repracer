@@ -95,15 +95,16 @@ const detail = (status: string, intent: boolean) => ({
 } as never);
 const verdict = (t: { headlinePrice: string | null; headlineNote?: string | null }) => [t.headlinePrice, t.headlineNote ?? null].filter(Boolean).join(' · ');
 
-test('step 214 (D-10): a price held by shadow mode — the receipt header is «$18.50 → $14.00 (−24.3%) · Not sent (shadow mode)», not one big $14.00', () => {
-  assert.equal(verdict(decisionTrace(world('SHADOW'), detail('SHADOW_HELD', true), en)), '$18.50 → $14.00 (−24.3%) · Not sent (shadow mode)');
+test('step 214 (D-10): a price held by shadow mode — the receipt header is «$18.50 → $14.00 (−24.3%) · Not sent · shadow mode», not one big $14.00', () => {
+  // Шаг R4 (трек R): пометка — «Not sent · shadow mode» по спеке R4 (изменённое ожидание; суть D-10 — «было → стало» и «не отправлено» — прежняя)
+  assert.equal(verdict(decisionTrace(world('SHADOW'), detail('SHADOW_HELD', true), en)), '$18.50 → $14.00 (−24.3%) · Not sent · shadow mode');
   // Цена магазина неизвестна (намерение старше трёх суток, слепка нет) — «было» не выдумывается, «не отправлено» — всё равно
-  assert.equal(verdict(decisionTrace(world('SHADOW'), detail('SHADOW_HELD', false), en)), '$14.00 · Not sent (shadow mode)');
+  assert.equal(verdict(decisionTrace(world('SHADOW'), detail('SHADOW_HELD', false), en)), '$14.00 · Not sent · shadow mode');
   // Контроль: применённая цена — прежняя крупная цена без пометки
   assert.equal(verdict(decisionTrace(world('LIVE'), detail('APPLIED', true), en)), '$14.00');
   for (const l of LOCALES) {
     const t = decisionTrace(world('SHADOW'), detail('SHADOW_HELD', true), messagesFor(l));
     assert.ok(t.headlineNote && t.headlineNote.length > 0, `${l}: the note`);
-    if (l !== 'en') assert.notEqual(t.headlineNote, 'Not sent (shadow mode)', `${l}: in its own words`);
+    if (l !== 'en') assert.notEqual(t.headlineNote, 'Not sent · shadow mode', `${l}: in its own words`);
   }
 });

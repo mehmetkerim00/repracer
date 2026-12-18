@@ -2335,7 +2335,8 @@ test('step 147 (#24): the receipt summary — trigger, proposed, decision, sendi
   const rejectedItem = (await get<RejectedView>(auth, api(rejectedId, 'rejected'))).items.find((i) => i.status === 'REJECTED' && i.decisionId)!;
   assert.ok(rejectedItem, 'the stand world has a Gate rejection');
   const rejected = await get<DecisionTrace>(auth, api(rejectedId, 'decisions', rejectedItem.decisionId!));
-  assert.deepEqual([rejected.summary.decidedBy, rejected.summary.evidenceOpen], ['GATE', true], 'a rejection opens the evidence at Price Gate');
+  // Шаг R4 (трек R): блока «Show full evidence» больше нет — станции раскрываются сами; отказ раскрывает Price Gate (изменённое ожидание)
+  assert.deepEqual([rejected.summary.decidedBy, station(rejected, 'GATE')!.open], ['GATE', true], 'a rejection opens the evidence at Price Gate');
   assert.equal(rejected.summary.decision, station(rejected, 'GATE')!.summary, 'the decision is what Price Gate said');
   assert.match(rejected.summary.decision, /^Rejected: /, 'the refusal reason is on view');
   assert.ok(rejected.summary.proposed && station(rejected, 'STRATEGY')!.summary.endsWith(rejected.summary.proposed), `the proposal is what the strategy said: ${rejected.summary.proposed}`);
@@ -2343,27 +2344,72 @@ test('step 147 (#24): the receipt summary — trigger, proposed, decision, sendi
   assert.equal(rejected.summary.sending, en.ui.trace.nothingSent, 'nothing was sent');
   // Разметка: отказ раскрывает доказательства сам, Price Gate помечена; у одобренного блок свёрнут, но станции — в разметке
   const rejectedHtml = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: rejected });
-  assert.match(rejectedHtml, /<details class="card more-block evidence" open="">/, 'the rejection opens the evidence');
-  assert.match(rejectedHtml, /<li class="step status-STOP decided" data-step="GATE">/, 'Price Gate is marked as the station that decided');
+  assert.match(rejectedHtml, /<li class="step status-STOP decided" data-step="GATE"><details class="step-block" open="">/, 'the rejection opens Price Gate and marks it as the station that decided');
   assert.ok(rejectedHtml.includes(rejected.summary.decision), 'the refusal reason is in the summary card');
 
   const happy = 'kaufland/pipeline/happy-path';
   const decisions = (await get<DecisionListView>(auth, api(happy, 'decisions'))).items;
   const approved = await get<DecisionTrace>(auth, api(happy, 'decisions', decisions.find((d) => d.outcome === 'Approved for sending')!.decisionId));
-  assert.deepEqual([approved.summary.decidedBy, approved.summary.evidenceOpen], [null, false], 'an approved decision keeps the evidence folded');
+  assert.deepEqual([approved.summary.decidedBy, station(approved, 'GATE')!.open], [null, false], 'an approved decision keeps Price Gate folded');
   const channel = station(approved, 'CHANNEL')!;
   assert.equal(approved.summary.sending, channel.status === 'SKIPPED' ? station(approved, 'WRITE')!.summary : channel.summary, 'sending is the fate of the price');
   assert.equal(approved.summary.decision, station(approved, 'GATE')!.summary);
   assert.ok(approved.summary.trigger, 'the trigger is named');
   assert.equal(approved.summary.remarks, approved.steps.filter((s) => s.status === 'WARN' || s.status === 'STOP').length, 'remarks count the stations with a warning or a stop');
   const approvedHtml = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: approved });
-  assert.match(approvedHtml, /<details class="card more-block evidence">/, 'an approved decision keeps the evidence folded');
+  assert.match(approvedHtml, /<li class="step status-OK" data-step="GATE"><details class="step-block">/, 'an approved decision keeps Price Gate folded');
   for (const step of approved.steps) assert.ok(approvedHtml.includes(step.title) && approvedHtml.includes(step.summary.replace(/&/g, '&amp;')), `the folded evidence keeps «${step.title}» in the page`);
 
   const kept = await get<DecisionTrace>(auth, api(happy, 'decisions', decisions.find((d) => d.outcome === 'No change')!.decisionId));
-  assert.deepEqual([kept.summary.evidenceOpen, kept.summary.decidedBy], [false, null], '«no change» keeps the evidence folded');
+  assert.deepEqual([kept.steps.find((x) => x.key === 'GATE')?.open ?? false, kept.summary.decidedBy], [false, null], '«no change» keeps Price Gate folded');
   assert.equal(kept.summary.decision, kept.headline, '«no change» says the old headline, not «details are not kept»');
   assert.ok(kept.summary.decision.startsWith(en.ui.trace.headlineNoChange('')), kept.summary.decision);
+});
+
+/**
+ * Шаг R4 (трек R, спека «R4 Why this price», эталон WhyThisPrice): станции — раскрываемыми блоками. Раскрыты снимок конкурентов, решающая
+ * станция (пометка «deciding step») и отправка; остальные свёрнуты в строку со счётом проверок («12 of 12 passed»). «What decided it» —
+ * одна фраза: у отказа — причина Price Gate красным, у одобренного — повод и причина стратегии зелёным, у «без изменения» — фраза итога.
+ * Три оговорки о сроках хранения — одной приглушённой строкой внизу. Миры стенда в памяти — те же, что у шага 147
+ */
+test('step R4 (track R): Why this price — the deciding step, competitors and sending open, passed steps folded into «N of M passed», what decided it in one sentence, retention in one line', async () => {
+  const auth = await login('OWNER');
+  const station = (t: DecisionTrace, key: string) => t.steps.find((s) => s.key === key)!;
+  const rejectedId = 'kaufland/pipeline/above-max-price';
+  const rejectedItem = (await get<RejectedView>(auth, api(rejectedId, 'rejected'))).items.find((i) => i.status === 'REJECTED' && i.decisionId)!;
+  const rejected = await get<DecisionTrace>(auth, api(rejectedId, 'decisions', rejectedItem.decisionId!));
+  assert.deepEqual(rejected.steps.filter((s) => s.deciding).map((s) => s.key), ['GATE'], 'a rejection: Price Gate is the deciding step');
+  assert.ok(station(rejected, 'GATE').open, 'the deciding step is open');
+  assert.deepEqual([rejected.summary.decided.text, rejected.summary.decided.tone], [station(rejected, 'GATE').summary, 'stop'], 'the refusal reason decided it, in red');
+
+  const happy = 'kaufland/pipeline/happy-path';
+  const decisions = (await get<DecisionListView>(auth, api(happy, 'decisions'))).items;
+  const approved = await get<DecisionTrace>(auth, api(happy, 'decisions', decisions.find((d) => d.outcome === 'Approved for sending')!.decisionId));
+  assert.deepEqual(approved.steps.filter((s) => s.deciding).map((s) => s.key), ['STRATEGY'], 'an approved price: the strategy decided it');
+  assert.deepEqual(approved.steps.filter((s) => s.open).map((s) => s.key), ['SNAPSHOT', 'STRATEGY', 'WRITE'], 'open: competitors, the deciding step, sending');
+  const gate = station(approved, 'GATE');
+  const checks = gate.items.filter((i) => i.outcome !== undefined && i.outcome !== 'INFO');
+  assert.ok(checks.length > 0 && checks.every((i) => i.outcome === 'PASS'), 'the stand world passes every Gate check');
+  assert.equal(gate.tally, en.ui.trace.tally(checks.length, checks.length, 0, 0), 'a passed step folds into «N of N passed»');
+  assert.equal(approved.summary.decided.tone, 'ok');
+  assert.ok(approved.summary.trigger === null || approved.summary.decided.text.toLowerCase().includes(approved.summary.trigger.toLowerCase()), `the trigger is part of what decided it: ${approved.summary.decided.text}`);
+  // Сроки хранения — одной строкой: в станции снимка пункта про 18 месяцев нет, у таблицы — подписи, внизу — заметки «Good to know»
+  assert.ok(approved.retention && /30 days/.test(approved.retention) && /18 months/.test(approved.retention), `one retention line: ${approved.retention}`);
+  assert.ok(!station(approved, 'SNAPSHOT').items.some((i) => /18 months|kept until/.test(`${i.label} ${i.value ?? ''}`)), 'no retention item in the snapshot step');
+  assert.ok(!approved.gaps.some((g) => g.code === 'CHANNEL_VALUES_WITHHELD'), 'the «older decisions» note is in the retention line, not in «Good to know»');
+  const approvedHtml = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: approved });
+  assert.match(approvedHtml, /<h2>[^<]+<\/h2>/);
+  assert.ok(approvedHtml.includes(`<h2>${approved.title}</h2>`), 'the title is the product name');
+  assert.ok(approvedHtml.includes(en.ui.trace.decidedTitle) && approvedHtml.includes(en.ui.trace.stepsTitle(approved.steps.length)), 'the block and the steps heading');
+  for (const step of approved.steps) {
+    const opened = new RegExp(`<li class="[^"]*" data-step="${step.key}"><details class="step-block" open=""`).test(approvedHtml);
+    assert.equal(opened, step.open, `${step.key}: open ${step.open}`);
+  }
+  assert.ok(approvedHtml.includes(`<span class="deciding-tag">${en.ui.trace.decidingStep}</span>`), 'the deciding step is marked');
+  assert.ok(approvedHtml.includes('<p class="retention">'), 'the retention line at the bottom');
+
+  const kept = await get<DecisionTrace>(auth, api(happy, 'decisions', decisions.find((d) => d.outcome === 'No change')!.decisionId));
+  assert.equal(kept.summary.decided.text, kept.headline, '«no change» says the old headline');
 });
 
 /**
