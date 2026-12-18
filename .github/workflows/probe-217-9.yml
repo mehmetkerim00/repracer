@@ -23,23 +23,27 @@ jobs:
       # CRITICAL; правило scripts/test/pinned-images.test.ts). Исключения зависимостей (.trivyignore.yaml) сюда не относятся.
       # Шаг 217.3: процессы работают в образе, собранном из deploy/runtime/Dockerfile (официальный Node без npm, npx, corepack, yarn).
       # Проверка собранного образа и положительный контроль: та же проверка на официальном образе находит npm — иначе она ничего не доказывает
-      - name: Runtime image (deploy/runtime) has no package managers
+      - name: Is there a caddy image with busybox >= 1.37.0-r35 (annotations)
         run: |
-          docker build -q -t repracer-node-runtime:ci deploy/runtime
-          check='for t in npm npx corepack yarn yarnpkg; do if command -v "$t"; then exit 1; fi; done; test ! -e /usr/local/lib/node_modules'
-          docker run --rm --entrypoint sh repracer-node-runtime:ci -c "$check" || { echo "runtime image still has a package manager (path above)"; exit 1; }
-          base=$(awk '/^FROM /{print $2; exit}' deploy/runtime/Dockerfile)
-          if docker run --rm --entrypoint sh "$base" -c "$check" > /dev/null; then echo "control: the check did not find npm in the official image $base"; exit 1; fi
-          docker run --rm repracer-node-runtime:ci node --version
-      - name: Findings as annotations (image, id, severity, package, installed, fixed)
+          pinned=$(grep -rhoE 'image: *caddy:[^ @]+@sha256:[0-9a-f]{64}' deploy | sed 's/image: *//' | sort -u)
+          tag="${pinned%@*}"; pinned_digest="${pinned#*@}"
+          docker pull -q "$tag" > /dev/null
+          now_digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$tag" | sed 's/.*@//')
+          bb() { docker run --rm --entrypoint sh "$1" -c 'apk info -v 2>/dev/null | sed -n "s/^busybox-\([0-9][^ ]*\)$/\1/p"'; }
+          echo "::notice title=PINNED TAG::$tag pinned=${pinned_digest:7:12} now=${now_digest:7:12} busybox=$(bb "$tag")"
+          newest=$(curl -sSf "https://hub.docker.com/v2/namespaces/library/repositories/caddy/tags?page_size=100" | jq -r '.results[].name' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-alpine$' | sort -V | tail -1)
+          docker pull -q "caddy:$newest" > /dev/null
+          echo "::notice title=NEWEST::caddy:$newest digest=$(docker inspect --format '{{index .RepoDigests 0}}' "caddy:$newest" | sed 's/.*@sha256://' | cut -c1-12) busybox=$(bb "caddy:$newest")"
+          repo=$(docker run --rm --entrypoint sh "$tag" -c 'apk update -q >/dev/null 2>&1; apk policy busybox 2>/dev/null | sed -n "2p"; cat /etc/alpine-release')
+          echo "::notice title=ALPINE REPO::$(echo $repo)"
+          printf 'FROM %s\nUSER root\nRUN apk upgrade --no-cache busybox busybox-binsh ssl_client\n' "$pinned" | docker build -q -t caddy-busybox-control - > /dev/null
+          echo "::notice title=CONTROL::busybox=$(bb caddy-busybox-control)"
+      - name: Install trivy 0.77.0
         run: |
-          images=$(grep -rhoE 'image: *[^ ]+@sha256:[0-9a-f]{64}' deploy infra | sed 's/image: *//' | sort -u)
-          images="$images repracer-node-runtime:ci"
-          for img in $images; do
-            case "$img" in *@sha256:*) docker pull -q "$img" > /dev/null ;; esac
-            /tmp/trivy image -q --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore-images.yaml --format json -o /tmp/r.json "$img"
-            line=$(jq -r '[.Results[]? | .Vulnerabilities[]? | "\(.VulnerabilityID) \(.Severity) \(.PkgName) \(.InstalledVersion) fixed:\(.FixedVersion)"] | unique | join(" | ")' /tmp/r.json)
-            name="${img%%@*}"
-            if [ -n "$line" ]; then echo "::error title=FINDING ${name}::$line"; else echo "clean: $name"; fi
-          done
-          echo "::notice title=SCANNED::$(echo $images | sed 's/@sha256:[0-9a-f]*//g')"
+          curl -sSfL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tgz" | sha256sum -c -
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
+      - name: Trivy on the control (pinned image with busybox from the Alpine repository)
+        run: |
+          r=$(/tmp/trivy image -q --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore-images.yaml --format json caddy-busybox-control | jq -r '[.Results[]? | .Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion)"] | unique | join(" | ")')
+          echo "::notice title=CONTROL TRIVY::${r:-no findings}"
