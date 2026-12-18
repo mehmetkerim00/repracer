@@ -2470,8 +2470,9 @@ test('step 105 (D) [Р-230]: Offers — filter row with two exports, Buy Box col
     assert.deepEqual(await b.evaluate<string[]>(exportMenu), ['offers', 'offer-competitors'], `${m.locale}: both exports in the «Export» menu`);
     // Колонки Buy Box выключены по умолчанию и есть в выборе Columns
     const shown = await b.evaluate<string[]>(headers);
-    // Шаг 148 (#27): один сигнал конкуренции по умолчанию — держатель Buy Box; остальные колонки Buy Box и Maximum price — за «Columns»
-    assert.ok(shown.includes(p.columns.bbHolder) && ![p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare, p.columns.ceiling].some((c) => shown.includes(c)), `${m.locale}: by default the Buy Box holder only, no maximum price — ${shown.join(' | ')}`);
+    // Шаг 148 (#27): один сигнал конкуренции по умолчанию — держатель Buy Box; остальные колонки Buy Box и Maximum price — за «Columns».
+    // Шаг R5.2 (вариант 2, решение владельца 2026-12-19; изменённое ожидание): держатель по умолчанию — от 1560 px, на 1440 — тоже за «Columns»
+    assert.ok(![p.columns.bbHolder, p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare, p.columns.ceiling].some((c) => shown.includes(c)), `${m.locale}: at 1440 no Buy Box column and no maximum price by default — ${shown.join(' | ')}`);
     const picker = await b.evaluate<string[]>(`[...document.querySelectorAll('details.column-picker .menu label')].map((l) => l.textContent.trim())`);
     assert.ok([p.columns.bbHolder, p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare].every((c) => picker.includes(c)), `${m.locale}: the four columns in Columns — ${picker.join(' | ')}`);
     if (m !== en) await chooseLanguage(b, m.ui.app.languages.en);
@@ -2480,8 +2481,8 @@ test('step 105 (D) [Р-230]: Offers — filter row with two exports, Buy Box col
   await go('products');
   const p = en.ui.products;
   // Первая включённая колонка Buy Box перезапрашивает экран (колонки считаются, только когда показаны) — по одной, с ожиданием экрана
-  // Шаг 148: держатель уже включён по умолчанию — включаются остальные три
-  for (const label of [p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare]) {
+  // Шаг R5.2: на 1440 держатель по умолчанию скрыт — включаются все четыре
+  for (const label of [p.columns.bbHolder, p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare]) {
     await waitFor(b, `!!document.querySelector('details.column-picker')`, 'the column picker');
     await b.evaluate(`(document.querySelector('details.column-picker').open = true, true)`);
     await b.evaluate(`([...document.querySelectorAll('details.column-picker .menu label')].find((l) => l.textContent.trim() === ${JSON.stringify(label)}).click(), true)`);
@@ -3145,7 +3146,7 @@ test('step 147 (#24) and R4 (track R): the receipt — a summary card, «What de
  * Шаг 148 (#27, Р-254): таблица Offers — по умолчанию держатель Buy Box виден, Maximum price — за «Columns»; пустое значение — словами и
  * обычным шрифтом (не моноширинное «no value» / «not set: not set»); на 1440 таблица в рамке, на 375 страница не уезжает вбок
  */
-test('step 148 (#27): Offers — the Buy Box holder by default, no maximum price; an empty value is words in the body font, never «no value»; 1440 fits, 375 keeps the page', async () => {
+test('step 148 (#27): Offers — the Buy Box holder by default from 1560 px (R5.2), no maximum price; an empty value is words in the body font, never «no value»; 1440 fits, 375 keeps the page', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -3165,7 +3166,7 @@ test('step 148 (#27): Offers — the Buy Box holder by default, no maximum price
   const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
   try {
     await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
-    for (const width of [1440, 375]) {
+    for (const width of [1440, 375, 1920]) {
       await b.setViewport(width, 900);
       await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/shadow`)}, true)`);
       await settled(b, `${width}: shadow`);
@@ -3178,12 +3179,18 @@ test('step 148 (#27): Offers — the Buy Box holder by default, no maximum price
         const cells = [...row.querySelectorAll('td')].filter((td) => td.querySelector('.empty-value') || td.classList.contains('empty-value'));
         return { headers, first: cells.map((td) => ({ text: td.innerText.trim().split('\\n')[0], mono: td.classList.contains('cur') })),
           debug: [...document.querySelectorAll('table.products td')].map((td) => td.innerText).filter((t) => /no value|not set: not set/.test(t)) }; })()`);
-      assert.ok(seen.headers.includes(p.columns.bbHolder) && !seen.headers.includes(p.columns.ceiling), `${width}: the holder by default, the maximum price behind Columns — ${seen.headers.join(' | ')}`);
+      // Шаг R5.2 (вариант 2, решение владельца 2026-12-19; изменённое ожидание): держатель Buy Box по умолчанию — от 1560 px; уже — в «Columns»,
+      // флажок снят. Maximum price — за «Columns» на любой ширине
+      const holderBox = await b.evaluate<boolean | null>(`(() => { const l = [...document.querySelectorAll('details.column-picker .menu label')].find((x) => x.textContent.trim() === ${JSON.stringify(p.columns.bbHolder)});
+        return l ? document.getElementById(l.htmlFor).checked : null; })()`);
+      const wide = width >= 1560;
+      assert.ok(seen.headers.includes(p.columns.bbHolder) === wide && holderBox === wide && !seen.headers.includes(p.columns.ceiling),
+        `${width}: the holder ${wide ? 'by default' : 'behind Columns, unticked'}, the maximum price behind Columns — ${seen.headers.join(' | ')} (box ${holderBox})`);
       assert.deepEqual(seen.first, [{ text: p.noPriceYet, mono: false }, { text: p.notSet, mono: false }], `${width}: empty values are words in the body font`);
       assert.deepEqual(seen.debug, [], `${width}: no debug placeholder in the table`);
-      if (width === 1440) {
+      if (width >= 1440) {
         // Шаг R3b (изменённое ожидание, решение владельца — вариант а): вместо «таблица помещается» — деньги на виду, остальное под закреплёнными
-        assert.ok(await b.evaluate<boolean>(MONEY_IN_VIEW), '1440: price, floor and margin stay in view, left of the pinned columns');
+        assert.ok(await b.evaluate<boolean>(MONEY_IN_VIEW), `${width}: price, floor and margin stay in view, left of the pinned columns`);
       } else {
         assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), '375: no sideways scroll');
       }
@@ -3820,7 +3827,15 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
     // (2) Таблица шире рамки: на 1012 со всеми колонками Offers рамка не выше окна, шапка — у её края, первая колонка закреплена
     await b.setViewport(1012, 700);
     await go('products');
-    await b.evaluate(`([...document.querySelectorAll('details.column-picker input[type=checkbox]')].filter((x) => !x.checked).forEach((x) => (x.dataset.smoke = 'on', x.click())), true)`);
+    // Шаг R5.2 (вариант 2): на 1012 держатель Buy Box по умолчанию скрыт, и первая включённая колонка Buy Box перезапрашивает экран —
+    // колонки включаются по одной, с ожиданием экрана; прежний выбор колонок — вернуть после части (2)
+    const viewBefore = await b.evaluate<string | null>(`localStorage.getItem('repracer.products.view')`);
+    for (let i = 0; i < 20; i++) {
+      await waitFor(b, `!!document.querySelector('details.column-picker') && !!document.querySelector('table.products')`, 'Offers with Columns');
+      const more = await b.evaluate<boolean>(`(() => { const x = [...document.querySelectorAll('details.column-picker input[type=checkbox]')].find((x) => !x.checked); if (!x) return false; x.click(); return true; })()`);
+      if (!more) break;
+      await settled(b, 'one more column');
+    }
     await waitFor(b, `(() => { const w = document.querySelector('table.products').closest('.table-wrap'); return w.querySelector('table').scrollWidth > w.clientWidth + 1; })()`, 'Offers wider than its frame');
     const inFrame = await b.evaluate<{ height: number; room: number; th: number; frame: number; offer: number; pick: number; pickRight: number; left: number; num: number; numRight: number }>(`(() => {
       const wrap = document.querySelector('table.products').closest('.table-wrap');
@@ -3840,7 +3855,8 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
     assert.ok(Math.abs(inFrame.th - inFrame.frame) <= 1, `the header stays at the top of the frame while its rows scroll: ${JSON.stringify(inFrame)}`);
     assert.ok(Math.abs(inFrame.num - inFrame.left) <= 1 && Math.abs(inFrame.pick - inFrame.numRight) <= 1 && Math.abs(inFrame.offer - inFrame.pickRight) <= 1,
       `the row number, selection and offer columns stay pinned side by side while the frame scrolls sideways: ${JSON.stringify(inFrame)}`);
-    await b.evaluate(`([...document.querySelectorAll('details.column-picker input[data-smoke=on]')].forEach((x) => (delete x.dataset.smoke, x.click())), true)`);
+    await b.evaluate(`(${viewBefore === null ? `localStorage.removeItem('repracer.products.view')` : `localStorage.setItem('repracer.products.view', ${JSON.stringify(viewBefore)})`}, true)`);
+    await go('costs');
 
     // (3) «Maximize the table»: ширина окна; фильтры и строка состояния — на месте; выбор помнит браузер, у другого экрана — свой вид
     await b.setViewport(1440, 900);
@@ -4490,6 +4506,10 @@ test('step 167: the Spruce Hybrid theme — fonts from the console itself, headi
     await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
     await settled(b, 'first screen');
     const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    // Шаг R5.2 (вариант 2): на 1440 держатель Buy Box по умолчанию скрыт — кнопка порядка в заголовке смотрится у колонки, которую включил
+    // продавец (выбор в браузерном хранилище); прежние тесты могли оставить другой выбор
+    await b.evaluate(`(localStorage.setItem('repracer.products.view', JSON.stringify({ density: 'STANDARD', columns: { bbHolder: true }, chosen: ['bbHolder'] })), location.hash = ${JSON.stringify(`#/w/${world}/overview`)}, true)`);
+    await settled(b, 'overview');
     await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
     await settled(b, 'offers');
     await waitFor(b, `!!document.querySelector('table.products tbody tr') && document.fonts.status === 'loaded'`, 'offers and fonts');
@@ -4530,6 +4550,7 @@ test('step 167: the Spruce Hybrid theme — fonts from the console itself, headi
     await b.setViewport(1440, 900);
   }
   await b.setColorScheme('light');
+  await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
@@ -5758,6 +5779,9 @@ test('step 196.3 (D-01): a maximized table stays maximized through loading, empt
     const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
     const go = async (path: string) => { await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${path}`)}, true)`); await settled(b, path); };
     await b.evaluate(`(Object.keys(localStorage).filter((k) => k.startsWith('repracer.table-max:')).forEach((k) => localStorage.removeItem(k)), true)`);
+    // Шаг R5.2 (вариант 2): на 1440 держатель Buy Box по умолчанию скрыт — здесь продавец включил его в «Columns» (выбор помнит браузер),
+    // и порядок шага (3) — по его колонке
+    await b.evaluate(`(localStorage.setItem('repracer.products.view', JSON.stringify({ density: 'STANDARD', columns: { bbHolder: true }, chosen: ['bbHolder'] })), true)`);
     const sidebar = () => b.evaluate<number>(`Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)`);
     const restoreButton = () => b.evaluate<boolean>(`!!document.querySelector(${JSON.stringify(`button.table-max[aria-label="${en.ui.app.restoreTable}"]`)})`);
     // Счётчик кадров, в которых меню стояло полным (вид не развёрнут): каждый кадр, пока идёт действие
@@ -5840,8 +5864,8 @@ test('step 196.3 (D-01): a maximized table stays maximized through loading, empt
     await b.evaluate(`(sessionStorage.clear(), location.hash = ${JSON.stringify(`#/w/${smokeWorld}/feed/decisions`)}, true)`);
     await settled(b, 'feed/decisions');
     await emptyKeepsMaximized('Price changes · All decisions', typeSearch('.filters .offer-picker input[type=search]'), `!document.querySelector('table.clickable-rows tbody tr')`);
-    // Память вида Offers (развёрнута в частях 1–4) следующим тестам не нужна
-    await b.evaluate(`(Object.keys(localStorage).filter((k) => k.startsWith('repracer.table-max:')).forEach((k) => localStorage.removeItem(k)), true)`);
+    // Память вида Offers (развёрнута в частях 1–4, держатель включён) следующим тестам не нужна
+    await b.evaluate(`(Object.keys(localStorage).filter((k) => k.startsWith('repracer.table-max:')).forEach((k) => localStorage.removeItem(k)), localStorage.removeItem('repracer.products.view'), true)`);
   } finally {
     productsDelayMs = 0;
     currentApi = euApi;
@@ -6425,7 +6449,16 @@ test('step 201 (E1.20, E1.21, E1.24, E1.25): Offers — tick, untick and the cou
     })()`);
     check(narrow.th >= narrow.widest && narrow.overflow === 0, `the narrowest Status column is still as wide as its pills — ${JSON.stringify(narrow)}`);
     const valueNow = Number(await b.evaluate<string>(`document.querySelector('table.products thead th[data-col=status] [role=separator]').getAttribute('aria-valuenow')`));
-    check(narrow.th > 64 && Math.abs(valueNow - narrow.th) <= 1, `the handle reports the width on screen, not the 64 px asked — ${valueNow} vs ${narrow.th}`);
+    check(Math.abs(valueNow - narrow.th) <= 1, `the handle reports the width on screen — ${valueNow} vs ${narrow.th}`);
+    // Шаг R5.2 (вариант 2: отступы ячеек Standard — 8 px; изменённое ожидание): пилюля статуса и отступы — ровно 64 px, просимое и видимое
+    // совпали; «ручка называет видимую ширину, а не 64» — на Health, где пилюля шире 64
+    await b.evaluate(`(() => { const h = document.querySelector('table.products thead th[data-col=health] [role=separator]'); h.focus();
+      h.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); return true; })()`);
+    await waitFor(b, `JSON.parse(localStorage.getItem('repracer.table-widths:offers') ?? '{}').health === 64`, 'Home on Health — the narrowest width is set');
+    await new Promise((r) => setTimeout(r, 200));
+    const healthTh = await b.evaluate<number>(`Math.round(document.querySelector('table.products thead th[data-col=health]').getBoundingClientRect().width)`);
+    const healthNow = Number(await b.evaluate<string>(`document.querySelector('table.products thead th[data-col=health] [role=separator]').getAttribute('aria-valuenow')`));
+    check(healthTh > 64 && Math.abs(healthNow - healthTh) <= 1, `Health: the handle reports the width on screen, not the 64 px asked — ${healthNow} vs ${healthTh}`);
     await b.click(en.ui.app.resetColumns, 'button.reset-widths');
     await waitFor(b, `localStorage.getItem('repracer.table-widths:offers') === null`, 'the widths are cleared');
   } finally {
@@ -7751,16 +7784,16 @@ test('step R5.1 (track R, Shadow mode): the account name field is empty, no «Co
  * На прежнем коде красный: идентификатор обрезан «…» (R3b), пилюля Health — «…» (первая редакция R5.2); слот выбора выше строки «Select all» (резерв под панель),
  * панель — в потоке над таблицей; поля карточки — потоком, ряды у карточек разные
  */
-test('step R5.2 (track R, Offers): Health pills never cut; the channel id in full from 1400 px, hidden in Standard below it; 375 — the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
+test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) — every column from 1366 px, Margin never under the fade, 20 characters of the name, the Buy Box holder by default from 1560 px, the channel id in full or hidden; 375 — the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
   const b = browser!;
   const before = b.errors().length;
-  currentApi = euApi;
+  // Мир «цвета» — 16 предложений одного пространства (вход — сразу в него): у теста вида Offers — несколько строк
+  currentApi = colorsApi;
   await b.setViewport(1440, 900);
   await b.open(pageUrl);
   await b.waitText(en.ui.app.login.roleCan.OWNER);
   await b.click(en.ui.app.login.asAccount(en.values.OWNER));
-  await b.waitText(en.ui.app.worlds);
-  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
   await settled(b, 'first screen');
   const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
   const found: Record<string, unknown> = {};
@@ -7771,43 +7804,143 @@ test('step R5.2 (track R, Offers): Health pills never cut; the channel id in ful
     await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, `${width}: offers rows`);
   };
   try {
-    // Решения владельца 2026-12-19 (пп. 2, 3): пилюли Health не обрезаются никогда — колонка Health под самую длинную пилюлю, место берёт
-    // у предложения (название — «…», полное — подсказкой строки); ASIN обрезанным не показывается: от 1400 px — целиком, уже — в Standard
-    // только в подсказке, в Comfortable — целиком
-    const OFFER_COLUMN = `(() => {
-      const rows = [...document.querySelectorAll('table.products tbody tr')]; const frame = document.querySelector('table.products').closest('.table-wrap').getBoundingClientRect();
-      const pills = rows.flatMap((r) => [...r.querySelectorAll('td.health details.health-details > summary .badge')]).map((x) => { const p = x.getBoundingClientRect(); const c = x.closest('td').getBoundingClientRect();
-        return { text: x.textContent.trim(), cut: x.scrollWidth > x.clientWidth + 1 || p.right > c.right + 1 || p.left < c.left - 1 || p.right > frame.right + 1 || p.left < frame.left - 1 }; });
-      const refs = rows.map((r) => r.querySelector('td.offer .offer-line > .product-ref')).filter((x) => x && x.textContent.trim() !== '').map((x) => {
-        const p = x.getBoundingClientRect(); const c = x.closest('td').getBoundingClientRect();
-        return { text: x.textContent.trim(), shown: getComputedStyle(x).display !== 'none' && p.width > 0, cut: x.scrollWidth > x.clientWidth + 1 || p.right > c.right + 1 || getComputedStyle(x).textOverflow === 'ellipsis' && x.scrollWidth > x.clientWidth }; });
+    // Решения владельца 2026-12-19: пилюли Health не обрезаются никогда; вариант 2 — Standard: отступы ячеек 8 px, название до 10.5rem
+    // (не меньше 20 знаков), держатель Buy Box ниже 1560 px по умолчанию скрыт (включается в «Columns», выбор помнится), ASIN — только
+    // когда таблица с ним помещается в рамку целиком. От 1366 px — все колонки без прокрутки, маржа не под затуханием; на 1280 — прокрутка
+    // допустима, Health и деньги не обрезаны. Строки — худшие из настоящего «QA scenarios»: длинное название с ASIN, «On, but blocked»,
+    // «No price yet», «No unit cost», «Below the channel minimum» +1 и «Unavailable for purchase on Amazon», длинный держатель
+    productsPatch = (body) => {
+      body.rows.forEach((r, i) => {
+        r.unit = { ...(r.unit as Record<string, unknown>), channel: 'AMAZON', channelProductRef: `B0DEMOUS${String(i).padStart(2, '0')}`, color: null, condition: null, gtin: null };
+        r.margin = { text: '−98.79%', missing: false, bp: -9879 };
+        r.buybox = { holder: { kind: 'OTHER', text: 'North Ridge Supply' }, seller: 'North Ridge Supply', sellerUrl: null, currency: 'USD', price: '$18.75', priceMinor: 1875,
+          priceLanded: true, priceNote: null, gap: '-$0.25', gapMinor: -25, share: '40%', shareBp: 4000, observedAt: null, title: 'Buy Box snapshot' };
+      });
+      const [first, second] = body.rows;
+      if (first) {
+        first.unit = { ...(first.unit as Record<string, unknown>), name: 'Stainless steel kitchen scale with timer, small II' };
+        Object.assign(first, { currentPrice: en.ui.products.noPriceYet, currentPriceMissing: true, margin: { text: en.ui.products.noUnitCost, missing: true, bp: null },
+          health: { tone: 'stop', text: en.ui.channelNotes.notBuyable, more: [] } });
+        (first.buybox as Record<string, unknown>).holder = { kind: 'OTHER', text: 'Northern Ridge Supply Company GmbH' };
+      }
+      if (second) {
+        second.enabled = { tone: 'warn', label: en.ui.enabled.inactive('blocked'), detail: en.ui.enabled.inactiveDetail };
+        second.health = { tone: 'warn', text: en.ui.products.belowChannelMin, more: [{ tone: 'warn', text: en.ui.products.filters.attentionValues.NO_UNIT_COST }] };
+      }
+    };
+    /** Всё, что требует вариант 2, одним замером: колонки, маржа, Health, название, ASIN (и что скрытый ASIN правда не поместился бы), деньги */
+    const WIDE = `(async () => {
+      const t = document.querySelector('table.products'); const wrap = t.closest('.table-wrap'); wrap.scrollLeft = 0; wrap.dispatchEvent(new Event('scroll'));
+      await new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(d)));
+      const fr = wrap.getBoundingClientRect(); const rows = [...t.tBodies[0].rows]; const heads = [...t.tHead.rows[0].cells];
+      const fade = parseFloat(getComputedStyle(t).getPropertyValue('--pin-fade')) || 0;
+      const fits = () => t.getBoundingClientRect().width <= wrap.clientWidth + 0.5;
+      const textRect = (td) => { const el = td.querySelector('strong') ?? [...td.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()) ?? td.querySelector('.cell, span');
+        if (!el) return null; if (el.nodeType === 3) { const rg = document.createRange(); rg.selectNodeContents(el); return rg.getBoundingClientRect(); } return el.getBoundingClientRect(); };
+      const name = (tr) => tr.querySelector('td.offer .unit-name .clip')?.textContent.trim();
+      const marginAt = heads.findIndex((h) => h.dataset.col === 'margin');
+      const marginHidden = [], moneyCut = [];
+      for (const tr of rows) {
+        const pin = Math.min((tr.querySelector('td.health') ?? tr.lastElementChild).getBoundingClientRect().left, fr.right); const clean = pin - fade;
+        const m = marginAt >= 0 ? textRect(tr.cells[marginAt]) : null;
+        if (!m || m.left < fr.left - 0.5 || m.right > clean + 0.5) marginHidden.push(name(tr) + ': ' + (m ? Math.round(m.left) + '–' + Math.round(m.right) : 'none') + ', clean to ' + Math.round(clean));
+        for (const c of ['current', 'floor', 'margin', 'bbPrice', 'bbGap']) {
+          const i = heads.findIndex((h) => h.dataset.col === c); if (i < 0) continue;
+          const r = textRect(tr.cells[i]); if (!r || r.width === 0) continue;
+          if (r.left < clean - 0.5 && r.right > clean + 0.5) moneyCut.push(name(tr) + ': ' + c + ' ' + Math.round(r.left) + '–' + Math.round(r.right) + ', clean to ' + Math.round(clean));
+        }
+      }
+      const pills = rows.flatMap((r) => [...r.querySelectorAll('td.health details.health-details > summary .badge')]).filter((x) => { const p = x.getBoundingClientRect(); const c = x.closest('td').getBoundingClientRect();
+        return x.scrollWidth > x.clientWidth + 1 || p.right > c.right + 1 || p.left < c.left - 1 || p.right > fr.right + 1 || p.left < fr.left - 1; }).map((x) => x.textContent.trim());
+      const ell = (() => { const clip = t.querySelector('td.offer .unit-name .clip'); const cs = getComputedStyle(clip); const s = document.createElement('span'); s.textContent = '…';
+        s.style.cssText = 'position:absolute;white-space:pre;font-family:' + cs.fontFamily + ';font-size:' + cs.fontSize + ';font-weight:' + cs.fontWeight; document.body.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; })();
+      const names = [...t.querySelectorAll('tbody td.offer .unit-name .clip')].map((clip) => {
+        const box = clip.getBoundingClientRect(); const edge = box.right + 0.5 - (clip.scrollWidth > clip.clientWidth + 0.5 ? ell : 0);
+        let seen = 0, len = 0; const rg = document.createRange(); const w = document.createTreeWalker(clip, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) for (let i = 0; i < n.length; i++) { rg.setStart(n, i); rg.setEnd(n, i + 1); len++; if (rg.getBoundingClientRect().right <= edge) seen++; }
+        return { text: clip.textContent, len, seen }; });
+      const refs = rows.map((r) => r.querySelector('td.offer .offer-line > .product-ref')).filter(Boolean);
+      const shown = refs.filter((x) => getComputedStyle(x).display !== 'none');
+      const cutRefs = shown.filter((x) => { const p = x.getBoundingClientRect(); return x.scrollWidth > x.clientWidth + 1 || p.right > x.closest('td').getBoundingClientRect().right + 1; }).map((x) => x.textContent.trim());
+      const fitsNow = fits();
+      // Скрытый ASIN — потому что не поместился бы: показываем на миг (до кадра), замеряем и возвращаем
+      let wouldFit = null;
+      if (refs.length > 0 && shown.length === 0) { t.classList.remove('ref-hidden'); wouldFit = fits(); t.classList.add('ref-hidden'); }
       const tips = rows.filter((r) => { const tip = r.querySelector('td.offer .tip'); const ref = r.querySelector('td.offer .offer-line > .product-ref');
         return tip && tip.textContent.includes(r.querySelector('td.offer .unit-title').textContent.trim()) && (!ref || tip.textContent.includes(ref.textContent.trim())); }).length;
-      return { rows: rows.length, pills: pills.length, cutPills: pills.filter((x) => x.cut).map((x) => x.text), refs: refs.length, hidden: refs.filter((x) => !x.shown).map((x) => x.text),
-        cutRefs: refs.filter((x) => x.shown && x.cut).map((x) => x.text), tips }; })()`;
-    const density = async (d: string, width: number) => {
-      await b.evaluate(`(localStorage.setItem('repracer.products.view', JSON.stringify({ density: ${JSON.stringify(d)} })), location.hash = '#/workspaces', true)`);
+      return { rows: rows.length, frame: Math.round(wrap.clientWidth), table: Math.round(t.getBoundingClientRect().width), fits: fitsNow, holder: heads.some((h) => h.dataset.col === 'bbHolder'),
+        marginHidden, moneyCut, pills, shortNames: names.filter((x) => x.seen < Math.min(x.len, 20)).map((x) => x.text + ': ' + x.seen + ' of ' + x.len),
+        clippedNames: names.filter((x) => x.seen < x.len).length, refs: refs.length, refsShown: shown.length, cutRefs, wouldFit, tips };
+    })()`;
+    type Wide = { rows: number; frame: number; table: number; fits: boolean; holder: boolean; marginHidden: string[]; moneyCut: string[]; pills: string[]; shortNames: string[];
+      clippedNames: number; refs: number; refsShown: number; cutRefs: string[]; wouldFit: boolean | null; tips: number };
+    // Меню раскрыто, таблица не развёрнута, ширины колонок — по умолчанию: пороги посчитаны для этого вида (прежние тесты могли оставить иное)
+    const view = async (width: number, stored: Record<string, unknown> | null) => {
+      await b.evaluate(`(Object.keys(localStorage).filter((k) => k === 'repracer.nav' || k.startsWith('repracer.table-max:') || k.startsWith('repracer.table-widths:')).forEach((k) => localStorage.removeItem(k)),
+        ${stored ? `localStorage.setItem('repracer.products.view', ${JSON.stringify(JSON.stringify(stored))})` : `localStorage.removeItem('repracer.products.view')`}, location.hash = '#/workspaces', true)`);
       await settled(b, 'workspaces');
       await open(width);
-      return b.evaluate<{ rows: number; pills: number; cutPills: string[]; refs: number; hidden: string[]; cutRefs: string[]; tips: number }>(OFFER_COLUMN);
+      await new Promise((r) => setTimeout(r, 300));
+      return b.evaluate<Wide>(WIDE);
+    };
+    const holderBox = () => `[...document.querySelectorAll('details.column-picker .menu label')].find((l) => l.textContent.trim() === ${JSON.stringify(en.ui.products.columns.bbHolder)})`;
+    // Клик по флажку перерисовывает экран сразу (колонки Buy Box — новый запрос): меню закрывается, только если оно ещё на месте
+    const toggleHolder = async () => {
+      await waitFor(b, `!!document.querySelector('details.column-picker')`, 'Columns on Offers');
+      await b.evaluate(`(document.querySelector('details.column-picker').open = true, ${holderBox()}.click(), document.querySelector('details.column-picker')?.removeAttribute('open'), true)`);
     };
     try {
-      for (const width of [1400, 1440, 1920]) {
-        const w = await density('STANDARD', width);
-        if (w.pills === 0 || w.refs === 0) found[`${width}: the world has Health pills and channel ids to check`] = w;
-        if (w.cutPills.length > 0) found[`${width}: no Health pill is cut`] = w.cutPills;
-        if (w.hidden.length > 0 || w.cutRefs.length > 0) found[`${width}: the channel id in full`] = { hidden: w.hidden, cut: w.cutRefs };
+      for (const width of [1366, 1400, 1440, 1500, 1560, 1920]) {
+        const w = await view(width, null);
+        if (w.rows < 2 || w.clippedNames === 0 || w.refs === 0) found[`${width}: the patched worst rows are there (a long name, channel ids)`] = w;
+        if (!w.fits) found[`${width} Standard: every column in view without sideways scroll`] = { frame: w.frame, table: w.table };
+        if (w.marginHidden.length > 0) found[`${width} Standard: Margin is never under the fade or the pinned group`] = w.marginHidden;
+        if (w.pills.length > 0) found[`${width}: no Health pill is cut`] = w.pills;
+        if (w.shortNames.length > 0) found[`${width} Standard: at least 20 characters of the name in view`] = w.shortNames;
+        if (w.cutRefs.length > 0) found[`${width} Standard: the channel id in full or hidden, never cut`] = w.cutRefs;
+        if (w.refsShown === 0 && w.wouldFit !== false) found[`${width} Standard: the channel id is hidden only when it would not fit`] = w;
         if (w.tips !== w.rows) found[`${width}: the full name and id in a tooltip on every row`] = w;
+        // Держатель Buy Box по умолчанию — только от 1560 px; ASIN без держателя — от 1480 px (порог обычной строки Amazon, спецификация R5.2)
+        if (w.holder !== (width >= 1560)) found[`${width}: the Buy Box holder by default only from 1560 px`] = w.holder;
+        if ((w.refsShown > 0) !== (width === 1500)) found[`${width}: the ASIN shown when it fits — at 1500 without the holder, not with it`] = { shown: w.refsShown, of: w.refs };
       }
+      // Окно сужается ниже порога на открытом экране: держатель скрывается без перечитывания экрана (данные Buy Box уже есть)
+      await view(1920, null);
+      const asked = `performance.getEntriesByType('resource').filter((e) => /\\/products\\?/.test(e.name)).length`;
+      const before = await b.evaluate<number>(asked);
+      await b.setViewport(1366, 900);
+      await waitFor(b, `!document.querySelector('table.products thead th[data-col=bbHolder]')`, '1920 → 1366: the holder hides');
+      await new Promise((r) => setTimeout(r, 800));
+      const after = await b.evaluate<number>(asked);
+      if (after !== before || !(await b.evaluate<boolean>(`!!document.querySelector('table.products tbody tr') && !document.querySelector('.skeleton')`))) found['1920 → 1366: the holder hides without reloading the offers'] = { before, after };
+      // Держатель Buy Box на 1366 — в «Columns» снят; продавец его включает — колонка появляется, выбор помнит браузер; места нет —
+      // прокрутка вбок допустима, но Health и деньги не обрезаны
+      await view(1366, null);
+      if (await b.evaluate<boolean>(`document.getElementById(${holderBox()}.htmlFor).checked`)) found['1366: the Buy Box holder is unticked in Columns'] = true;
+      await toggleHolder();
+      await waitFor(b, `!!document.querySelector('table.products thead th[data-col=bbHolder]')`, '1366: the holder turned on');
+      if (!(await b.evaluate<boolean>(`(JSON.parse(localStorage.getItem('repracer.products.view') ?? '{}').chosen ?? []).includes('bbHolder')`))) found['1366: the browser keeps the holder choice'] = true;
+      const again = await view(1366, JSON.parse(await b.evaluate<string>(`localStorage.getItem('repracer.products.view')`)) as Record<string, unknown>);
+      if (!again.holder) found['1366: the chosen holder survives leaving the screen and coming back'] = again;
+      if (again.pills.length > 0 || again.moneyCut.length > 0) found['1366 with the holder: Health and money not cut'] = { pills: again.pills, money: again.moneyCut };
+      if (again.cutRefs.length > 0) found['1366 with the holder: the channel id in full or hidden'] = again.cutRefs;
+      // И обратно: снятый на 1920 держатель не возвращается сам
+      await open(1920);
+      await toggleHolder();
+      await waitFor(b, `!document.querySelector('table.products thead th[data-col=bbHolder]')`, '1920: the holder turned off');
+      const off = await view(1920, JSON.parse(await b.evaluate<string>(`localStorage.getItem('repracer.products.view')`)) as Record<string, unknown>);
+      if (off.holder) found['1920: the holder turned off by the seller stays off'] = true;
+      // 1280: прокрутка вбок допустима; Health и деньги не обрезаны — ни частично видимой суммы без затухания
+      const narrow = await view(1280, null);
+      if (narrow.pills.length > 0 || narrow.moneyCut.length > 0) found['1280: Health and money not cut'] = { pills: narrow.pills, money: narrow.moneyCut };
+      if (narrow.cutRefs.length > 0) found['1280: the channel id in full or hidden'] = narrow.cutRefs;
+      // Comfortable ниже 1400 — ASIN целиком второй строкой, как было
       for (const width of [1280, 1366]) {
-        const std = await density('STANDARD', width);
-        if (std.cutPills.length > 0) found[`${width}: no Health pill is cut`] = std.cutPills;
-        if (std.hidden.length !== std.refs || std.cutRefs.length > 0) found[`${width} Standard: the channel id is not shown cut — hidden, in the tooltip`] = std;
-        if (std.tips !== std.rows) found[`${width} Standard: the id in the tooltip`] = std;
-        const comfy = await density('COMFORTABLE', width);
-        if (comfy.hidden.length > 0 || comfy.cutRefs.length > 0) found[`${width} Comfortable: the channel id in full`] = { hidden: comfy.hidden, cut: comfy.cutRefs };
+        const comfy = await view(width, { density: 'COMFORTABLE' });
+        if (comfy.refsShown !== comfy.refs || comfy.cutRefs.length > 0) found[`${width} Comfortable: the channel id in full`] = comfy;
       }
     } finally {
+      productsPatch = null;
       await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
     }
 
