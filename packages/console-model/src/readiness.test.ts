@@ -38,8 +38,9 @@ test('step 170 (#35): the switch refusals are «stops the switch» — the guard
   assert.equal(a.canSwitch, false);
   assert.equal(a.blocks[2]!.text, en.ui.readiness.items.boundsUnread(2));
   assert.deepEqual(decode(a.blocks[2]!.links[0]!.target), { storefront: `acc-1|${US}`, pricing: 'ON', attention: 'CHANNEL_BOUNDS' }, 'the Offers selection of the same offers');
-  assert.match(a.blocks[1]!.text, /amazon\.com · /, 'the storefront in words, not its id');
-  assert.deepEqual(a.blocks[1]!.links[0]!.target, ['shadow', 'properties'], 'the store checks of the same screen, opened');
+  // Шаг R5.1 (разбор владельца, п. 2): одна фраза продавца — витрина словами, без «·» и не ссылкой (на экране тени её называет только этот пункт)
+  assert.equal(a.blocks[1]!.text, en.ui.readiness.items.unknownProperty.DAY_BOUNDARY('amazon.com'), 'the storefront in words, not its id');
+  assert.deepEqual(a.blocks[1]!.links, [], 'plain text: the item itself says it all');
   const ebay = readinessView(input({ accounts: [{ ...account, channel: 'EBAY', marketplaces: ['EBAY_US'] }], facts: { storefronts: [{ ...storefront(), marketplace: 'EBAY_US' }], blockingBounds: [] } }), en).accounts[0]!;
   assert.ok(!/Amazon/.test(ebay.fine ?? ''), `no Amazon checks are «fine» on eBay: ${ebay.fine}`);
   assert.equal(a.headline, en.ui.readiness.headline.blocks(3));
@@ -83,7 +84,7 @@ test('step 170 (#35): the texts in every language', () => {
     const m = messagesFor(locale);
     const t = m.ui.readiness;
     for (const text of [t.title, t.headline.blocks(2), t.headline.advice(1), t.headline.ready, t.blocksTitle, t.adviceTitle, t.fine('x'), t.storefrontCount('x', 2), ...Object.values(t.checks),
-      t.items.liveWritesForbidden, t.items.revoked, t.items.noAccess, t.items.propertyUnknown('x'), t.items.boundsUnread(1), t.items.offersOff(1, 2), t.items.noUnitCost(2), t.items.noStrategy(1), t.items.noBounds(2),
+      t.items.liveWritesForbidden, t.items.revoked, t.items.noAccess, ...Object.values(t.items.unknownProperty).map((say) => say('x')), t.items.boundsUnread(1), t.items.offersOff(1, 2), t.items.noUnitCost(2), t.items.noStrategy(1), t.items.noBounds(2),
       t.items.automatedPricing(1), t.badge.blocks, t.badge.advice, t.badge.ready, t.switchBlocked, t.items.otherTool, t.items.otherToolUnanswered, t.items.staleData('x'), m.ui.products.filters.setup, ...Object.values(m.ui.products.filters.setupValues)]) {
       assert.ok(typeof text === 'string' && text.trim() !== '' && !/undefined|NaN/.test(text), `${locale}: ${text}`);
     }

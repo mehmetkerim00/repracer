@@ -58,9 +58,6 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
   const [view, retry] = useResource<ShadowView>(`${worldPath(worldId, 'shadow')}?offset=${query.offset}&limit=${query.limit}&${periodSearch(period)}`, m.locale, { keepPrevious: true });
   // Шаг 139 (BUG-01): раскрытие блоков — предпочтение зрителя: переживает листание и возврат с квитанции
   const blocks = useOpenBlocks('shadow');
-  // Шаг 96 (Б13): имя аккаунта копируется кнопкой, а не перепечатывается
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = (id: string) => void navigator.clipboard?.writeText(id).then(() => setCopied(id)).catch(() => setCopied(null));
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState<Record<string, string>>({});
   // Шаг 170 (#35): чеклист готовности — своим запросом (тот же ответ у блока и у формы перевода); после перевода — заново
@@ -117,8 +114,10 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
                     {a.canGoLive ? (
                       <div className="live-card">
                         {/* Шаг 94: подсказка — подписью над полем, второй фактор — пояснением под ним; поле не уже имени (шаг 86) */}
+                        {/* Шаг R5.1 (разбор владельца, п. 6): поле пустое и без подсказки-образца — имя набирает человек; кнопки «Copy» нет: вставка
+                            скопированного обходила бы подтверждение [Р-170] */}
                         <Field label={a.confirmationHint} caption={v.mfaHint}>
-                          <input value={typed[a.channelAccountId] ?? ''} placeholder={a.externalAccountId} size={a.externalAccountId.length + 2}
+                          <input value={typed[a.channelAccountId] ?? ''} size={a.externalAccountId.length + 2} autoComplete="off" spellCheck={false}
                             onChange={(e) => setTyped({ ...typed, [a.channelAccountId]: e.currentTarget.value })} />
                         </Field>
                         {/* Шаг 170 (#35): перевод откажет — кнопка неактивна и называет почему; что именно — пункты «Stops the switch» чеклиста карточки */}
@@ -127,8 +126,6 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
                           <button type="button" className={(typed[a.channelAccountId] ?? '') === a.externalAccountId && readinessOf(a.channelAccountId)?.canSwitch !== false ? 'primary' : ''}
                             disabled={readinessOf(a.channelAccountId)?.canSwitch === false} title={readinessOf(a.channelAccountId)?.canSwitch === false ? m.ui.readiness.switchBlocked : undefined}
                             onClick={() => switchMode(a.channelAccountId, 'LIVE')}>{v.liveButton}</button>
-                          {/* Шаг 96 (Б13): имя копируется кнопкой; подтверждение и журнал прежние [Р-170] — имя по-прежнему вставляет человек */}
-                          <button type="button" title={m.ui.shadow.copyHint} onClick={() => copy(a.externalAccountId)}>{copied === a.externalAccountId ? m.ui.shadow.copied : m.ui.shadow.copy}</button>
                         </FormActions>
                       </div>
                     ) : null}
@@ -179,12 +176,13 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
               </div>
             ) : null}
             {/* Р-172, шаг 96 (А4): что мы про магазины ещё проверяем — людскими словами; первой строкой — что от продавца ничего не нужно */}
-            {v.properties.length === 0 ? null : (
+            {/* Шаг R5.1: неизвестное у аккаунта в тени назвал чеклист готовности — здесь только остальные свойства */}
+            {v.storeChecks.length === 0 ? null : (
               <div className="store-checks">
                 <h3>{v.propertiesTitle}</h3>
                 {v.nothingNeeded ? <p><strong>{v.nothingNeeded}</strong></p> : null}
                 <ul className="plain-list">
-                  {v.properties.map((p) => (
+                  {v.storeChecks.map((p) => (
                     <li key={`${p.marketplace}/${p.propertyText}`}><strong>{p.storefrontText}</strong> — {p.humanText}</li>
                   ))}
                 </ul>

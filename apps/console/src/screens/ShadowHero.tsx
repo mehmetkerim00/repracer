@@ -98,7 +98,8 @@ export function ShadowHero({ view, periods, period }: { view: ShadowView; period
       </div>
       <div className="stats">
         {/* Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили (остатки — в сводке ниже) */}
-        <Metric label={st.decisions} value={nf.format(s.decisions)} sub={st.decisionsSub} />
+        {/* Шаг R5.1 (разбор владельца, п. 4): то же число, что карточка «Price checks» Overview, — тем же словом и той же подписью */}
+        <Metric label={m.ui.overview.kpi.checks} value={nf.format(s.decisions)} sub={m.ui.overview.kpi.checksNote} />
         {/*
           * Трек R, R5: «Price would change» и «Held back» — одна плитка: в тени каждое одобренное изменение цены удержано, и оба числа считают
           * только тень. Разошлись (решение и его запись по разные стороны границы периода) — второе число названо под плиткой, а не спрятано

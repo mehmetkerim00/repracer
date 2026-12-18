@@ -492,7 +492,12 @@ test('шаг 64: путь продавца из США с eBay EBAY_US — от 
     `строка сводки помечена приблизительной: ${JSON.stringify(shadowScreen.body.summaryLines)}`);
   const boundary = shadowScreen.body.properties.find((p) => p.marketplace === 'EBAY_US' && /Day boundary/.test(p.propertyText));
   assert.ok(boundary?.blocksLive && boundary.question === 'OQ-112', `граница суток EBAY_US держит бой и названа вопросом: ${JSON.stringify(boundary)}`);
-  assert.ok(shadowScreen.body.liveBlockedText !== null, 'экран говорит про закрытый бой ДО нажатия кнопки');
+  // Шаг R5.1 (разбор владельца, п. 2; новое место): закрытый бой ДО нажатия называет чеклист готовности аккаунта в тени — один раз
+  const ready = await consoleCall<{ accounts: Array<{ channelAccountId: string; canSwitch: boolean; blocks: Array<{ code: string; text: string; links: unknown[] }> }> }>('чеклист готовности', 'GET', api('readiness'));
+  const readyAccount = ready.body.accounts.find((a) => a.channelAccountId === ids.accountId);
+  assert.ok(readyAccount && !readyAccount.canSwitch && readyAccount.blocks.some((x) => x.code === 'PROPERTY_UNKNOWN' && x.text.includes('ebay.com') && x.links.length === 0),
+    `экран говорит про закрытый бой ДО нажатия кнопки: ${JSON.stringify(readyAccount)}`);
+  assert.equal(shadowScreen.body.liveBlockedText, null, 'один раз: плашка над формой чеклист не повторяет');
   // Шаг 68 (K3): у продавца только с витриной США вкладки Omnibus нет — правило ЕС [Р-123]; у демо с Kaufland de она есть (прогон демо США)
   const worldsNow = await consoleCall<WorldSummary[]>('консоль: мои миры после подключения eBay US', 'GET', '/api/worlds');
   assert.equal(worldsNow.body.find((x) => x.id === worldId())?.euStorefronts, false, 'тенант только с ebay.com — без витрины ЕС');

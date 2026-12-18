@@ -141,9 +141,11 @@ export function readinessView(input: ReadinessInput, m: Messages): ReadinessView
       if (a.authStatus !== 'ACTIVE') blocks.push({ code: 'NO_ACCESS', cls: 'BLOCKS', text: a.authStatus === 'REVOKED' ? t.items.revoked : t.items.noAccess, count: null, links: [{ label: '', target: ['channels', 'accounts'], count: null }] });
       const unknown = input.properties.filter((p) => p.status === 'UNKNOWN' && a.marketplaces.includes(p.marketplace) && p.channel === a.channel);
       if (unknown.length > 0) {
-        // Ссылка — на блок «что мы ещё проверяем о магазинах» этого же экрана: адрес `shadow/properties` раскрывает его и ведёт к нему
-        blocks.push({ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, links: [{ label: '', target: ['shadow', 'properties'], count: null }],
-          text: t.items.propertyUnknown(unknown.map((p) => `${name(p.marketplace)} · ${m.ui.shadow.properties.names[p.property] ?? m.ui.shadow.properties.someProperty}`).join(', ')) });
+        // Шаг R5.1 (разбор владельца, п. 2): одна фраза продавца на свойство — без «витрина · свойство» и не ссылкой: на экране тени
+        // свойство называет только этот пункт (плашка над формой и «Good to know» его не повторяют)
+        const say = t.items.unknownProperty as Readonly<Record<string, ((storefront: string) => string) | undefined>> & { other: (storefront: string) => string };
+        blocks.push({ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, links: [],
+          text: unknown.map((p) => (say[p.property] ?? say.other)(name(p.marketplace))).join(' ') });
       }
       const guard = input.facts.blockingBounds.find((b) => b.channelAccountId === a.channelAccountId)?.total ?? 0;
       const bounds = perStorefront('BOUNDS_UNREAD', 'BLOCKS', (f) => f.boundsUnreadOn, t.items.boundsUnread, { pricing: 'ON', attention: 'CHANNEL_BOUNDS' }, guard);

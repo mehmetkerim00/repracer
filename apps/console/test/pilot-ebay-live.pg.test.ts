@@ -446,7 +446,12 @@ test('шаг 47, D: путь пилота с eBay — от оператора в
     `строка сводки помечена приблизительной: ${JSON.stringify(shadowScreen.body.summaryLines)}`);
   const boundary = shadowScreen.body.properties.find((p) => p.marketplace === 'EBAY_DE' && /Tagesgrenze/.test(p.propertyText));
   assert.ok(boundary?.blocksLive && boundary.question === 'OQ-112', `граница суток EBAY_DE держит бой и названа вопросом: ${JSON.stringify(boundary)}`);
-  assert.ok(shadowScreen.body.liveBlockedText !== null, 'экран говорит про закрытый бой ДО нажатия кнопки');
+  // Шаг R5.1 (разбор владельца, п. 2; новое место): закрытый бой ДО нажатия называет чеклист готовности аккаунта в тени — один раз
+  const ready = await consoleCall<{ accounts: Array<{ channelAccountId: string; canSwitch: boolean; blocks: Array<{ code: string; text: string; links: unknown[] }> }> }>('чеклист готовности', 'GET', api('readiness'));
+  const readyAccount = ready.body.accounts.find((a) => a.channelAccountId === ids.accountId);
+  assert.ok(readyAccount && !readyAccount.canSwitch && readyAccount.blocks.some((x) => x.code === 'PROPERTY_UNKNOWN' && x.text.includes('ebay.de') && x.links.length === 0),
+    `экран говорит про закрытый бой ДО нажатия кнопки: ${JSON.stringify(readyAccount)}`);
+  assert.equal(shadowScreen.body.liveBlockedText, null, 'один раз: плашка над формой чеклист не повторяет');
   // Условие 1 Р-188: перевод в бой при неподтверждённой границе — 409, и аккаунт остаётся в тени
   const live = await consoleCall<{ error: { code: string; message: string } }>('включить бой на EBAY_DE — отказ', 'POST', api('shadow', 'mode'),
     { channelAccountId: ids.accountId, toMode: 'LIVE', typedConfirmation: SELLER });

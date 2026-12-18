@@ -885,6 +885,8 @@ p.headline[class*='tone-'] { padding: var(--space-3) var(--space-4); border-radi
 .status-WARN::before { background: var(--warning-strong); color: var(--on-emphasis); }
 .status-SKIPPED::before { background: var(--surface-muted); color: var(--text-3); }
 .status-UNKNOWN::before { background: var(--surface-muted); color: var(--text-2); border-color: var(--border); border-style: dashed; }
+/* Шаг R5.1 (спека 1.2): удержано тенью — нейтральный маркер (тень — не внимание и не успех) */
+.status-SHADOW::before { background: var(--surface-muted); color: var(--text-2); border-color: var(--border); }
 
 /*
  * Шаг 81: итог решения — карточка своего тона. Шаг 83: вид Primer Flash — фон и граница «muted» своего тона, знак исхода цветом тона;
@@ -1535,9 +1537,8 @@ details.competitors-at > p.competitors-filter { margin: var(--space-2) 0 0; colo
 table.competitors td.landed { white-space: nowrap; }
 table.competitors .was { color: var(--text-2); }
 .move { display: inline-flex; align-items: center; min-height: var(--badge-h); padding: 0 var(--space-1); border-radius: var(--radius-pill); font-size: var(--font-size-xs); font-weight: var(--weight-medium); }
-.move-down { color: var(--danger-strong); background: var(--danger-soft); }
-.move-up { color: var(--success-strong); background: var(--success-soft); }
-.move-new, .move-gone { color: var(--text-2); background: var(--neutral-soft); }
+/* Шаг R5.1 (разбор владельца, п. 5; спека 1.2): движение цены конкурента — факт, а не ошибка и не успех: стрелки нейтральные */
+.move-down, .move-up, .move-new, .move-gone { color: var(--text-2); background: var(--neutral-soft); }
 .trigger-chip {
   display: inline-flex; align-items: center; min-height: var(--badge-h); margin-top: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-pill);
   background: var(--neutral-soft); color: var(--text-2); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -1673,6 +1674,8 @@ a.overview-row:hover .overview-row-title { text-decoration: underline; }
 .overview-row-title { flex: 1; min-width: 0; }
 .overview-row-count { color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
 .overview-row-go { color: var(--accent); }
+/* Шаг R5.1: пояснение строки причины (у «пола» — разница с карточкой удержаний) — под строкой, без своей рамки */
+.overview-row-note { margin: calc(-1 * var(--space-2)) 0 var(--space-3); }
 .overview-risk { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0 0; border-top: var(--border-width) solid var(--divider); }
 .overview-risk-title { flex: 1; min-width: 0; }
 .overview-risk > .overview-lines { flex-basis: 100%; }

@@ -97,6 +97,8 @@ export interface ShadowView {
   accounts: ShadowAccountView[];
   /** Р-172: ревизия свойств витрин аккаунтов — она же объясняет, почему бой может быть закрыт */
   properties: MarketplacePropertyView[];
+  /** Шаг R5.1: что показывает «Good to know» — без свойств, которые назвал чеклист готовности */
+  storeChecks: MarketplacePropertyView[];
   liveBlockedText: string | null;
   /** Р-174: доставленные и недоставленные дайджесты периодов */
   digests: ShadowDigestView[];
@@ -186,8 +188,9 @@ export function shadowChart(byHour: ShadowPage['decisionsByHour'], until: string
   const label = { format: (d: Date) => days <= 7 ? weekday.format(d) : monthDay(m.locale, d.getUTCMonth() + 1, d.getUTCDate()) };
   const nf = new Intl.NumberFormat(m.locale === 'de' ? 'de-DE' : 'en-US');
   return {
-    title: m.ui.shadow.chartTitle,
-    note: m.ui.shadow.chartNote(m.ui.app.screens.feed, m.ui.shadow.stats.decisions),
+    // Шаг R5.1 (разбор владельца, п. 4): тот же график, что у Overview, — тем же заголовком и тем же объяснением
+    title: m.ui.overview.chartTitle,
+    note: m.ui.overview.chartNote,
     points: dayKeys.map((k, i) => {
       const value = totals.get(k) ?? 0;
       const partial = i === dayKeys.length - 1 && k === today;
@@ -348,23 +351,27 @@ export function shadowView(world: StandWorld, page: ShadowPage, query: ListQuery
   const t = m.ui.shadow;
   const refused = page.liveWritesRefused === true;
   const accounts = page.accounts.map((a) => accountView(a, world, m, refused));
+  const anyShadowAccount = page.accounts.some((a) => a.writeMode === 'SHADOW');
   return {
     worldId: world.id, demo: world.demo === true, intro: t.intro,
     // Шаг 96: период — пресетом или своим диапазоном дат (общее правило экранов); фраза — для заголовков, `clipped` — что отрезано
     phrase: periodPhrase(period, m), clipped: range.clipped,
     properties: page.properties.map((p) => propertyView(p, m, world.now)),
+    // Шаг R5.1: «Good to know» — свойства, которые чеклист не называет (неизвестное у аккаунта в тени он уже назвал)
+    storeChecks: page.properties.filter((p) => !(anyShadowAccount && p.status === 'UNKNOWN')).map((p) => propertyView(p, m, world.now)),
     /**
      * Р-172: если бой закрыт неизвестным свойством, экран говорит это ДО нажатия кнопки. Иначе продавец нажимает,
      * получает отказ базы и решает, что сломано.
      */
     // Шаг 120 (P0-09): закрытая база — причина первая и единственная: свойства витрин бой здесь не откроют всё равно
-    liveBlockedText: refused ? t.errors.liveWritesForbidden : page.properties.some((p) => p.status === 'UNKNOWN')
+    // Шаг R5.1 (разбор владельца, п. 2): у аккаунта в тени неизвестное свойство называет чеклист готовности — плашка его не повторяет
+    liveBlockedText: refused ? t.errors.liveWritesForbidden : page.properties.some((p) => p.status === 'UNKNOWN') && !anyShadowAccount
       ? t.properties.blocksLive(page.properties.filter((p) => p.status === 'UNKNOWN')
           .map((p) => `${storefrontName(p.channel, p.marketplace, m)} · ${t.properties.names[p.property] ?? p.property}`).join(', '))
       : null,
     propertiesTitle: t.properties.title,
     // Ни одно свойство не закрывает продавец: подтверждают команда платформы, первая настоящая отправка или сам канал
-    nothingNeeded: page.properties.length > 0 ? t.properties.nothingNeeded : null,
+    nothingNeeded: page.properties.some((p) => !(anyShadowAccount && p.status === 'UNKNOWN')) ? t.properties.nothingNeeded : null,
     digestsTitle: t.digest.historyTitle,
     digests: page.digests.map((d) => ({
       periodText: `${m.when(d.periodStart)} — ${m.when(d.periodEnd)}`,

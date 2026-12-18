@@ -97,6 +97,7 @@ export function OverviewView({ view, onPeriod }: { view: OverviewModel; onPeriod
                     <span className="overview-row-count">{g.text}</span>
                     <span className="overview-row-go" aria-hidden="true">→</span>
                   </a>
+                  {g.note ? <p className="overview-row-note muted small">{g.note}</p> : null}
                 </li>
               ))}
             </ul>
