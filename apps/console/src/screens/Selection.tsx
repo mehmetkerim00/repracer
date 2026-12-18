@@ -123,11 +123,17 @@ export function SelectionScope({ line, children }: { line: ReactNode; children: 
     const box = scope.current;
     const el = sticky.current;
     if (!box || !el) return undefined;
-    const measure = () => box.style.setProperty('--selection-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    // Шаг R5.2 (п. 8): на телефоне панель выбора Offers — внизу окна поверх списка; её высота — запас под последней карточкой
+    const panel = el.querySelector<HTMLElement>('.selection-active');
+    const measure = () => {
+      box.style.setProperty('--selection-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+      if (panel) box.style.setProperty('--selection-panel-h', `${Math.ceil(panel.getBoundingClientRect().height)}px`);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    if (panel) observer.observe(panel);
     return () => observer.disconnect();
   }, []);
   return (

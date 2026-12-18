@@ -7729,6 +7729,14 @@ test('step R5.2 (track R, Offers): 1440 — the offer column wider than Health, 
         inner: window.innerHeight, visible: r.height > 0 && getComputedStyle(panel).visibility !== 'hidden' }; })()`);
     if (Math.abs(active.frameTop - idle.frameTop) > 1) found['375: the first tick does not move the list'] = { before: idle.frameTop, after: active.frameTop };
     if (active.position !== 'fixed' || Math.abs(active.bottom - active.inner) > 1 || !active.visible) found['375: the bulk panel sits at the bottom of the window over the list'] = active;
+    // Панель не прячет конец списка: под последней карточкой — запас её высоты; сама панель — не выше четверти окна
+    const bottom = await b.evaluate<{ panelTop: number; panelH: number; inner: number; lastBottom: number }>(`(async () => {
+      window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((r) => setTimeout(r, 300));
+      const rows = [...document.querySelectorAll('table.products tbody tr')]; const p = document.querySelector('.selection-slot .selection-active').getBoundingClientRect();
+      const out = { panelTop: Math.round(p.top), panelH: Math.round(p.height), inner: window.innerHeight, lastBottom: Math.round(rows[rows.length - 1].getBoundingClientRect().bottom) };
+      window.scrollTo(0, 0); return out; })()`);
+    if (bottom.lastBottom > bottom.panelTop + 1) found['375: the last card scrolls above the bulk panel'] = bottom;
+    if (bottom.panelH > bottom.inner / 4) found['375: the bulk panel is no taller than a quarter of the window'] = bottom;
     await b.evaluate(`(document.querySelector('table.products tbody tr td.pick input').click(), true)`);
     await waitFor(b, `document.querySelector('.selection-slot').classList.contains('is-idle')`, '375: nothing ticked again');
     type At = [number, number];

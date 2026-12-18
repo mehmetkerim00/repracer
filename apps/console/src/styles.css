@@ -626,17 +626,24 @@ details.more-filters .menu select { width: 100%; }
 /*
  * Шаг R5.2 (разбор владельца 2026-12-18, п. 8): на телефоне места под строку выбора не резервируем — пустой полосы над списком нет.
  * В потоке — только строка «ничего не выбрано» (подсказка и «Select all»); она остаётся и при выборе, поэтому первая галочка список не
- * сдвигает. Панель действий с выбором — внизу окна поверх списка; под последней карточкой — запас, чтобы её можно было прокрутить выше панели
+ * сдвигает. Панель действий с выбором — внизу окна поверх списка; под последней карточкой — запас высотой панели (`--selection-panel-h`,
+ * замер `SelectionScope`), чтобы её можно было прокрутить выше панели
  */
 @media (width < 48rem) {
   .selection-slot { display: block; }
   .selection-slot:not(.is-idle) > .selection-idle { visibility: visible; }
   .selection-sticky, .selection-sticky:has(> .selection-slot.is-idle) { background: var(--bg); border-color: transparent; box-shadow: none; }
   .selection-slot > .selection-active {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: var(--space-3) var(--space-4);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: var(--space-3) var(--space-4); gap: var(--space-2);
     background: var(--surface); border-top: var(--border-width) solid var(--border); box-shadow: var(--shadow-lg);
   }
-  .selection-scope:has(.selection-slot:not(.is-idle)) { padding-bottom: var(--base-size-128); }
+  /* Панель — не выше нужного: главные действия — двумя колонками; «Select all N» — уже на строке над списком (то же действие), в панели —
+     «Review selection» и «Clear selection» одной строкой */
+  .selection-slot > .selection-active > .buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); flex-basis: 100%; }
+  .selection-slot > .selection-active > .buttons > button { white-space: normal; min-height: var(--touch-target); }
+  .selection-slot > .selection-active .selection-bar > .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); order: 2; flex-basis: 100%; }
+  .selection-slot > .selection-active .selection-bar > .buttons > button:first-child { display: none; }
+  .selection-scope:has(.selection-slot:not(.is-idle)) { padding-bottom: calc(var(--selection-panel-h) + var(--space-3)); }
 }
 /* шаг 89: колонка «Channel says» (снят с публикации Walmart) — длинная пилюля и пояснение переносятся, стратегия тоже: таблица
    с этой колонкой помещается в рамку при 1440, а без неё вид прежний */
