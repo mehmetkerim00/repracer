@@ -167,6 +167,22 @@ owner has already taken. The tracker is [TRACKER.md](TRACKER.md).
 6. **Recommendation.** Keep Standard at 77 px for the pilot (owner's decision). If you prefer your 56–64 px, the only layout
    that reaches it with the table still fitting 1440 is the switch plus the floor source in a tooltip (61 px) — your decision.
 
+## #19, #22. Offers on one line at 1280–1439 px: where the margin goes — Explanation
+
+1. **Why it exists.** In the console redesign (track R, step R3b) each Offers row is one line, and «Health» and «Actions» stay pinned at
+   the right edge (step 213, your #19: Health is safety information and must not scroll away).
+2. **The client's problem.** At 1280–1439 px the one-line row, the pinned Health and Actions, and every money column do not fit side by
+   side. Something has to give: the safety columns or one money column.
+3. **How it works.** Price and the effective floor are in view at every width from 1280 px. Margin is in view from 1440 px; at 1280–1439 px
+   it sits under the pinned group, and the seller scrolls the table sideways to read it. The edge of the pinned group fades, as in step
+   213, so a cut number is never shown as a clean, readable value. Health and Actions keep their full width and stay pinned.
+4. **Why this way.** Health is safety information (#19); narrowing it to «…» or unpinning it below 1440 px would hide the reason an offer
+   needs attention. Price and floor are what the seller acts on; margin is derived from them and is one sideways scroll away.
+5. **Is there something simpler?** Three alternatives were measured: narrow the Health pill to «…»; narrow Actions; unpin Health below
+   1440 px. Each makes room for margin at 1280 px, and each weakens a safety column.
+6. **Recommendation.** Keep it as built (owner's decision 2026-12-16): Health and Actions at full width and pinned; price and floor
+   always in view; margin from 1440 px or by scrolling the table.
+
 ## #06. Export file names: the workspace in the name, and the spelling «TMPrice» — Decision
 
 1. **Why it exists.** You asked for meaningful file names that name the report and the filters, with one DEMO mark (#06). This is done:
