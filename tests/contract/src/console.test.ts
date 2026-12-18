@@ -210,7 +210,12 @@ test('B: the happy path decision shows the whole way from snapshot to channel co
   // Подрез — параметр версии стратегии [Р-91]: известен и без намерения; суммы Buy Box и цели — нет
   assert.match(agedStrategy.summary, /^Proposed €17\.75 \(.+?\): Undercut the Buy Box price seen at that moment by €0\.05\. The decision keeps amounts taken from competitor prices for 3 days/);
   assert.ok(!JSON.stringify(aged.steps).includes(en.ui.common.withheld), 'без горячего намерения — ни одной заглушки');
-  assert.ok(aged.gaps.some((g) => g.code === 'CHANNEL_VALUES_WITHHELD'), 'пробел «значения канала не хранятся» назван у решения без намерения');
+  /**
+   * Трек R, R4: пробел «значения канала не хранятся» назван у решения без намерения — строкой сроков хранения под станциями
+   * (`retention`), а не отдельным списком пробелов; изменённое ожидание шага R4
+   */
+  assert.ok((aged.retention ?? '').includes(en.gaps.CHANNEL_VALUES_WITHHELD.why), 'пробел «значения канала не хранятся» назван у решения без намерения');
+  assert.ok(!aged.gaps.some((g) => g.code === 'CHANNEL_VALUES_WITHHELD'), 'R4: один раз — в строке сроков, не вторым пробелом');
   // Шаг 69 (K5): заметка разработчика «как канал подтвердил» убрана из экрана вместе с кодом пробела
   const anchors = trace.steps.find((s) => s.key === 'ANCHORS')!;
   assert.ok(anchors.items.some((i) => i.outcome === 'PASS'), 'at least one anchor was used');
