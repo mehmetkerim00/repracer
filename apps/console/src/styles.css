@@ -1864,15 +1864,26 @@ table.products .offer-line > .product-ref { margin-top: 0; flex: 0 1000 auto; mi
 @media (width >= 87.5rem) { table.products .offer-line { max-width: 13rem; } }
 table.products td.bb-holder .clip { max-width: 12rem; }
 /*
- * Шаг R5.2 (разбор владельца, п. 7; решения владельца 2026-12-19, пп. 2 и 3): пилюли Health не обрезаются никогда — колонка Health шириной
- * под самую длинную пилюлю, место берёт у предложения (строка — 13rem, как в R3b; сжимается название, полное — подсказкой строки).
- * Идентификатор в канале (ASIN) обрезанным не показывается: от 1400 px — целиком; уже 1400 px в Standard — не показывается (он в подсказке
- * строки), в Comfortable — целиком второй строкой. В Compact — только подсказка, как было
+ * Шаг R5.2 (разбор владельца, п. 7; решения владельца 2026-12-19): пилюли Health не обрезаются никогда — колонка Health шириной под самую
+ * длинную пилюлю. Идентификатор в канале (ASIN) обрезанным не показывается.
+ * Standard (вариант 2): отступы ячеек — 8 px (Primer --base-size-8); название — до 10.5rem: не меньше 20 знаков обычного текста («…», полное —
+ * подсказкой строки), держатель Buy Box — тоже до 10rem;
+ * ASIN — только когда таблица вместе с ним помещается в рамку целиком, иначе скрыт (`ref-hidden` ставит замер в `Products.tsx`;
+ * порог для обычной строки Amazon — спецификация R5.2); держатель Buy Box ниже своего порога по умолчанию скрыт. Comfortable — ASIN целиком (уже 1400 px — второй строкой).
+ * Compact — только подсказка, как было
  */
 table.products .offer-line > .product-ref { flex: 0 0 auto; min-width: auto; overflow: visible; text-overflow: clip; }
 table.products .offer-line .unit-name { min-width: 2rem; }
+@media (width >= 48rem) {
+  table.products.density-standard :is(th, td) { padding-left: var(--space-2); padding-right: var(--space-2); }
+  table.products.density-standard td.offer { min-width: 0; }
+  table.products.density-standard .offer-line { max-width: none; }
+  table.products.density-standard .offer-line .unit-name { flex: none; min-width: 0; }
+  table.products.density-standard .offer-line .unit-name .clip { width: max-content; max-width: 10.5rem; }
+  table.products.density-standard td.bb-holder .clip { max-width: 10rem; }
+  table.products.density-standard.ref-hidden .offer-line > .product-ref { display: none; }
+}
 @media (width < 87.5rem) {
-  table.products.density-standard .offer-line > .product-ref { display: none; }
   table.products.density-comfortable .offer-line { flex-wrap: wrap; row-gap: 0; }
   table.products.density-comfortable .offer-line > .product-ref { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
 }

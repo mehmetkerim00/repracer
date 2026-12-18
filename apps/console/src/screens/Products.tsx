@@ -25,6 +25,43 @@ type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 const BUYBOX_COLUMNS = ['bbHolder', 'bbPrice', 'bbGap', 'bbShare'] as const;
 const SORT_OF: Record<(typeof BUYBOX_COLUMNS)[number], OfferSortKeyValue> = { bbHolder: 'holder', bbPrice: 'price', bbGap: 'gap', bbShare: 'share' };
 const VIEW_KEY = 'repracer.products.view';
+/**
+ * Шаг R5.2 (вариант 2, решение владельца 2026-12-19): ниже этой ширины окна (CSS-пиксели, меню раскрыто) держатель Buy Box в Standard по
+ * умолчанию скрыт — включается в «Columns», выбор помнит браузер. Порог посчитан по ширинам колонок (спецификация R5.2, доказательство
+ * `stepR5.2-after-demo.md`): с держателем таблица Standard в худшем случае — 1227 px, рамка — окно минус 306 px и минус обычная полоса
+ * прокрутки (до 17 px): помещается от 1550 px
+ */
+export const BB_HOLDER_FROM_PX = 1560;
+/** Ширина окна не меньше `px`; без окна — отрисовка на сервере и тесты экранов — «да», как до шага */
+function widthAtLeast(px: number): boolean { return globalThis.matchMedia?.(`(min-width: ${px}px)`).matches ?? true; }
+/** То же — с подпиской на смену ширины окна */
+function useWidthAtLeast(px: number): boolean {
+  const [on, setOn] = useState(() => widthAtLeast(px));
+  useEffect(() => {
+    const mq = globalThis.matchMedia?.(`(min-width: ${px}px)`);
+    if (!mq) return;
+    const sync = () => setOn(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, [px]);
+  return on;
+}
+/** Держатель Buy Box по умолчанию: в Standard — только от своего порога; в Compact и Comfortable — как прежде */
+function holderByDefault(density: Density, wide: boolean): boolean { return BUYBOX_DEFAULTS.bbHolder && (density !== 'STANDARD' || wide); }
+interface StoredView { columns: Partial<Record<OptionalColumn, boolean>>; density: Density | undefined; chosen: OptionalColumn[] }
+/** Выбор зрителя из браузера. `chosen` — колонки, которые зритель переключал сам; прежний явный «выключить держателя» — тоже выбор */
+function storedView(): StoredView | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(VIEW_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { columns?: Partial<Record<OptionalColumn, boolean>>; density?: string; chosen?: unknown };
+    const columns = parsed.columns ?? {};
+    const chosen = Array.isArray(parsed.chosen) ? OPTIONAL_COLUMNS.filter((k) => (parsed.chosen as unknown[]).includes(k)) : [];
+    if (columns.bbHolder === false && !chosen.includes('bbHolder')) chosen.push('bbHolder');
+    return { columns, density: DENSITIES.find((d) => d === parsed.density), chosen };
+  } catch { return null; }
+}
 
 /** Шаг 105: фильтр строки и сортировка экрана Offers — то, что уходит в адрес экрана и в обе выгрузки */
 // Шаг 170 (#35): `setup` — чего не хватает для включения (стратегии или границ)
@@ -44,13 +81,15 @@ export function offerQueryOfPath(part: string | null | undefined): OfferUiQuery 
 }
 /** Шаг 148 (#27): один сигнал конкуренции по умолчанию — держатель Buy Box; остальные колонки Buy Box — за «Columns» */
 const BUYBOX_DEFAULTS: Readonly<Record<(typeof BUYBOX_COLUMNS)[number], boolean>> = { bbHolder: true, bbPrice: false, bbGap: false, bbShare: false };
-/** Включена ли хоть одна колонка Buy Box — по выбору зрителя в браузере, а без выбора — по умолчанию (до первого ответа экрана) */
+/**
+ * Включена ли хоть одна колонка Buy Box — по выбору зрителя в браузере, а без выбора — по умолчанию (до первого ответа экрана). Шаг R5.2:
+ * держатель без выбора зрителя — тем же правилом ширины, что у таблицы
+ */
 export function storedBuyboxColumns(): boolean {
-  try {
-    const raw = globalThis.localStorage?.getItem(VIEW_KEY);
-    const parsed = raw ? (JSON.parse(raw) as { columns?: Partial<Record<OptionalColumn, boolean>> }) : null;
-    return BUYBOX_COLUMNS.some((k) => parsed?.columns?.[k] ?? BUYBOX_DEFAULTS[k]);
-  } catch { return BUYBOX_COLUMNS.some((k) => BUYBOX_DEFAULTS[k]); }
+  const v = storedView();
+  return BUYBOX_COLUMNS.some((k) => k === 'bbHolder' && !v?.chosen.includes('bbHolder')
+    ? holderByDefault(v?.density ?? 'STANDARD', widthAtLeast(BB_HOLDER_FROM_PX))
+    : v?.columns[k] ?? BUYBOX_DEFAULTS[k]);
 }
 /** Адрес экрана и запрос выгрузки: пустые поля не передаются */
 export function offerParams(q: OfferUiQuery, bb: boolean): Record<string, string> {
@@ -156,15 +195,13 @@ function defaultColumns(view: ProductListView): Record<OptionalColumn, boolean> 
 /** Выбор колонок и плотность — удобство одного зрителя: браузерное хранилище, без него — умолчания (шаг 79) */
 /** Шаг 175 (QA-A Testing 2.0, этап 4): компактные строки — постоянный стандарт; выбора плотности больше нет.
  *  Шаг 199 (#10, #22, утверждено): выбор плотности вернулся — Compact / Standard / Comfortable, по умолчанию Standard */
-function readView(view: ProductListView): { columns: Record<OptionalColumn, boolean>; density: Density } {
-  const fallback = { columns: defaultColumns(view), density: 'STANDARD' as Density };
-  try {
-    const raw = globalThis.localStorage?.getItem(VIEW_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as { columns?: Partial<Record<OptionalColumn, boolean>>; density?: string };
-    const density = DENSITIES.find((d) => d === parsed.density) ?? fallback.density;
-    return { columns: { ...fallback.columns, ...(parsed.columns ?? {}) }, density };
-  } catch { return fallback; }
+function readView(view: ProductListView): { columns: Record<OptionalColumn, boolean>; density: Density; chosen: OptionalColumn[] } {
+  const v = storedView();
+  return { columns: { ...defaultColumns(view), ...(v?.columns ?? {}) }, density: v?.density ?? 'STANDARD', chosen: v?.chosen ?? [] };
+}
+/** Шаг R5.2: колонки на экране — выбор зрителя, а держатель Buy Box без его выбора — по умолчанию для плотности и ширины окна */
+function shownColumns(v: ReturnType<typeof readView>, wideBb: boolean): Record<OptionalColumn, boolean> {
+  return v.chosen.includes('bbHolder') ? v.columns : { ...v.columns, bbHolder: holderByDefault(v.density, wideBb) };
 }
 
 /** Экран A: действующий пол — главная цифра, min_price — его составляющая (шаг 12, F) */
@@ -224,6 +261,13 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
     let raf = 0;
     const update = () => {
       raf = 0;
+      // Шаг R5.2 (вариант 2): идентификатор в канале в Standard — только когда таблица вместе с ним помещается в рамку целиком (ни прокрутки
+      // вбок, ни денег под закреплённой группой); иначе скрыт. Решает замер, а не порог: длина зависит от цвета, состояния и канала (ASIN,
+      // Walmart ID). Класс ставится до отрисовки кадра — мигания нет; порог для обычной строки Amazon — в спецификации R5.2
+      if (wrap && table.classList.contains('density-standard')) {
+        table.classList.remove('ref-hidden');
+        table.classList.toggle('ref-hidden', table.getBoundingClientRect().width > wrap.clientWidth + 0.5);
+      }
       table.style.setProperty('--pin-actions', `${last.getBoundingClientRect().width}px`);
       const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
       // Закреплена вбок — ячейка с заданным left или right (сверху закреплена вся шапка, шаг 182)
@@ -265,17 +309,22 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const f = p.filters;
   const [shown, setShown] = useState(() => readView(view));
   const [search, setSearch] = useState(offerQuery.q);
+  // Шаг R5.2 (вариант 2): держатель Buy Box в Standard без выбора зрителя — по ширине окна
+  const wideBb = useWidthAtLeast(BB_HOLDER_FROM_PX);
+  const col = shownColumns(shown, wideBb);
+  const bbOn = BUYBOX_COLUMNS.some((k) => col[k]);
   const update = (next: typeof shown) => {
     setShown(next);
     try { globalThis.localStorage?.setItem(VIEW_KEY, JSON.stringify(next)); } catch { /* без хранилища — до перезагрузки страницы */ }
-    const bb = BUYBOX_COLUMNS.some((k) => next.columns[k]);
-    if (bb !== BUYBOX_COLUMNS.some((k) => shown.columns[k])) onBuyboxColumns?.(bb);
-    // Сортировка по скрытой колонке не остаётся: продавец не видит, по чему упорядочено
-    const sorted = offerQuery.sort ? BUYBOX_COLUMNS.find((k) => SORT_OF[k] === offerQuery.sort!.key) : undefined;
-    if (sorted && !next.columns[sorted]) onOfferQuery?.({ ...offerQuery, sort: null });
+    // Зритель сам скрыл все колонки Buy Box — их данные больше не нужны
+    if (bbOn && !BUYBOX_COLUMNS.some((k) => shownColumns(next, wideBb)[k])) onBuyboxColumns?.(false);
   };
-  const col = shown.columns;
-  const bbOn = BUYBOX_COLUMNS.some((k) => col[k]);
+  // Данные Buy Box запрашиваются, как только видна хоть одна его колонка — после выбора зрителя, смены плотности или ширины окна. Скрытие
+  // держателя по ширине окна данных не отменяет: экран не перечитывается на каждом пересечении порога (и при мгновенной смене размера)
+  useEffect(() => { if (bbOn) onBuyboxColumns?.(true); }, [bbOn]);
+  // Сортировка по скрытой колонке не остаётся: продавец не видит, по чему упорядочено
+  const sortedHidden = offerQuery.sort ? BUYBOX_COLUMNS.some((k) => SORT_OF[k] === offerQuery.sort!.key && !col[k]) : false;
+  useEffect(() => { if (sortedHidden) onOfferQuery?.({ ...offerQuery, sort: null }); }, [sortedHidden]);
   // Шаг 193 (п. 4): «фильтр задан» — любое поле выборки, и Setup и Money (шаги 170–171): пустая выборка по ним — не пустое пространство
   const filtered = (['storefront', 'pricing', 'attention', 'setup', 'money', 'holder', 'q'] as const).some((k) => offerQuery[k] !== '');
   /** Заголовок колонки Buy Box — кнопка сортировки по всему каталогу: первое нажатие — по возрастанию, второе — по убыванию */
@@ -319,7 +368,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             <summary>{p.viewOptions.columns}</summary>
             <div className="menu">
               {OPTIONAL_COLUMNS.map((k) => (
-                <CheckField key={k} label={c[k]} checked={col[k]} onChange={(on) => update({ ...shown, columns: { ...col, [k]: on } })} />
+                <CheckField key={k} label={c[k]} checked={col[k]} onChange={(on) => update({ ...shown, columns: { ...col, [k]: on }, chosen: shown.chosen.includes(k) ? shown.chosen : [...shown.chosen, k] })} />
               ))}
             </div>
           </details>
