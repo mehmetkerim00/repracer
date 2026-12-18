@@ -6537,7 +6537,7 @@ test('step 213.2 (D-06, Product Owner 2026-12-15): Offers — no price, floor, m
     // («Unavailable for purchase on Amazon»); в мире смоука строки были уже, и деньги под закреплённой группой смоук не видел
     const widest = body.rows[0];
     if (widest) {
-      widest.unit = { ...widest.unit, name: 'Stainless steel kitchen scale with timer, small II', channelProductRef: 'B0DEMOUS05' };
+      widest.unit = { ...(widest.unit as Record<string, unknown>), name: 'Stainless steel kitchen scale with timer, small II', channelProductRef: 'B0DEMOUS05' };
       widest.health = { tone: 'stop', text: en.ui.channelNotes.notBuyable, more: [] };
     }
   };
@@ -6767,7 +6767,7 @@ test('step R1a (track R, spec 1.1–1.2): one type scale and one meaning per col
   const shadowLine = statusLineView({
     worldId: 'x', now: '2026-12-15T12:00:00.000Z', tenantStop: null, activeStops: 0, freshness: [],
     accounts: [{ channelAccountId: 'a1', channel: 'KAUFLAND', marketplaces: ['de'], authStatus: 'ACTIVE', writeMode: 'SHADOW' }],
-    attention: { any: 2, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } },
+    attention: { any: 2, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } },
   }, en);
   statusPatch = (body) => { body.mode = shadowLine.mode; body.attention = shadowLine.attention; body.accounts = shadowLine.accounts; body.summary = shadowLine.summary; };
   const engineScope = { status: 'ACTIVE', pricingMode: 'ENGINE', priceStop: null, channelDistrust: null, channelHalt: null, strategy: null } as unknown as Parameters<typeof enabledCell>[0];
@@ -6850,7 +6850,7 @@ test('step R1b (track R, spec 1.3, 1.6): one status line — an entry per channe
     ],
     freshness: [{ channelAccountId: 'a1', counted: 12, unread: 0, oldestAt: new Date(Date.parse(now) - 5 * 60_000).toISOString() },
       { channelAccountId: 'a2', counted: 8, unread: 0, oldestAt: new Date(Date.parse(now) - 7 * 60_000).toISOString() }],
-    attention: { any: 3, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 1 } },
+    attention: { any: 3, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 1, BELOW_BREAK_EVEN: 0 } },
   }, en);
   statusPatch = (body) => { Object.assign(body, line); };
   const shadowReason = describe({ code: 'WRITE_HELD_IN_SHADOW', params: {} }, en);

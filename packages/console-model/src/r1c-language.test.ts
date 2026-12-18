@@ -16,7 +16,7 @@ const en = messagesFor('en');
 test('step R1c (1.4, item 1): the Overview window is one line — «Last 24 hours · from <date, time> UTC−5», no note about an earlier visit', () => {
   const m = messagesFor('en', { timeZone: 'America/New_York' });
   const status = statusLineView({ worldId: 'w', now: '2026-12-15T17:00:00.000Z', tenantStop: null, activeStops: 0, accounts: [], freshness: [],
-    attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0 } } }, m);
+    attention: { any: 0, byReason: { NO_UNIT_COST: 0, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 0, NOT_BUYABLE: 0, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } } }, m);
   // Шаг R2: окно — выбранный период с его началом; у 24 часов — ровно строка спеки 1.4, п. 1
   const v = overviewView({ worldId: 'w', period: { preset: '24h' }, now: '2026-12-15T17:00:00.000Z', timeZone: 'America/New_York',
     range: { since: '2026-12-14T17:00:00.000Z', until: '2026-12-15T17:00:00.000Z' }, visit: null, status, checks: { checks: 0, byHour: [] },
