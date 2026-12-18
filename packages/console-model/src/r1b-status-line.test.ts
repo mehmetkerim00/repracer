@@ -53,7 +53,8 @@ test('step R1b: one attention plaque «N offers need you» leads to the filtered
   assert.deepEqual([some.text, some.tone, some.target.join('/')], ['5 offers need you', 'warn', 'products/attention/ANY']);
   assert.equal(statusLineView(input({ attention: { any: 1, byReason: { ...NONE.byReason, NO_UNIT_COST: 1 } } }), en).attention.text, '1 offer needs you');
   const none = statusLineView(input(), en).attention;
-  assert.deepEqual([none.text, none.tone], ['Nothing needs you', 'off']);
+  // Шаг R5.1 (п. 1): строка считает предложения — и ноль называет предложения
+  assert.deepEqual([none.text, none.tone], ['No offers need you', 'off']);
 });
 
 test('step R1b: a stop of the whole workspace leads the line; the accounts then show their data, not a mode that sends nothing anyway', () => {

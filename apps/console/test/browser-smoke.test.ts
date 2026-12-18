@@ -4253,7 +4253,8 @@ test('step 170 (#35): Shadow mode — a checklist per shadow account: stops and 
     const a = body.accounts[0]!;
     Object.assign(a, {
       channelAccountId: 'smoke-account', writeMode: 'SHADOW', canSwitch: false, headline: t.headline.blocks(1),
-      blocks: [{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, text: t.items.propertyUnknown('kaufland.de · Day boundary'), links: [{ label: '', target: ['shadow', 'properties'], count: null }] }],
+      // Шаг R5.1 (п. 2): пункт о свойстве витрины — одна фраза продавца, не ссылка (как его строит модель)
+      blocks: [{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, text: t.items.unknownProperty.DAY_BOUNDARY('kaufland.de'), links: [] }],
       advice: [{ code: 'OFFERS_OFF', cls: 'ADVISE', count: shown, text: t.items.noStrategy(shown), links: [{ label: '', target: ['products', 'filter', selection], count: shown }] }],
     });
   };
@@ -4282,13 +4283,11 @@ test('step 170 (#35): Shadow mode — a checklist per shadow account: stops and 
     }
     await b.setColorScheme('light');
     await b.setViewport(1440, 900);
-    // Пункт о свойстве витрины — к проверкам магазинов этого же экрана: блок «Good to know» раскрывается, проверки — в окне
+    // Шаг R5.1 (разбор владельца, п. 2; новое место): пункт о свойстве витрины говорит всё сам — текстом, а не ссылкой цвета ссылки
     await visit(`#/w/${world}/shadow`, `!!document.querySelector('.account-mode .readiness')`, 'shadow again');
-    await b.evaluate(`(() => { const d = document.querySelector('.store-checks')?.closest('details'); if (d) d.open = false; return true; })()`);
-    await b.evaluate(`(document.querySelector('.readiness-blocks li a').click(), true)`);
-    await waitFor(b, `location.hash.endsWith('/shadow/properties') && document.querySelector('.store-checks')?.closest('details')?.open === true`, 'the property item opens the store checks');
-    const top = await b.evaluate<number>(`document.querySelector('.store-checks').getBoundingClientRect().top`);
-    assert.ok(top >= 0 && top < 900, `the store checks are in view: ${top}`);
+    const property = await b.evaluate<{ text: string; links: number }>(`(() => { const li = document.querySelector('.readiness-blocks li[data-code="PROPERTY_UNKNOWN"]');
+      return { text: li.textContent.trim(), links: li.querySelectorAll('a').length }; })()`);
+    assert.deepEqual(property, { text: t.items.unknownProperty.DAY_BOUNDARY('kaufland.de'), links: 0 }, 'the property item is one sentence, not a link');
     // Пункт ведёт в свою выборку: Offers с витриной и автоценой из адреса, столько же строк, сколько число пункта
     await b.evaluate(`(document.querySelector('.readiness-advice li a').click(), true)`);
     await waitFor(b, `location.hash.includes('/products/filter/') && !!document.querySelector('table.products tbody tr')`, 'the item opens Offers');
@@ -7617,7 +7616,7 @@ test('step R5 (track R, Shadow mode and Stop pricing): what to do first, then th
   // Аккаунт синтетической тени смоук-мира — теневой с одним пунктом «Stops the switch» (как шаг 170): у карточки есть и чеклист, и форма
   readinessPatch = (body) => {
     Object.assign(body.accounts[0]!, { channelAccountId: 'smoke-account', writeMode: 'SHADOW', canSwitch: false, headline: en.ui.readiness.headline.blocks(1), advice: [],
-      blocks: [{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, text: en.ui.readiness.items.propertyUnknown('kaufland.de · Day boundary'), links: [{ label: '', target: ['shadow', 'properties'], count: null }] }] });
+      blocks: [{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, text: en.ui.readiness.items.unknownProperty.DAY_BOUNDARY('kaufland.de'), links: [] }] });
   };
   try {
     for (const width of [1440, 1012, 375]) {
@@ -7685,6 +7684,55 @@ test('step R5 (track R, Shadow mode and Stop pricing): what to do first, then th
   } finally {
     readinessPatch = null;
     stopPatch = null;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R5.1 (трек R, разбор владельца 2026-12-18, пп. 3 и 6). Форма начала отправки на Shadow mode: поле имени аккаунта пустое и без образца
+ * (имя набирает человек — подтверждение Р-170), кнопки «Copy» нет — вставка скопированного обходила бы подтверждение; блок «Stops the switch»
+ * стоит выше формы, и подсказка под кнопкой отсылает наверх — английскими кавычками “ ”. Аккаунт смоук-мира — теневой с одним пунктом
+ * «Stops the switch» (как шаги 170 и R5); на прежнем коде красный: в поле образец имени, кнопка «Copy», подсказка ««Stops the switch» below»
+ */
+test('step R5.1 (track R, Shadow mode): the account name field is empty, no «Copy» button; «Stops the switch» is above the form and the hint says above', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = euApi;
+  await b.setViewport(1440, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await b.waitText(en.ui.app.worlds);
+  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  await settled(b, 'first screen');
+  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+  const items = en.ui.readiness.items as Record<string, unknown> & { unknownProperty?: { DAY_BOUNDARY: (s: string) => string } };
+  readinessPatch = (body) => {
+    Object.assign(body.accounts[0]!, { channelAccountId: 'smoke-account', writeMode: 'SHADOW', canSwitch: false, headline: en.ui.readiness.headline.blocks(1), advice: [],
+      blocks: [{ code: 'PROPERTY_UNKNOWN', cls: 'BLOCKS', count: null, text: items.unknownProperty?.DAY_BOUNDARY('kaufland.de') ?? 'kaufland.de day boundary', links: [] }] });
+  };
+  const found: Record<string, unknown> = {};
+  try {
+    for (const width of [1440, 375]) {
+      await b.setViewport(width, 900);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/shadow`)}, true)`);
+      await settled(b, `${width}: shadow`);
+      await waitFor(b, `!!document.querySelector('.account-mode .live-card input') && !!document.querySelector('.account-mode .readiness')`, `${width}: the form and the checklist`);
+      const form = await b.evaluate<{ value: string; placeholder: string; buttons: string[]; hint: string; blocksTop: number; formTop: number; blocksHead: string }>(`(() => {
+        const card = document.querySelector('.account-mode .live-card'); const input = card.querySelector('input');
+        const head = [...document.querySelectorAll('.account-mode .readiness h4')][0];
+        return { value: input.value, placeholder: input.getAttribute('placeholder') ?? '', buttons: [...card.querySelectorAll('button')].map((x) => x.textContent.trim()),
+          hint: card.querySelector('.form-hint')?.textContent.trim() ?? '', blocksTop: head ? head.getBoundingClientRect().top + window.scrollY : -1,
+          formTop: card.getBoundingClientRect().top + window.scrollY, blocksHead: head?.textContent.trim() ?? '' }; })()`);
+      if (form.value !== '' || form.placeholder !== '') found[`${width}: the account name field is empty, no sample name`] = { value: form.value, placeholder: form.placeholder };
+      if (form.buttons.some((x) => /^(Copy|Copied)$/.test(x))) found[`${width}: no «Copy» button — pasting a copied name skips the confirmation`] = form.buttons;
+      if (form.blocksHead !== en.ui.readiness.blocksTitle || !(form.blocksTop < form.formTop)) found[`${width}: «${en.ui.readiness.blocksTitle}» above the form`] = form;
+      if (!/“Stops the switch” above/.test(form.hint) || /[«»]/.test(form.hint)) found[`${width}: the hint points up, in English quotes`] = form.hint;
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    readinessPatch = null;
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');

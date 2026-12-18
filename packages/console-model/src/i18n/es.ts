@@ -1133,7 +1133,7 @@ export const es: Messages = {
     },
     shadow: {
       /** Шаг 82: подпись графика в hero тени */
-      chartTitle: 'Decisiones por día', chartNote: (screen: string, tile: string) => `Las barras cuentan las entradas escritas en ${screen}; el recuadro ${tile} cuenta cada revisión, repeticiones incluidas.`, chartToday: 'Hoy', chartPartialDay: 'día incompleto',
+      chartToday: 'Hoy', chartPartialDay: 'día incompleto',
       /** Шаг 84: сводка экрана — списком «показатель — значение», оговорки — сноской под ним (смысл тот же, что у строк summary) */
       list: {
         period: 'Período', floorHeld: 'El precio quedó justo en el piso', floorHeldHint: 'lo decidió el piso; sin el piso habría bajado más',
@@ -1141,14 +1141,13 @@ export const es: Messages = {
         heldSplit: (all: number, prices: number, stock: number) => `${all}: precios ${prices}, inventario ${stock}`,
         budget: 'Habría usado el presupuesto externo de ediciones del canal', about: (n: number) => `aprox. ${n}`,
         budgetNote: 'Aproximado: el límite del día del sitio no está confirmado, así que el presupuesto no se puede repartir por día.',
-        savings: 'Diferencias de precios propuestos que retuvo su piso', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'evento' : 'eventos'}, ${skus} ${skus === 1 ? 'SKU único' : 'SKU únicos'}; un evento por cada retención`,
+        savings: 'Diferencias de precios propuestos que retuvo su piso', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'rebaja bloqueada' : 'rebajas bloqueadas'}, ${skus} SKU; cada rebaja bloqueada cuenta una vez, aunque haya durado varias revisiones`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
-      stats: { decisions: 'Decisiones', decisionsSub: 'veces que el motor revisó precios', changes: 'El precio cambiaría', changesSub: 'veces que el precio se habría movido', held: 'Retenido', heldOne: 'Cambiaría — retenido', heldOneSub: 'cambios de precio que el modo sombra no envió a su tienda', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'decisión de precio aprobada' : 'decisiones de precio aprobadas'} en el mismo periodo`, heldSub: 'cambios de precio que NO enviamos a su tienda', savings: 'Bajadas de precio que evitó su piso', notForecast: 'no es ganancia realizada',
+      stats: { changes: 'El precio cambiaría', changesSub: 'veces que el precio se habría movido', held: 'Retenido', heldOne: 'Cambiaría — retenido', heldOneSub: 'cambios de precio que el modo sombra no envió a su tienda', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'decisión de precio aprobada' : 'decisiones de precio aprobadas'} en el mismo periodo`, heldSub: 'cambios de precio que NO enviamos a su tienda', savings: 'Bajadas de precio que evitó su piso', notForecast: 'no es ganancia realizada',
         caption: (phrase: string) => `Cifras ${phrase}. Haga clic en una cifra para abrir la lista de la que se contó.`,
-        savingsSub: (events: number, skus: number) => `en diferencias de precios propuestos · ${events} ${events === 1 ? 'evento' : 'eventos'} · ${skus} ${skus === 1 ? 'SKU único' : 'SKU únicos'}; no es ganancia realizada` },
+        savingsSub: (events: number, skus: number) => `en diferencias de precios propuestos · ${events} ${events === 1 ? 'rebaja bloqueada' : 'rebajas bloqueadas'} en ${skus} SKU; no es ganancia realizada` },
       // Шаг 96 (Б13, Б16, В21): копирование имени аккаунта, вид удержанного, сворачиваемые блоки
-      copy: 'Copiar', copied: 'Copiado', copyHint: 'Copie el nombre de la cuenta y péguelo en el campo.',
       kinds: { PRICE: 'precio', QUANTITY: 'inventario' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Cada cambio retenido, uno por uno (${n})`,
       moreTitle: 'Información útil',
@@ -1510,7 +1509,7 @@ export const es: Messages = {
         unread: (account: string, n: number) => `${n} ${n === 1 ? 'oferta' : 'ofertas'} en ${account} aún no tienen lectura de la competencia. Los precios que siguen a la competencia empiezan tras la primera lectura; los precios fijos y por margen no se ven afectados. Si tarda más de una hora, revise la cuenta del canal en Channels.`,
       },
       channelsLine: (text: string, level: string) => `Datos de la competencia: ${text} — ${level}`,
-      nothing: 'Nada le espera',
+      nothing: 'Ninguna oferta le espera',
       attention: (n: number) => (n === 1 ? '1 oferta le espera' : `${n} ofertas le esperan`),
       accountShadow: 'Modo sombra · no se envía nada',
       dataAge: (age: string) => `datos · hace ${age}`,
@@ -1569,7 +1568,8 @@ export const es: Messages = {
       changedShadow: (period: string) => `Decisiones ${period}, por causa: calculadas en modo sombra; no se envió nada a su tienda.`,
       changedLive: (period: string) => `Decisiones ${period}, por causa.`,
       counted: (decisions: number, offers: number) => `${decisions} ${decisions === 1 ? 'decisión' : 'decisiones'} en ${offers} ${offers === 1 ? 'oferta' : 'ofertas'}`,
-      causes: { STOPS: 'Paradas y pausas', DATA_QUALITY: 'Calidad de los datos', FLOOR_HOLDS: 'Retenciones del precio mínimo', STRATEGY_CHANGE: 'Cambio de estrategia', COST_CHANGE: 'Costo unitario y comisiones', COMPETITORS: 'Competencia', OTHER: 'Revisiones programadas y otras' },
+      floorHoldsNote: 'Revisiones de precio en las que su piso fijó o mantuvo el precio, subidas al piso incluidas; «Su precio mínimo bloqueó» cuenta cada rebaja bloqueada una vez, aunque haya durado varias revisiones.',
+      causes: { STOPS: 'Paradas y pausas', DATA_QUALITY: 'Calidad de los datos', FLOOR_HOLDS: 'Decidido por su piso', STRATEGY_CHANGE: 'Cambio de estrategia', COST_CHANGE: 'Costo unitario y comisiones', COMPETITORS: 'Competencia', OTHER: 'Revisiones programadas y otras' },
       noChanges: (period: string) => `No se registró ninguna decisión ${period}.`,
       risk: {
         dangerous: (n: number) => `${n === 1 ? '1 propuesta peligrosa fue detenida' : `${n} propuestas peligrosas fueron detenidas`} por sus límites (más del 10 % más allá de un límite)`,
@@ -1589,7 +1589,7 @@ export const es: Messages = {
         ready: 'Nada impide enviar precios y no hay nada que corregir antes.',
       },
       badge: { blocks: 'Todavía no', advice: 'Listo, con consejos', ready: 'Listo' },
-      switchBlocked: 'No disponible: el cambio se rechazaría; vea «Impide el cambio» abajo.',
+      switchBlocked: 'No disponible: el cambio se rechazaría; vea «Impide el cambio» arriba.',
       blocksTitle: 'Impide el cambio', adviceTitle: 'Conviene corregir antes: el cambio no lo espera',
       fine: (list: string) => `Revisado y correcto: ${list}.`,
       storefrontCount: (storefront: string, n: number) => `${storefront}: ${n}`,
@@ -1599,7 +1599,12 @@ export const es: Messages = {
         liveWritesForbidden: 'Este entorno nunca envía precios a un canal; el modo sombra sigue funcionando aquí.',
         revoked: 'Se revocó el acceso al canal: vuelva a conectarlo.',
         noAccess: 'Aún no tenemos acceso al canal: termine de conectarlo.',
-        propertyUnknown: (list: string) => `Aún no conocemos ${list}. No necesita hacer nada: lo confirmamos nosotros o el canal.`,
+        unknownProperty: {
+          DAY_BOUNDARY: (storefront: string) => `Estamos confirmando cómo ${storefront} asigna días a su historial de precios, normalmente justo después de su primera semana en modo sombra; no tiene que hacer nada.`,
+          PRICE_TAX_BASIS: (storefront: string) => `Estamos confirmando si los precios de ${storefront} incluyen impuestos; no tiene que hacer nada.`,
+          QUANTITY_SCOPE: (storefront: string) => `Estamos confirmando si una cifra de stock en ${storefront} cubre una tienda o toda la región; no tiene que hacer nada.`,
+          other: (storefront: string) => `Estamos confirmando un detalle de ${storefront}; no tiene que hacer nada.`,
+        },
         boundsUnread: (n: number) => `${n === 1 ? '1 oferta activada tiene' : `${n} ofertas activadas tienen`} límites de precio mín./máx. de Amazon que no podemos leer: desactive su precio automático o quite los límites en Seller Central.`,
         offersOff: (n: number, total: number) => `${n} de ${total} ofertas están desactivadas: la prueba no les calcula precio.`,
         noUnitCost: (n: number) => `${n === 1 ? '1 oferta no tiene' : `${n} ofertas no tienen`} costo unitario o comisiones: no se pueden activar.`,
@@ -1709,7 +1714,7 @@ export const es: Messages = {
       backTo: (screen: string) => `← ${screen}`,
       meta: (unit: string, _id: string, when: string) => `${unit} · ${when}`,
       dangerousBadge: 'cambio peligroso', limitNote: (text: string) => `No se puede explicar más: ${text}`,
-      status: { OK: 'superado', STOP: 'detenido', WARN: 'con observaciones', SKIPPED: 'no necesario', UNKNOWN: 'sin datos' },
+      status: { OK: 'superado', STOP: 'detenido', WARN: 'con observaciones', SKIPPED: 'no necesario', UNKNOWN: 'sin datos', SHADOW: 'retenido · sombra' },
       marks: { PASS: '✓ superado', FAIL: '✗ fallido', SKIPPED: '– omitido', NOT_RUN: '· no revisado', INFO: '•' },
       titles: { SNAPSHOT: 'Datos de la competencia', SANITY: 'Revisión de datos', ANCHORS: 'Comprobaciones de coherencia', STRATEGY: 'Estrategia', GATE: 'Controles de seguridad', WRITE_SHADOW: 'No enviado (modo sombra)', WRITE: 'Envío a su tienda', CHANNEL: 'Confirmación del canal' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число

@@ -173,7 +173,13 @@ test('Р-172: у amazon.com не известна граница суток — 
   assert.equal(unknown[0]!.question, 'A-03', 'вопрос назван кодом');
   // Шаг 69 [Р-204]: граница суток закрывается неделей тени и проверкой команды платформы худшим окном — экран называет процесс
   assert.match(unknown[0]!.closesByText, /usually settled within a week of shadow mode/, 'закрывает его неделя тени и проверка команды платформы');
-  assert.ok(screen.body.liveBlockedText !== null, 'экран говорит про закрытый бой ДО нажатия кнопки');
+  // Шаг R5.1 (разбор владельца, п. 2; новое место): закрытый бой ДО нажатия называет чеклист готовности аккаунта в тени — одной фразой
+  // продавца и только он; плашка над формой его не повторяет, кнопка неактивна
+  const ready = await call<{ accounts: Array<{ channelAccountId: string; canSwitch: boolean; blocks: Array<{ code: string; text: string; links: unknown[] }> }> }>('чеклист готовности', 'GET', api('readiness'));
+  const readyAccount = ready.body.accounts.find((a) => a.channelAccountId === world.seeded.channelAccountId);
+  assert.ok(readyAccount && !readyAccount.canSwitch && readyAccount.blocks.some((x) => x.code === 'PROPERTY_UNKNOWN' && x.text.includes('amazon.com') && !x.text.includes('·') && x.links.length === 0),
+    `экран говорит про закрытый бой ДО нажатия кнопки: ${JSON.stringify(readyAccount)}`);
+  assert.equal(screen.body.liveBlockedText, null, 'один раз: плашка над формой чеклист не повторяет');
 
   // Включение боя владельцем со вторым фактором и верным подтверждением — отказ по свойству витрины
   const { rows: [acc] } = await observer.query(`SELECT external_account_id FROM tenant_data.channel_account WHERE channel_account_id = $1`, [world.seeded.channelAccountId]);

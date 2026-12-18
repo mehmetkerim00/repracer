@@ -21,7 +21,8 @@ import { channelOf, gap, scopeById, unitOf, uniqueGaps, type ConsoleDecision, ty
  * Значения из данных канала в слепке не хранятся — шаг показывает пометку и срок ссылки на полный снимок.
  */
 
-export type StepStatus = 'OK' | 'STOP' | 'WARN' | 'SKIPPED' | 'UNKNOWN';
+/** Шаг R5.1 (разбор владельца, п. 5): SHADOW — запись удержана тенью: нейтрально, не «замечание» (тень — не внимание, спека 1.2) */
+export type StepStatus = 'OK' | 'STOP' | 'WARN' | 'SKIPPED' | 'UNKNOWN' | 'SHADOW';
 export type ItemOutcome = 'PASS' | 'FAIL' | 'SKIPPED' | 'NOT_RUN' | 'INFO';
 export type TraceStepKey = 'SNAPSHOT' | 'SANITY' | 'ANCHORS' | 'STRATEGY' | 'GATE' | 'WRITE' | 'CHANNEL';
 
@@ -578,8 +579,9 @@ function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messa
     if (w.endReason) items.push({ label: t.endReason, outcome: 'INFO', reason: describe({ code: w.endReason, params: w.endParams }, m) });
   }
   const last = writes[writes.length - 1]!;
-  // Шаг 77: удержанное тенью — янтарным (тень — внимание, а не отказ), как пилюля режима на экране тени
+  // Шаг R5.1 (спека 1.2): удержанное тенью — нейтральным «held · shadow», как пилюля режима; рамки Amazon при удержании — по-прежнему замечание
   const st: StepStatus = (last.status === 'APPLIED' || last.status === 'ACCEPTED') && !boundsHeld ? 'OK'
+    : last.status === 'SHADOW_HELD' && !boundsHeld ? 'SHADOW'
     : ['PENDING', 'DISPATCHED', 'FAILED', 'SUPERSEDED', 'SHADOW_HELD', 'APPLIED', 'ACCEPTED'].includes(last.status) ? 'WARN' : 'STOP';
   const summary = last.status === 'SHADOW_HELD' ? storeMinor !== null ? t.shadowStore(money(storeMinor)) : t.shadowStoreUnknown : `${money(last.amountMinor)}: ${status(last.status)}`;
   return { key: 'WRITE', title: t.titles.WRITE, status: st, summary, items, gaps: [] };

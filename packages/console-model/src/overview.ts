@@ -38,6 +38,8 @@ export interface OverviewLine {
 export interface OverviewCauseGroup extends OverviewLine {
   cause: DecisionCause;
   title: string;
+  /** Шаг R5.1: пояснение строки — у «пола» оно называет разницу с карточкой «Your floor blocked» (решения против эпизодов удержания) */
+  note: string | null;
   decisions: number;
   offers: number;
 }
@@ -147,7 +149,7 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
   const groups = DECISION_CAUSES.flatMap((cause): OverviewCauseGroup[] => {
     const c = input.causes.find((x) => x.cause === cause);
     if (!c || c.decisions === 0) return [];
-    return [{ cause, title: t.causes[cause], decisions: c.decisions, offers: c.offers, text: t.counted(c.decisions, c.offers), count: c.decisions,
+    return [{ cause, title: t.causes[cause], note: cause === 'FLOOR_HOLDS' ? t.floorHoldsNote : null, decisions: c.decisions, offers: c.offers, text: t.counted(c.decisions, c.offers), count: c.decisions,
       tone: cause === 'STOPS' || cause === 'DATA_QUALITY' ? 'warn' : 'off', target: ['feed', 'decisions', window, cause] }];
   });
   const total = groups.reduce((n, g) => n + g.decisions, 0);

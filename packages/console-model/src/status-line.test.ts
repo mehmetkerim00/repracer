@@ -88,7 +88,7 @@ test('step 191 (E3, B1): stale data is not a stop — its own tone and label; no
 
 test('step 146: «needs attention» — offers with at least one reason, every reason with its count and its own filtered list; zero says so quietly', () => {
   const zero = statusLineView(input(), en).attention;
-  assert.deepEqual([zero.count, zero.text, zero.tone, zero.reasons.length], [0, 'Nothing needs you', 'off', 0]);
+  assert.deepEqual([zero.count, zero.text, zero.tone, zero.reasons.length], [0, 'No offers need you', 'off', 0]);
   const a = statusLineView(input({ attention: { any: 5, byReason: { NO_UNIT_COST: 2, AUTOMATED_PRICING: 0, CHANNEL_BOUNDS: 2, NOT_BUYABLE: 1, TURNED_OFF: 0, BELOW_BREAK_EVEN: 0 } } }), en).attention;
   assert.deepEqual([a.count, a.text, a.tone, a.target.join('/')], [5, '5 offers need you', 'warn', 'products/attention/ANY']);
   assert.deepEqual(a.reasons.map((r) => [r.code, r.count, r.text, r.target.join('/')]), [

@@ -105,7 +105,7 @@ test('step R2: «What changed and why» — price checks per day for 7 days, the
   // Неделя в поясе пространства задевает 8 суток: первые и последние неполные — тем же правилом, что график тени (шаги 96, 97.4)
   assert.equal(v.changed.chart?.points.length, 8, 'a bar per local day the week touches');
   assert.equal(v.changed.chart?.points.reduce((n, p) => n + p.value, 0), 47, 'the chart counts the checks of the window');
-  assert.deepEqual(v.changed.groups.map((g) => [g.title, g.text]), [['Floor holds', '17 decisions on 11 offers'], ['Competitors', '131 decisions on 12 offers']]);
+  assert.deepEqual(v.changed.groups.map((g) => [g.title, g.text]), [['Set by your floor', '17 decisions on 11 offers'], ['Competitors', '131 decisions on 12 offers']]);
   assert.deepEqual([v.changed.risk.title, v.changed.risk.none], ['Risky proposals or stale data', 'none']);
   assert.equal(overviewView(input({ period: { preset: 'today' } }), m).changed.chart, null, 'no one-bar chart for today');
   const risky = overviewView(input({ dangerous: 2 }), m);

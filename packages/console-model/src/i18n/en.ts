@@ -1141,7 +1141,7 @@ export const en = {
     },
     shadow: {
       /** Шаг 82: подпись графика в hero тени */
-      chartTitle: 'Decisions per day', chartNote: (screen: string, tile: string) => `The bars count the entries written to ${screen}; the ${tile} tile counts every check, repeats included.`, chartToday: 'Today', chartPartialDay: 'partial day',
+      chartToday: 'Today', chartPartialDay: 'partial day',
       /** Шаг 84: сводка экрана — списком «показатель — значение», оговорки — сноской под ним (смысл тот же, что у строк summary) */
       list: {
         period: 'Period', floorHeld: 'Price landed exactly on the floor', floorHeldHint: 'the floor decided it, and without the floor it would have gone lower',
@@ -1150,15 +1150,14 @@ export const en = {
         budget: 'Would have used the external edit budget of the channel', about: (n: number) => `about ${n}`,
         budgetNote: 'Approximate: the day boundary of the storefront is not confirmed, so the budget cannot be split by day.',
         // Шаг 144 (аудит UX, 1.2–1.3): событие — одно удержание (эпизод); сумма — разница предложенных цен, не прибыль
-        savings: 'Proposed price differences held by your floor', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'event' : 'events'}, ${skus} unique ${skus === 1 ? 'SKU' : 'SKUs'} — one event per hold`,
+        savings: 'Proposed price differences held by your floor', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'cut' : 'cuts'} blocked, ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} — each blocked cut counted once, however many checks it took`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
-      stats: { decisions: 'Decisions', decisionsSub: 'times the engine checked prices', changes: 'Price would change', changesSub: 'times the price would have moved', held: 'Held back', heldOne: 'Would change — held back', heldOneSub: 'price changes shadow mode did not send to your store', heldOneDiffers: (n: number) => `${n} approved price ${n === 1 ? 'decision' : 'decisions'} in the same period`, heldSub: 'price changes we did NOT send to your store', savings: 'Price reductions your floor prevented', notForecast: 'not realized profit',
+      stats: { changes: 'Price would change', changesSub: 'times the price would have moved', held: 'Held back', heldOne: 'Would change — held back', heldOneSub: 'price changes shadow mode did not send to your store', heldOneDiffers: (n: number) => `${n} approved price ${n === 1 ? 'decision' : 'decisions'} in the same period`, heldSub: 'price changes we did NOT send to your store', savings: 'Price reductions your floor prevented', notForecast: 'not realized profit',
         // Шаг 145 (аудит UX, 1.2): период у чисел, и что число — ссылка на свою выборку
         caption: (phrase: string) => `Counts ${phrase}. Click a number to open the list it was counted from.`,
-        savingsSub: (events: number, skus: number) => `in proposed price differences · ${events} ${events === 1 ? 'event' : 'events'} · ${skus} unique ${skus === 1 ? 'SKU' : 'SKUs'} — not realized profit` },
+        savingsSub: (events: number, skus: number) => `in proposed price differences · ${events} ${events === 1 ? 'cut' : 'cuts'} blocked on ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} — not realized profit` },
       // Шаг 96 (Б13, Б16, В21): копирование имени аккаунта, вид удержанного, сворачиваемые блоки
-      copy: 'Copy', copied: 'Copied', copyHint: 'Copy the account name, then paste it into the field.',
       kinds: { PRICE: 'price', QUANTITY: 'stock' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Every held change, one by one (${n})`,
       moreTitle: 'Good to know',
@@ -1438,7 +1437,7 @@ export const en = {
       whatToDo: 'What to do',
       /** Шаг 174: что делать у причин внимания без заметки канала — пункт Health */
       healthNoUnitCost: 'Type the unit cost and fees of this offer on its page, or import them for many offers on Costs & floors.', healthNoUnitCostLink: 'Enter unit cost and fees',
-      healthTurnedOff: 'A person turned off automatic pricing for this offer. To let TMPrice price it again, choose «Enable» in the Status column.',
+      healthTurnedOff: 'A person turned off automatic pricing for this offer. To let TMPrice price it again, choose “Enable” in the Status column.',
       // Шаг 216: цена ниже безубыточности — причина строки состояния и пункт Health; ссылка — на страницу пола предложения
       healthBelowBreakEven: 'Each sale at this price loses money — it is below your unit cost and fees. TMPrice does not set prices below break-even; check the unit cost and the price on the offer page.', healthBelowBreakEvenLink: 'See the floor',
       unpublishedWhatToDo: (elsewhere: string | null) => `Walmart hides this offer because the same product is cheaper elsewhere${elsewhere ? ` (${elsewhere})` : ''}. To show it again, bring the walmart.com price close to that price — only if your floor allows. TMPrice never changes the price for this on its own.`,
@@ -1525,7 +1524,8 @@ export const en = {
       },
       channelsLine: (text: string, level: string) => `Competitor data: ${text} — ${level}`,
       // Шаг R1b (трек R, спека 1.3): одна плашка внимания — «N … need you →»; запись аккаунта — режим и возраст данных
-      nothing: 'Nothing needs you',
+      // Шаг R5.1 (разбор владельца, п. 1): строка считает предложения — и ноль говорит о предложениях, а не «ничего не нужно»
+      nothing: 'No offers need you',
       attention: (n: number) => (n === 1 ? '1 offer needs you' : `${n} offers need you`),
       accountShadow: 'Shadow mode · nothing is sent',
       dataAge: (age: string) => `data · ${age} old`,
@@ -1586,7 +1586,9 @@ export const en = {
       changedShadow: (period: string) => `Decisions ${period}, by cause — calculated in shadow mode; nothing was sent to your store.`,
       changedLive: (period: string) => `Decisions ${period}, by cause.`,
       counted: (decisions: number, offers: number) => `${decisions} ${decisions === 1 ? 'decision' : 'decisions'} on ${offers} ${offers === 1 ? 'offer' : 'offers'}`,
-      causes: { STOPS: 'Stops and pauses', DATA_QUALITY: 'Data quality', FLOOR_HOLDS: 'Floor holds', STRATEGY_CHANGE: 'Strategy change', COST_CHANGE: 'Unit cost and fees', COMPETITORS: 'Competitors', OTHER: 'Scheduled checks and other' },
+      // Шаг R5.1 (разбор владельца, п. 4): решения причины «пол» и удержания карточки — разные числа; строка называет разницу
+      floorHoldsNote: 'Price checks where your floor set or kept the price, raises to the floor included; “Your floor blocked” counts each blocked cut once, however many checks it took.',
+      causes: { STOPS: 'Stops and pauses', DATA_QUALITY: 'Data quality', FLOOR_HOLDS: 'Set by your floor', STRATEGY_CHANGE: 'Strategy change', COST_CHANGE: 'Unit cost and fees', COMPETITORS: 'Competitors', OTHER: 'Scheduled checks and other' },
       noChanges: (period: string) => `No decision was recorded ${period}.`,
       risk: {
         dangerous: (n: number) => `${n === 1 ? '1 dangerous proposal was' : `${n} dangerous proposals were`} stopped by your bounds (more than 10% beyond a bound)`,
@@ -1606,7 +1608,7 @@ export const en = {
         ready: 'Nothing stops sending prices, and nothing is worth fixing first.',
       },
       badge: { blocks: 'Not yet', advice: 'Ready, with advice', ready: 'Ready' },
-      switchBlocked: 'Unavailable: the switch would be refused — see «Stops the switch» below.',
+      switchBlocked: 'Unavailable: the switch would be refused — see “Stops the switch” above.',
       blocksTitle: 'Stops the switch', adviceTitle: 'Worth fixing first — the switch does not wait for it',
       fine: (list: string) => `Checked and fine: ${list}.`,
       storefrontCount: (storefront: string, n: number) => `${storefront}: ${n}`,
@@ -1616,7 +1618,13 @@ export const en = {
         liveWritesForbidden: 'This environment never sends prices to a channel; the shadow keeps working here.',
         revoked: 'Access to the channel was revoked — connect it again.',
         noAccess: 'We have no access to the channel yet — finish connecting it.',
-        propertyUnknown: (list: string) => `We do not know ${list} yet. Nothing is needed from you: it is confirmed on our side or by the channel.`,
+        // Шаг R5.1 (разбор владельца, п. 2): одна фраза продавца на свойство — что это значит для него и что от него ничего не нужно [Р-204]
+        unknownProperty: {
+          DAY_BOUNDARY: (storefront: string) => `We’re confirming how ${storefront} dates your price history, usually right after your first week in shadow mode — nothing is needed from you.`,
+          PRICE_TAX_BASIS: (storefront: string) => `We’re confirming whether ${storefront} prices include tax — nothing is needed from you.`,
+          QUANTITY_SCOPE: (storefront: string) => `We’re confirming whether one stock number on ${storefront} covers one store or the whole region — nothing is needed from you.`,
+          other: (storefront: string) => `We’re confirming one detail of ${storefront} — nothing is needed from you.`,
+        },
         boundsUnread: (n: number) => `${n === 1 ? '1 offer that is on has' : `${n} offers that are on have`} Amazon price limits (Min/Max) we cannot read — turn their automatic pricing off or remove the bounds in Seller Central.`,
         offersOff: (n: number, total: number) => `${n} of ${total} offers are off — the trial does not price them.`,
         noUnitCost: (n: number) => `${n === 1 ? '1 offer is' : `${n} offers are`} missing cost or fees — they cannot be switched on.`,
@@ -1727,7 +1735,7 @@ export const en = {
       backTo: (screen: string) => `← ${screen}`,
       meta: (unit: string, _id: string, when: string) => `${unit} · ${when}`,
       dangerousBadge: 'dangerous change', limitNote: (text: string) => `Cannot be explained further: ${text}`,
-      status: { OK: 'passed', STOP: 'stopped', WARN: 'with remarks', SKIPPED: 'not needed', UNKNOWN: 'no data' },
+      status: { OK: 'passed', STOP: 'stopped', WARN: 'with remarks', SKIPPED: 'not needed', UNKNOWN: 'no data', SHADOW: 'held · shadow' },
       marks: { PASS: '✓ passed', FAIL: '✗ failed', SKIPPED: '– skipped', NOT_RUN: '· not checked', INFO: '•' },
       titles: { SNAPSHOT: 'Competitor snapshot', SANITY: 'Data checks', ANCHORS: 'Sanity checks', STRATEGY: 'Strategy', GATE: 'Safety checks', WRITE_SHADOW: 'Not sent (shadow mode)', WRITE: 'Sending to your store', CHANNEL: 'Channel confirmation' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число
@@ -2275,8 +2283,8 @@ export const en = {
       column: 'Select', pick: (label: string) => `Select ${label}`,
       // Шаг 210: галочка строки, которую решает ответ сервера о выборе, пока ответа нет
       waiting: 'Checking whether this offer is selected…',
-      limit: (max: number) => `You can tick up to ${max} offers by hand. For more, filter the list and use «Select all matching».`,
-      bad: (max: number) => `The selection could not be read: tick up to ${max} offers by hand, or filter the list and use «Select all matching». Nothing was changed.`,
+      limit: (max: number) => `You can tick up to ${max} offers by hand. For more, filter the list and use “Select all matching”.`,
+      bad: (max: number) => `The selection could not be read: tick up to ${max} offers by hand, or filter the list and use “Select all matching”. Nothing was changed.`,
       planAll: (n: number) => `Every offer in this edit (${n})`,
     },
     boundsEdit: {

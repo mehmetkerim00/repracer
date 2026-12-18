@@ -1133,7 +1133,7 @@ export const fr: Messages = {
     },
     shadow: {
       /** Шаг 82: подпись графика в hero тени */
-      chartTitle: 'Décisions par jour', chartNote: (screen: string, tile: string) => `Les barres comptent les entrées écrites dans ${screen} ; la tuile ${tile} compte chaque vérification, répétitions comprises.`, chartToday: 'Aujourd’hui', chartPartialDay: 'journée partielle',
+      chartToday: 'Aujourd’hui', chartPartialDay: 'journée partielle',
       /** Шаг 84: сводка экрана — списком «показатель — значение», оговорки — сноской под ним (смысл тот же, что у строк summary) */
       list: {
         period: 'Période', floorHeld: 'Prix arrivé exactement au plancher', floorHeldHint: 'le plancher a décidé, et sans lui le prix serait descendu plus bas',
@@ -1141,14 +1141,13 @@ export const fr: Messages = {
         heldSplit: (all: number, prices: number, stock: number) => `${all} — prix ${prices}, stock ${stock}`,
         budget: 'Aurait consommé le budget de modifications externe du canal', about: (n: number) => `environ ${n}`,
         budgetNote: 'Approximatif : la limite de journée du site n’est pas confirmée ; le budget ne peut donc pas être réparti par jour.',
-        savings: 'Écarts de prix proposés retenus par votre plancher', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'événement' : 'événements'}, ${skus} ${skus === 1 ? 'SKU unique' : 'SKU uniques'} — un événement par maintien`,
+        savings: 'Écarts de prix proposés retenus par votre plancher', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'baisse bloquée' : 'baisses bloquées'}, ${skus} SKU — chaque baisse bloquée comptée une fois, quel que soit le nombre de vérifications`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
-      stats: { decisions: 'Décisions', decisionsSub: 'fois où le moteur a vérifié les prix', changes: 'Le prix aurait changé', changesSub: 'fois où le prix aurait bougé', held: 'Retenu', heldOne: 'Aurait changé — retenu', heldOneSub: 'changements de prix que le mode fantôme n’a pas envoyés à votre boutique', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'décision de prix approuvée' : 'décisions de prix approuvées'} sur la même période`, heldSub: 'changements de prix que nous n’avons PAS envoyés à votre boutique', savings: 'Baisses de prix évitées par votre plancher', notForecast: 'pas un bénéfice réalisé',
+      stats: { changes: 'Le prix aurait changé', changesSub: 'fois où le prix aurait bougé', held: 'Retenu', heldOne: 'Aurait changé — retenu', heldOneSub: 'changements de prix que le mode fantôme n’a pas envoyés à votre boutique', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'décision de prix approuvée' : 'décisions de prix approuvées'} sur la même période`, heldSub: 'changements de prix que nous n’avons PAS envoyés à votre boutique', savings: 'Baisses de prix évitées par votre plancher', notForecast: 'pas un bénéfice réalisé',
         caption: (phrase: string) => `Chiffres ${phrase}. Cliquez sur un chiffre pour ouvrir la liste dont il est tiré.`,
-        savingsSub: (events: number, skus: number) => `en écarts de prix proposés · ${events} ${events === 1 ? 'événement' : 'événements'} · ${skus} ${skus === 1 ? 'SKU unique' : 'SKU uniques'} — pas un bénéfice réalisé` },
+        savingsSub: (events: number, skus: number) => `en écarts de prix proposés · ${events} ${events === 1 ? 'baisse bloquée' : 'baisses bloquées'} sur ${skus} SKU — pas un bénéfice réalisé` },
       // Шаг 96 (Б13, Б16, В21): копирование имени аккаунта, вид удержанного, сворачиваемые блоки
-      copy: 'Copier', copied: 'Copié', copyHint: 'Copiez le nom du compte, puis collez-le dans le champ.',
       kinds: { PRICE: 'prix', QUANTITY: 'stock' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Chaque changement retenu, un par un (${n})`,
       moreTitle: 'Bon à savoir',
@@ -1510,7 +1509,7 @@ export const fr: Messages = {
         unread: (account: string, n: number) => `${n} ${n === 1 ? 'offre' : 'offres'} sur ${account} n’ont pas encore de lecture de la concurrence. Les prix qui suivent la concurrence démarrent après la première lecture ; les prix fixes et par marge ne sont pas concernés. Si cela dure plus d’une heure, vérifiez le compte du canal dans Channels.`,
       },
       channelsLine: (text: string, level: string) => `Données de la concurrence : ${text} — ${level}`,
-      nothing: 'Rien ne vous attend',
+      nothing: 'Aucune offre ne vous attend',
       attention: (n: number) => (n === 1 ? '1 offre vous attend' : `${n} offres vous attendent`),
       accountShadow: 'Mode fantôme · rien n’est envoyé',
       dataAge: (age: string) => `données · il y a ${age}`,
@@ -1569,7 +1568,8 @@ export const fr: Messages = {
       changedShadow: (period: string) => `Décisions ${period}, par cause — calculées en mode fantôme ; rien n’a été envoyé à votre boutique.`,
       changedLive: (period: string) => `Décisions ${period}, par cause.`,
       counted: (decisions: number, offers: number) => `${decisions} ${decisions === 1 ? 'décision' : 'décisions'} sur ${offers} ${offers === 1 ? 'offre' : 'offres'}`,
-      causes: { STOPS: 'Arrêts et pauses', DATA_QUALITY: 'Qualité des données', FLOOR_HOLDS: 'Prix plancher tenu', STRATEGY_CHANGE: 'Changement de stratégie', COST_CHANGE: 'Coût unitaire et frais', COMPETITORS: 'Concurrence', OTHER: 'Vérifications planifiées et autres' },
+      floorHoldsNote: 'Vérifications de prix où votre plancher a fixé ou maintenu le prix, hausses jusqu’au plancher comprises ; « Votre plancher a bloqué » compte chaque baisse bloquée une fois, quel que soit le nombre de vérifications.',
+      causes: { STOPS: 'Arrêts et pauses', DATA_QUALITY: 'Qualité des données', FLOOR_HOLDS: 'Fixé par votre plancher', STRATEGY_CHANGE: 'Changement de stratégie', COST_CHANGE: 'Coût unitaire et frais', COMPETITORS: 'Concurrence', OTHER: 'Vérifications planifiées et autres' },
       noChanges: (period: string) => `Aucune décision n’a été enregistrée ${period}.`,
       risk: {
         dangerous: (n: number) => `${n === 1 ? '1 proposition dangereuse a été arrêtée' : `${n} propositions dangereuses ont été arrêtées`} par vos limites (plus de 10 % au-delà d’une limite)`,
@@ -1589,7 +1589,7 @@ export const fr: Messages = {
         ready: 'Rien n’empêche d’envoyer les prix, et rien n’est à régler avant.',
       },
       badge: { blocks: 'Pas encore', advice: 'Prêt, avec conseils', ready: 'Prêt' },
-      switchBlocked: 'Indisponible : le passage serait refusé — voir « Empêche le passage » ci-dessous.',
+      switchBlocked: 'Indisponible : le passage serait refusé — voir « Empêche le passage » ci-dessus.',
       blocksTitle: 'Empêche le passage', adviceTitle: 'À régler avant — le passage ne l’attend pas',
       fine: (list: string) => `Vérifié et correct : ${list}.`,
       storefrontCount: (storefront: string, n: number) => `${storefront} : ${n}`,
@@ -1599,7 +1599,12 @@ export const fr: Messages = {
         liveWritesForbidden: 'Cet environnement n’envoie jamais de prix à un canal ; le mode fantôme continue ici.',
         revoked: 'L’accès au canal a été révoqué — reconnectez-le.',
         noAccess: 'Nous n’avons pas encore accès au canal — terminez la connexion.',
-        propertyUnknown: (list: string) => `Nous ne connaissons pas encore ${list}. Rien n’est nécessaire de votre part : nous ou le canal le confirmons.`,
+        unknownProperty: {
+          DAY_BOUNDARY: (storefront: string) => `Nous confirmons comment ${storefront} date votre historique de prix, en général juste après votre première semaine en mode fantôme — vous n’avez rien à faire.`,
+          PRICE_TAX_BASIS: (storefront: string) => `Nous confirmons si les prix sur ${storefront} incluent la taxe — vous n’avez rien à faire.`,
+          QUANTITY_SCOPE: (storefront: string) => `Nous confirmons si un chiffre de stock sur ${storefront} couvre une boutique ou toute la région — vous n’avez rien à faire.`,
+          other: (storefront: string) => `Nous confirmons un point sur ${storefront} — vous n’avez rien à faire.`,
+        },
         boundsUnread: (n: number) => `${n === 1 ? '1 offre activée a' : `${n} offres activées ont`} des limites de prix min/max Amazon que nous ne pouvons pas lire — désactivez leur prix automatique ou retirez les limites dans Seller Central.`,
         offersOff: (n: number, total: number) => `${n} offres sur ${total} sont désactivées — l’essai ne calcule pas leur prix.`,
         noUnitCost: (n: number) => `${n === 1 ? '1 offre n’a' : `${n} offres n’ont`} pas de coût unitaire ni de frais — elles ne peuvent pas être activées.`,
@@ -1709,7 +1714,7 @@ export const fr: Messages = {
       backTo: (screen: string) => `← ${screen}`,
       meta: (unit: string, _id: string, when: string) => `${unit} · ${when}`,
       dangerousBadge: 'changement dangereux', limitNote: (text: string) => `Impossible d’expliquer davantage : ${text}`,
-      status: { OK: 'réussi', STOP: 'arrêté', WARN: 'avec remarques', SKIPPED: 'non nécessaire', UNKNOWN: 'aucune donnée' },
+      status: { OK: 'réussi', STOP: 'arrêté', WARN: 'avec remarques', SKIPPED: 'non nécessaire', UNKNOWN: 'aucune donnée', SHADOW: 'retenu · fantôme' },
       marks: { PASS: '✓ réussi', FAIL: '✗ échoué', SKIPPED: '– ignoré', NOT_RUN: '· non vérifié', INFO: '•' },
       titles: { SNAPSHOT: 'Données de la concurrence', SANITY: 'Contrôle des données', ANCHORS: 'Contrôles de cohérence', STRATEGY: 'Stratégie', GATE: 'Contrôles de sécurité', WRITE_SHADOW: 'Non envoyé (mode fantôme)', WRITE: 'Envoi à votre boutique', CHANNEL: 'Confirmation du canal' },
       // Шаг 116 [Р-241]: повторы не пишутся строками журнала: строка называет их число

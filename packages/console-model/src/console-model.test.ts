@@ -563,11 +563,13 @@ test('step 73: a raise after a cost update, a step toward the floor and its appr
  * Шаг 116.1 (решение владельца по докладу 116): столбики графика считают записанные строки журнала, а плитка Decisions — все проверки,
  * включая повторы [Р-241]. Цифры либо сходятся, либо объяснены рядом словами: подпись есть на каждом языке и называет оба числа
  */
-test('step 116.1: the shadow chart says under itself that the bars count written entries and the Decisions tile counts every check', () => {
+// Шаг R5.1 (разбор владельца, п. 4): новое место объяснения — то же, что у графика Overview: столбики считают проверки (с прошлыми повторами
+// `repeats_before`, как и запрос часов тени), карточка «Price checks» — ещё и идущие повторы. Подпись называет карточку тем словом, что на плитке
+test('step 116.1: the shadow chart says under itself what the bars count and why the Price checks tile can be higher', () => {
   const notes = (['en', 'de', 'es', 'fr'] as const).map((l) => {
     const m = messagesFor(l);
     const note = shadowChart([], '2026-10-13T20:00:00Z', 7, m, 'America/Los_Angeles').note;
-    return { l, note, names: [m.ui.shadow.stats.decisions, m.ui.app.screens.feed].every((n) => note.includes(n)) };
+    return { l, note, names: [m.ui.overview.kpi.checks].every((n) => note.includes(n)) };
   });
   assert.deepEqual(notes.map((n) => [n.l, n.names]), [['en', true], ['de', true], ['es', true], ['fr', true]], JSON.stringify(notes));
   assert.equal(new Set(notes.map((n) => n.note)).size, 4, 'each language has its own sentence');
@@ -587,7 +589,8 @@ test('step 82: the shadow chart folds hourly decisions into the seller\'s own da
     [['2026-10-07', 0], ['2026-10-08', 0], ['2026-10-09', 0], ['2026-10-10', 0], ['2026-10-11', 0], ['2026-10-12', 5], ['2026-10-13', 2]],
     'seven days ending today, empty days as zero, hours in the seller\'s days');
   // Шаг 96.1 (решение владельца): последние сутки — сегодняшние и неполные: «Today», «partial day» в подсказке; остальные — днём недели
-  assert.deepEqual([la.points[5]!.label, la.points[6]!.label, la.title], ['Mon', 'Today', 'Decisions per day']);
+  // Шаг R5.1 (п. 4): график тени — тот же, что у Overview, и называется так же
+  assert.deepEqual([la.points[5]!.label, la.points[6]!.label, la.title], ['Mon', 'Today', 'Price checks per day']);
   assert.deepEqual(la.points.map((p) => p.partial), [false, false, false, false, false, false, true]);
   assert.ok(la.points[6]!.title.endsWith('· partial day') && !la.points[5]!.title.includes('partial'), la.points[6]!.title);
   // Шаг 96.1: свой диапазон Oct 6 – Oct 12 кончается полуночью Лос-Анджелеса ПОСЛЕ последней даты — последний столбик Oct 12, и это не
@@ -615,7 +618,8 @@ test('step 84: the shadow summary as «metric — value» says what the sentence
     ['Proposed price differences held by your floor', '$1,883.25'],
   ]);
   // Шаг 144 (аудит UX, 1.2–1.3): у суммы — число событий и уникальных SKU, тем же определением, что у Protections
-  assert.equal(full.rows.at(-1)!.hint, '625 events, 14 unique SKUs — one event per hold');
+  // Шаг R5.1 (п. 4): эпизод удержания — «blocked cut», тем же словом, что карточка Overview «Your floor blocked … cuts»
+  assert.equal(full.rows.at(-1)!.hint, '625 cuts blocked, 14 SKUs — each blocked cut counted once, however many checks it took');
   assert.deepEqual(full.notes, [en.ui.shadow.list.budgetNote, en.ui.shadow.summary.savingsNote], 'approximate budget and «not a forecast» — footnotes');
   // Control: confirmed day boundary and no floor holds — exact number, no money row, no footnotes
   const quiet = shadowSummaryList({ ...base, wouldSpendUnconfirmed: 0, floorSavings: [] }, en);

@@ -2394,6 +2394,47 @@ test('step R5 (track R): the Stop pricing status line names shadow mode when the
   }
 });
 
+/**
+ * Шаг R5.1 (трек R, разбор владельца 2026-12-18, пп. 4–5; отрисовка). Плитка тени — та же карточка, что «Price checks» Overview, тем же словом и
+ * подписью; отправка, удержанная тенью, — нейтральная станция «held · shadow» с нейтральным маркером, а стрелки движения цены конкурента
+ * нейтральны: красный — только остановка, блок и ошибка, зелёный — успех (спека 1.2)
+ */
+test('step R5.1 (track R): the shadow tile says «Price checks» as Overview; held by shadow is a neutral «held · shadow» step; competitor arrows are neutral', async () => {
+  const auth = await login('OWNER');
+  const id = 'kaufland/pipeline/happy-path';
+  // Экран тени стенд без базы не отдаёт (теневое хранилище — PostgreSQL): вид собирает та же модель из синтетической недели
+  const { shadowView, periodRange } = await import('@repracer/console-model');
+  const NOW = '2026-12-18T17:00:00.000Z';
+  const view = shadowView(
+    { id: 'w', title: 't', description: 'd', tenantId: 't', now: NOW, accounts: [], viewer: { membershipId: 'membership-owner', role: 'OWNER' }, state: {} as never } as never,
+    { summary: { since: NOW, until: NOW, decisions: 2017, changes: 501, floorHeld: 0, ceilingHeld: 0, heldWrites: 501, heldPriceWrites: 501, heldQuantityWrites: 0,
+      wouldSpendBudget: 0, wouldSpendUnconfirmed: 0, floorSavings: [{ currency: 'USD', minor: 17560 }], floorSavingsHolds: 110, floorHoldSkus: 11 } as never,
+      rows: [], total: 0, accounts: [], properties: [], digests: [], decisionsByHour: [] } as never,
+    { offset: 0, limit: 20 } as never, en, { preset: '7d' }, periodRange({ preset: '7d' }, NOW, null, 30));
+  const hero = await html('/src/screens/ShadowHero.tsx', 'ShadowHero', { view, periods: null, period: { preset: '7d' } });
+  const labels = [...hero.matchAll(/<div class="stat-label">([^<]*)<\/div>/g)].map((x) => x[1]);
+  assert.ok(labels.includes(en.ui.overview.kpi.checks), `the tile is «${en.ui.overview.kpi.checks}»: ${JSON.stringify(labels)}`);
+  assert.ok(hero.includes(en.ui.overview.kpi.checksNote), 'with the Overview card note');
+
+  const decisions = (await get<DecisionListView>(auth, api(id, 'decisions'))).items;
+  const approved = await get<DecisionTrace>(auth, api(id, 'decisions', decisions.find((d) => d.outcome === 'Approved for sending')!.decisionId));
+  const held: DecisionTrace = { ...approved, steps: approved.steps.map((x) => (x.key === 'WRITE' ? { ...x, status: 'SHADOW' as const } : x)) };
+  const traceHtml = await html('/src/screens/Decisions.tsx', 'TraceView', { trace: held });
+  const write = /<li class="step status-SHADOW[^"]*" data-step="WRITE">[\s\S]*?<\/summary>/.exec(traceHtml)?.[0] ?? '';
+  assert.ok(write.includes('badge tone-shadow') && write.includes(en.ui.trace.status.SHADOW), `the sending step: the shadow pill «${en.ui.trace.status.SHADOW}» — ${write.slice(0, 400)}`);
+  assert.ok(!write.includes(en.ui.trace.status.WARN), 'not «with remarks»');
+
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const rules = (selector: RegExp) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((r) => selector.test(r[1]!)).map((r) => r[2]!);
+  const marker = rules(/\.status-SHADOW::before/);
+  assert.ok(marker.length > 0 && marker.every((r) => !/--(warning|danger|success)/.test(r)), `a neutral marker for the shadow step: ${JSON.stringify(marker)}`);
+  for (const move of ['move-down', 'move-up']) {
+    const body = rules(new RegExp(`\\.${move}\\b`));
+    assert.ok(body.length > 0 && body.every((r) => !/--(danger|success|warning)/.test(r)), `.${move}: a competitor price move is neutral — ${JSON.stringify(body)}`);
+  }
+});
+
 test('step R4 (track R): Why this price — the deciding step, competitors and sending open, passed steps folded into «N of M passed», what decided it in one sentence, retention in one line', async () => {
   const auth = await login('OWNER');
   const station = (t: DecisionTrace, key: string) => t.steps.find((s) => s.key === key)!;

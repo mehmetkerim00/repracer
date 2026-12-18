@@ -6,7 +6,8 @@ import { Icon, Octicon } from '../icons.tsx';
 import { CompetitorTable } from './Competition.tsx';
 import { ColHead, EmptyInFrame, TableFrame, type TableScreen } from '../table-frame.tsx';
 
-const STATUS_TONE: Readonly<Record<StepStatus, string>> = { OK: 'ok', STOP: 'stop', WARN: 'warn', SKIPPED: 'off', UNKNOWN: 'unknown' };
+// Шаг R5.1 (спека 1.2): удержанное тенью — нейтральная пилюля тени с глазом, как «Shadow mode · nothing is sent»
+const STATUS_TONE: Readonly<Record<StepStatus, string>> = { OK: 'ok', STOP: 'stop', WARN: 'warn', SKIPPED: 'off', UNKNOWN: 'unknown', SHADOW: 'shadow' };
 /** Шаг 81: знак исхода в карточке итога — по тону решения */
 // Снимки после R1a: знак — у каждого тона (`Record<Tone, …>` — новый тон без знака не соберётся); тень — глаз Octicons, как пилюля тени
 const VERDICT_ICON: Readonly<Record<Tone, string>> = { ok: 'check', warn: 'shieldCheck', stop: 'x', off: 'equal', unknown: 'help', progress: 'activity', shadow: 'eye' };
