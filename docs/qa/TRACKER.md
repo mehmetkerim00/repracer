@@ -361,6 +361,10 @@ The repository is public: a finding is listed here by its ID and state only. Det
 
 SR-03 and SR-19 — decision for Merdan (report of December 18, decision 12; owner recommends yes).
 
+SR-24 (caddy image) — dated check, owner's decision of 2026-12-19:
+- **2027-01-05** — check whether caddy has a release built on Go ≥ 1.27.5 with the fixed Alpine packages.
+- If there is none — our own caddy build by **2027-01-16**, when the SR-24 exceptions for caddy end.
+
 ---
 
 ## 6. QA-B and pilot readiness (handover, section 7)
@@ -435,3 +439,4 @@ developer machine lacks — CI has both.*
 | 2026-12-16 | D-10 and D-11: visual check by owner on QA-A (build `0d08a8e`, Chrome) — Pass. D-10: the receipt of a price held by shadow mode reads «$18.50 → $14.00 (−24.3%) · Not sent (shadow mode)». D-11: the money KPI tile is the dark text colour, not green. |
 | 2026-12-16 | Security (Merdan's document of December 15, section 3): threat model, risk register and ASVS 5.0 Level 2 matrix — private repository. Scanners in CI (step 217). Three high findings, P0 by the owner: steps 218 and 219 (fixes with red tests), step 220 next — section 5.1. |
 | 2026-12-17 | Section 5.1 brought to December 17: each finding by ID and state only, the state taken from the private register (fixed, open or accepted); details in the private repository `tmprice-team/tmprice-security`. Decisions taken by the owner are marked «owner»; «Product Owner» stays for Merdan's decisions. |
+| 2026-12-19 | Section 5.1: dated check for SR-24 (caddy image) — 2027-01-05 look for a caddy release on Go ≥ 1.27.5 with the fixed Alpine packages; if none, our own caddy build by 2027-01-16 (owner's decision). State of SR-24 unchanged (accepted). |
