@@ -2372,6 +2372,28 @@ test('step 147 (#24): the receipt summary — trigger, proposed, decision, sendi
  * одна фраза: у отказа — причина Price Gate красным, у одобренного — повод и причина стратегии зелёным, у «без изменения» — фраза итога.
  * Три оговорки о сроках хранения — одной приглушённой строкой внизу. Миры стенда в памяти — те же, что у шага 147
  */
+/**
+ * Трек R, R5 (найдено снимком демо): строка состояния Stop pricing называет тень и у мира, в чьём списке аккаунтов режима записи нет
+ * (стенд, демо): режим берётся так же, как у Offers (шаг 148), — из хранилища. Первая редакция R5 читала только список мира, и демо в тени
+ * говорило «Pricing is running» без оговорки
+ */
+test('step R5 (track R): the Stop pricing status line names shadow mode when the store says the account is in shadow', async () => {
+  const auth = await login('OWNER');
+  const id = 'kaufland/pipeline/happy-path';
+  const live = liveOf(id);
+  assert.ok(live.accounts.every((a) => a.writeMode === undefined), 'the stand world carries no write mode in its account list — the store is asked');
+  const before = await get<StopView>(auth, api(id, 'stop'));
+  assert.equal(before.headline.text, en.ui.stop.headline.running, 'the store says live — plain «running»');
+  const original = live.store.channelAccounts.bind(live.store);
+  (live.store as { channelAccounts: typeof original }).channelAccounts = async (t) => (await original(t)).map((a) => ({ ...a, writeMode: 'SHADOW' as const }));
+  try {
+    const shadow = await get<StopView>(auth, api(id, 'stop'));
+    assert.equal(shadow.headline.text, en.ui.stop.headline.runningShadow, 'every account in shadow — the line says so');
+  } finally {
+    (live.store as { channelAccounts: typeof original }).channelAccounts = original;
+  }
+});
+
 test('step R4 (track R): Why this price — the deciding step, competitors and sending open, passed steps folded into «N of M passed», what decided it in one sentence, retention in one line', async () => {
   const auth = await login('OWNER');
   const station = (t: DecisionTrace, key: string) => t.steps.find((s) => s.key === key)!;
