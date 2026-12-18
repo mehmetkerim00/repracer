@@ -50,7 +50,7 @@ The muted colour passes the 4.5:1 contrast check in the light and the dark theme
 
 **Before.** The status line showed up to five reason links, for example "2 missing cost or fees".
 
-**After.** The status line shows one badge, "N things need you →". The badge opens Offers filtered to those offers.
+**After.** The status line shows one badge, "N offers need you →". The badge counts offers and opens Offers filtered to them.
 
 The names of the reasons do not change. They are the names from your #18 table. They now appear:
 - in the tooltip of the badge, each reason with its count;

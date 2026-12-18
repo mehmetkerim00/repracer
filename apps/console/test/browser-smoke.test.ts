@@ -4431,9 +4431,13 @@ test('step 168: a row is yellow only for a real reason — on Offers exactly the
     for (const width of [1440, 375]) {
       await b.setViewport(width, 900);
       await visit('products', `!!document.querySelector('table.products tbody tr.attention')`);
+      // Шаг R3d (трек R, решение владельца 2026-12-18): на телефоне строка Offers — карточка, и подсветка — у карточки, как у лент шага 168:
+      // подложка и полоса у строки, ячейки прозрачны (изменённое ожидание: прежде Offers на 375 был таблицей с подсветкой ячеек)
       const look = await b.evaluate<{ same: boolean; edge: boolean; plain: boolean }>(`(() => {
         const tr = document.querySelector('table.products tbody tr.attention'); const other = document.querySelector('table.products tbody tr:not(.attention)');
         const bg = (td) => getComputedStyle(td).backgroundColor;
+        if (getComputedStyle(tr).display !== 'table-row') return { same: [...tr.children].every((td) => bg(td) === 'rgba(0, 0, 0, 0)'),
+          edge: /inset/.test(getComputedStyle(tr).boxShadow), plain: bg(other) !== bg(tr) && !/inset/.test(getComputedStyle(other).boxShadow) };
         return { same: [...tr.children].every((td) => bg(td) === bg(tr.children[1])), edge: /inset/.test(getComputedStyle(tr.children[0]).boxShadow),
           plain: bg(other.children[1]) !== bg(tr.children[1]) }; })()`);
       assert.deepEqual(look, { same: true, edge: true, plain: true }, `${scheme} ${width}: the attention row is tinted whole with its bar, other rows are not — ${await b.evaluate<string>(`JSON.stringify([...document.querySelector('table.products tbody tr.attention').children].map((td) => td.className + ' ' + getComputedStyle(td).backgroundColor))`)}`);
@@ -5924,7 +5928,7 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
     counters: Array<{ key: string; size: number; bg: string; zero: boolean }>; tones: Record<string, string>; surface: string; muted: string; text: string; text2: string;
     labels: Array<{ size: number; weight: number; transform: string; color: string }>;
     heads: Array<{ size: number; weight: number; transform: string; color: string; position: string }>;
-    pick: { first: boolean; rows: number; xs: number[]; offerLeft: number; pickRight: number; offerPinned: boolean };
+    pick: { first: boolean; rows: number; xs: number[]; offerLeft: number; pickRight: number; offerPinned: boolean; card: boolean };
   };
   const look = () => b.evaluate<Seen>(`(() => {
     const resolve = (prop, value) => { const d = document.createElement('div'); d.style[prop] = value; document.body.append(d); const c = getComputedStyle(d)[prop]; d.remove(); return c; };
@@ -5944,7 +5948,8 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
       pick: { first: !!pickTh?.classList.contains('pick') && rows.every((tr) => firstCell(tr)?.classList.contains('pick')), rows: rows.length,
         xs: pickInputs.map((i) => { const r = i.getBoundingClientRect(); return Math.round(r.left + r.width / 2); }),
         offerLeft: Math.round(rows[0]?.querySelector('td.offer')?.getBoundingClientRect().left ?? -1), pickRight: Math.round(firstCell(rows[0])?.getBoundingClientRect().right ?? -2),
-        offerPinned: !!rows[0] && getComputedStyle(rows[0].querySelector('td.offer')).position === 'sticky' && getComputedStyle(firstCell(rows[0])).position === 'sticky' },
+        offerPinned: !!rows[0] && getComputedStyle(rows[0].querySelector('td.offer')).position === 'sticky' && getComputedStyle(firstCell(rows[0])).position === 'sticky',
+        card: !!rows[0] && getComputedStyle(rows[0]).display !== 'table-row' },
     };
   })()`);
   const empty = () => b.evaluate<{ bg: string; gap: number }>(`(() => {
@@ -6010,7 +6015,9 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
       check(e.gap >= 8 && e.gap <= 12, `${where} #16: the empty result 8–12 px below the counters — ${e.gap} px`);
       check(seen.pick.first && seen.pick.xs.length === seen.pick.rows, `${where} #20: the checkbox has its own first column in every row`);
       check(seen.pick.xs.length > 1 && Math.max(...seen.pick.xs) - Math.min(...seen.pick.xs) <= 1, `${where} #20: the checkboxes on one vertical — ${[...new Set(seen.pick.xs)].join(',')}`);
-      check(seen.pick.offerPinned && Math.abs(seen.pick.offerLeft - seen.pick.pickRight) <= 1, `${where} #20: the offer column pinned right after the selection column — ${seen.pick.offerLeft} vs ${seen.pick.pickRight}`);
+      // Шаг R3d (решение владельца 2026-12-18): на телефоне строка — карточка, листать вбок нечего: название — сразу за полем галочки
+      // (изменённое ожидание: прежде на 375 обе колонки закреплялись при прокрутке таблицы вбок)
+      check((seen.pick.card || seen.pick.offerPinned) && Math.abs(seen.pick.offerLeft - seen.pick.pickRight) <= 1, `${where} #20: the offer ${seen.pick.card ? 'name' : 'column pinned'} right after the selection column — ${seen.pick.offerLeft} vs ${seen.pick.pickRight}`);
     }
     assert.deepEqual(problems, [], 'step 198: observations not met');
   } finally {
@@ -7485,6 +7492,84 @@ test('step R3b (track R, Offers rows): every cell one line, headers one line, mo
     assert.deepEqual(problems, [], problems.join('\n'));
   } finally {
     await b.emulateFocus(false);
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/*
+ * Шаг R3d (трек R, хвост R1–R3, решение владельца 2026-12-18): Offers на телефоне. Строка — карточка: галочка и название своей строкой
+ * над цифрами (название целиком, без «…»), цена, пол, маржа и статус — целиком и в пределах экрана, без прокрутки вбок; первая галочка
+ * таблицу не сдвигает — место под строку выбора зарезервировано заранее (плавное появление — R7)
+ */
+test('step R3d (track R, Offers on a phone): each row is a card — the name on its own line above the figures, money and status never cut and on screen; the first tick does not move the table', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const t = en.ui.selection;
+  currentApi = colorsApi;
+  const problems: string[] = [];
+  const check = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.setViewport(375, 812);
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      for (const density of ['COMPACT', 'STANDARD', 'COMFORTABLE'] as const) {
+        await b.evaluate(`(sessionStorage.clear(), localStorage.setItem('repracer.products.view', JSON.stringify({ density: ${JSON.stringify(density)} })), location.hash = '#/workspaces', true)`);
+        await settled(b, 'workspaces');
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+        await settled(b, 'Offers');
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr td.pick input.row-check').length > 1`, 'Offers rows with ticks');
+        const seen = await b.evaluate<{ rows: number; name: string[]; above: string[]; cut: string[]; off: string[] }>(`(() => {
+          const vw = document.documentElement.clientWidth; const name = []; const above = []; const cut = []; const off = [];
+          const rows = [...document.querySelectorAll('table.products tbody tr')];
+          for (const tr of rows) {
+            const title = tr.querySelector('td.offer .unit-title'); const label = title?.textContent.trim() ?? '?';
+            const host = title?.closest('.clip') ?? title;
+            const n = host?.getBoundingClientRect();
+            if (!title || !n || host.scrollWidth > host.clientWidth + 1 || getComputedStyle(host).textOverflow === 'ellipsis' && getComputedStyle(host).whiteSpace === 'nowrap' || n.left < -1 || n.right > vw + 1) name.push(label);
+            const figures = [...tr.querySelectorAll('td.status-cell, td.num')].filter((td) => td.getClientRects().length > 0);
+            for (const td of figures) {
+              // Видимое: без свёрнутых подсказок (.tip — 1 px до наведения) и текста только для чтения с экрана
+              const copy = td.cloneNode(true); copy.querySelectorAll('.tip, .visually-hidden').forEach((x) => x.remove());
+              const text = copy.textContent.replace(/\\s+/g, ' ').trim();
+              const r = td.getBoundingClientRect(); const what = label + ' · ' + text.slice(0, 30);
+              if (n && r.top < n.bottom - 1) above.push(what);
+              if (td.scrollWidth > td.clientWidth + 1 || /…/.test(text) || [...td.querySelectorAll('*')].filter((x) => !x.closest('.tip, .visually-hidden')).some((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible')) cut.push(what);
+              if (r.left < -1 || r.right > vw + 1) off.push(what + ' [' + Math.round(r.left) + '–' + Math.round(r.right) + ']');
+            }
+          }
+          return { rows: rows.length, name: name.slice(0, 6), above: above.slice(0, 6), cut: cut.slice(0, 6), off: off.slice(0, 6) };
+        })()`);
+        check(seen.rows > 1, `${scheme} ${density}: Offers rows — ${seen.rows}`);
+        check(seen.name.length === 0, `${scheme} ${density}: the offer name in full and on screen — cut: ${seen.name.join(' | ')}`);
+        check(seen.above.length === 0, `${scheme} ${density}: the name on its own line above the figures — ${seen.above.join(' | ')}`);
+        check(seen.cut.length === 0, `${scheme} ${density}: money and status never cut — ${seen.cut.join(' | ')}`);
+        check(seen.off.length === 0, `${scheme} ${density}: money and status on screen without sideways scrolling — ${seen.off.join(' | ')}`);
+      }
+    }
+    await b.setColorScheme('light');
+    // Первая галочка: верх таблицы на месте, как при 1440 (шаг R3a)
+    const top = () => b.evaluate<number>(`Math.round(document.querySelector('table.products').getBoundingClientRect().top + scrollY)`);
+    const idle = await top();
+    await b.evaluate(`(document.querySelectorAll('table.products tbody tr td.pick input.row-check')[0].click(), true)`);
+    await waitFor(b, `(document.querySelector('.offers-selection .selection-count')?.textContent.trim() ?? '') === ${JSON.stringify(t.counter(1, 0))}`, 'one ticked', 10_000);
+    const picked = await top();
+    check(Math.abs(picked - idle) <= 1, `375: the table does not move when the selection line appears — ${idle} → ${picked}`);
+    await b.evaluate(`(document.querySelectorAll('table.products tbody tr td.pick input.row-check')[0].click(), true)`);
+    await waitFor(b, `!document.querySelectorAll('table.products tbody tr td.pick input.row-check')[0].checked`, 'unticked', 10_000);
+    await new Promise((r) => setTimeout(r, 500));
+    const back = await top();
+    check(Math.abs(back - idle) <= 1, `375: the table does not move when the selection line goes — ${idle} → ${back}`);
+    assert.deepEqual(problems, [], problems.join('\n'));
+  } finally {
     await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
     await b.setColorScheme(null);
     await b.setViewport(1440, 900);

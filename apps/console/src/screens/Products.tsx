@@ -296,12 +296,12 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const bbCells = (b: BuyboxCells | null | undefined) => (
     <>
       {/* Шаг R3b (трек R): длинное имя держателя — «…», полное имя и возраст снимка — подсказкой при наведении и фокусе */}
-      {col.bbHolder ? <td className="bb-holder">{b && b.holder.kind !== 'NO_DATA' && b.holder.kind !== 'NO_SNAPSHOT'
+      {col.bbHolder ? <td className="bb-holder" data-label={c.bbHolder}>{b && b.holder.kind !== 'NO_DATA' && b.holder.kind !== 'NO_SNAPSHOT'
         ? <Tip tip={<>{b.holder.text}{b.title ? <><br />{b.title}</> : null}</>}><span className="clip">{b.holder.kind === 'OTHER' ? <SellerName name={b.holder.text} url={b.sellerUrl} /> : b.holder.text}</span></Tip>
         : b?.title ? <Tip tip={b.title}>{dash}</Tip> : dash}</td> : null}
-      {col.bbPrice ? <td className="num cur" title={b?.title}>{b?.price ? <>{b.price}{b.priceNote ? <div className="muted small">{b.priceNote}</div> : null}</> : dash}</td> : null}
-      {col.bbGap ? <td className="num cur" title={b?.title}>{b?.gap ?? dash}</td> : null}
-      {col.bbShare ? <td className="num" title={b?.title}>{b?.share ?? dash}</td> : null}
+      {col.bbPrice ? <td className="num cur" data-label={c.bbPrice} title={b?.title}>{b?.price ? <>{b.price}{b.priceNote ? <div className="muted small">{b.priceNote}</div> : null}</> : dash}</td> : null}
+      {col.bbGap ? <td className="num cur" data-label={c.bbGap} title={b?.title}>{b?.gap ?? dash}</td> : null}
+      {col.bbShare ? <td className="num" data-label={c.bbShare} title={b?.title}>{b?.share ?? dash}</td> : null}
     </>
   );
   return (
@@ -375,7 +375,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
             {view.rows.map((r, i) => (
               // Шаг 168: строка с причиной «требует внимания» (та же, что считает строка состояния) — подсвечена
               <tr key={r.unit.writeScopeId} className={r.attention.length > 0 ? 'attention' : undefined}>
-                {col.number ? <td className="row-number num">{view.page.from + i}</td> : null}
+                {col.number ? <td className="row-number num" data-label={c.number}>{view.page.from + i}</td> : null}
                 {/* Шаг 179 (#39): галочка выбора; шаг 198 (#20) — своей колонкой, а не в ячейке предложения */}
                 {pick ? <td className="pick"><RowCheck label={m.ui.selection.pick(r.unit.label)} checked={pick.picked(r.unit.writeScopeId)} busy={pick.waits?.(r.unit.writeScopeId) ?? false}
                   disabled={!pick.picked(r.unit.writeScopeId) && !pick.canPick} onChange={(on) => pick.onToggle(r.unit.writeScopeId, on)}
@@ -399,28 +399,28 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                 </td>
                 {/* Шаг 79: «On» и «In progress» — одна колонка: включённость всегда, ход — только когда что-то идёт.
                     Шаг R3b: пилюли одной линией, пояснение — подсказкой */}
-                <td className="status-cell"><StatusPill cell={r.enabled} />{r.applying.tone !== 'ok' ? <StatusPill cell={r.applying} /> : null}</td>
+                <td className="status-cell" data-label={c.status}><StatusPill cell={r.enabled} />{r.applying.tone !== 'ok' ? <StatusPill cell={r.applying} /> : null}</td>
                 {/* Шаг 148 (#27, UX-04): пустое — словами и обычным шрифтом; моноширинный — только у сумм */}
-                <td className={`num money${r.currentPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.currentPrice}</td>
+                <td className={`num money${r.currentPriceMissing ? ' muted empty-value' : ' cur'}`} data-label={c.current}>{r.currentPrice}</td>
                 {/* Шаг 188 (§2): незаданный пол — одно «Not set», причина — подсказкой (вторая строка повторяла «not set») */}
                 {/* Шаг 213 (D-06, #19): на виду — сумма и короткая строка источника; длинное пояснение — в раскрытии ячейки (как Details у Health),
                     оно не раздувает строку и не выталкивает Health под закреплённую колонку действий; в компактных строках — подсказкой */}
                 {/* Шаг R3b (трек R, спека R3 новее шага 213): на виду — только сумма; источник и разбивка — подсказкой при наведении и фокусе */}
-                <td className={`num floor${r.floor.missing ? '' : ' cur'}`}>
+                <td className={`num floor${r.floor.missing ? '' : ' cur'}`} data-label={c.floor}>
                   <Tip tipClassName="floor-parts" tip={r.floor.parts}>{r.floor.missing ? <span className="muted empty-value">{r.floor.amount}</span> : <strong>{r.floor.amount}</strong>}</Tip>
                 </td>
                 {/* Шаг 162 (#27): маржа при текущей цене — функцией Gate; пусто — словами и обычным шрифтом */}
-                {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`}>{r.margin.text}</td> : null}
-                {col.ceiling ? <td className={`num${r.maxPriceMissing ? ' muted empty-value' : ' cur'}`}>{r.maxPrice}</td> : null}
+                {col.margin ? <td className={`num margin${r.margin.missing ? ' muted empty-value' : r.margin.bp !== null && r.margin.bp < 0 ? ' negative' : ''}`} data-label={c.margin}>{r.margin.text}</td> : null}
+                {col.ceiling ? <td className={`num${r.maxPriceMissing ? ' muted empty-value' : ' cur'}`} data-label={c.ceiling}>{r.maxPrice}</td> : null}
                 {bbOn ? bbCells(r.buybox) : null}
                 {/* Шаг 78: источник пилюлей и короткое имя; подробности стратегии — подсказкой и на «Why this price» */}
-                {col.strategy ? <td className="strategy" title={r.strategy.detail}>
+                {col.strategy ? <td className="strategy" data-label={c.strategy} title={r.strategy.detail}>
                   {r.strategy.competitorDerived ? <Badge tone="progress">{p.competitorBadge}</Badge> : null} <span className="strategy-name">{r.strategy.label}</span>
                   {/* Шаг 103 [Р-228]: правило умолчания аккаунта не назначило стратегию — причина словами под именем */}
                   {r.notAssigned ? <div className="muted small">{r.notAssigned}</div> : null}
                 </td> : null}
-                {col.lastChange ? <td><Cell cell={r.lastChange} /></td> : null}
-                {col.nextCheck ? <td><Cell cell={r.nextCheck} /></td> : null}
+                {col.lastChange ? <td data-label={c.lastChange}><Cell cell={r.lastChange} /></td> : null}
+                {col.nextCheck ? <td data-label={c.nextCheck}><Cell cell={r.nextCheck} /></td> : null}
                 {/*
                   * Шаг 162 (#27): Health — важнейшее первым, с пояснением и «что делать» (шаг 96); остальное — «+N» с тем же содержимым. Колонка
                   * «Issues from the channel» влилась сюда: заметки канала — ошибки и блокировки предложения
@@ -430,7 +430,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
                     нейтральным текстом */}
                 {/* Шаг R3b (трек R, решение владельца — вариант а): пилюля сама раскрывает подробности — отдельной ссылки «Details» нет;
                     сколько ещё пунктов — «+N» рядом с пилюлей, одной линией; имена пунктов (#18) — прежние */}
-                {col.health ? <td className="health pin-start">{r.health ? (
+                {col.health ? <td className="health pin-start" data-label={c.health}>{r.health ? (
                   <details className="health-details">
                     <summary title={r.health.detail ?? undefined}><Badge tone={r.health.tone}>{r.health.text}</Badge>
                       {r.health.more.length > 0 ? <span className="health-more"> {p.healthMore(r.health.more.length)}</span> : null}
