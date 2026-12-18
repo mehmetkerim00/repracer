@@ -2435,6 +2435,49 @@ test('step R5.1 (track R): the shadow tile says «Price checks» as Overview; he
   }
 });
 
+/**
+ * Шаг R5.2 (трек R, разбор владельца 2026-12-18, пп. 9 и 11; отрисовка и HTTP без базы).
+ *  9. «Off» и «Turned off» — разные вещи, и экран говорит чем: Health предложения, выключенного человеком, называет кто (пилюля) и почему —
+ *     записку (раскрытие); никогда не включённое — «Off» без пункта Health.
+ * 11. «Not yet» чеклиста готовности — нейтральная пилюля, когда бой держит только то, что подтверждаем мы.
+ */
+test('step R5.2 (track R): a person turning an offer off is named in Health with the note; «Not yet» is neutral when only our side holds the switch', async () => {
+  const id = 'kaufland/pipeline/happy-path';
+  const owner = await login('OWNER');
+  // Стенд общий у тестов файла: включённое предложение мира могли выключить раньше — тогда включаем выключенное и выключаем с запиской
+  let target = (await get<ProductListView>(owner, `${api(id, 'products')}?pricing=ON`)).rows.find((r) => r.canDisable);
+  if (target === undefined) {
+    const was = (await get<ProductListView>(owner, `${api(id, 'products')}?pricing=OFF`)).rows.find((r) => r.canEnable)!;
+    assert.equal((await call(owner, 'POST', api(id, 'scopes', was.unit.writeScopeId, 'enable'), { acknowledgeWarnings: true })).status, 200);
+    target = was;
+  }
+  assert.equal((await call(owner, 'POST', api(id, 'scopes', target.unit.writeScopeId, 'disable'), { note: 'Photo shoot this week' })).status, 200);
+  const off = await get<ProductListView>(owner, `${api(id, 'products')}?pricing=OFF`);
+  const row = off.rows.find((r) => r.unit.writeScopeId === target.unit.writeScopeId)!;
+  const turned = [row.health, ...(row.health?.more ?? [])].find((x) => x?.reason === 'TURNED_OFF');
+  assert.ok(turned, `the offer turned off by a person has its Health item: ${JSON.stringify(row.health)}`);
+  assert.match(turned.text, /^Turned off by Owner$/, 'the pill names who turned it off');
+  assert.match(turned.detail ?? '', /Note: Photo shoot this week/, 'the details say why — the note');
+  const html1 = await html('/src/screens/Products.tsx', 'ProductsView', { view: off, onEnable: () => {}, onDisable: () => {}, onResume: () => {} });
+  assert.ok(html1.includes('Turned off by Owner'), 'on screen, not only in a tooltip');
+  // «Off» без человека (не включали никогда) — без пункта «Turned off»; пункт есть ровно у тех, кого выключил человек (статус это называет)
+  for (const r of off.rows) {
+    const item = [r.health, ...(r.health?.more ?? [])].some((x) => x?.reason === 'TURNED_OFF');
+    assert.equal(item, (r.enabled.short ?? '').startsWith('Turned off by'), `${r.unit.label}: «Turned off» only when a person turned it off`);
+  }
+
+  const { readinessView } = await import('@repracer/console-model');
+  const ours = readinessView({ worldId: 'w', now: '2026-12-18T17:00:00.000Z', liveWritesRefused: false, freshness: [], viewer: null,
+    accounts: [{ channelAccountId: 'a', channel: 'AMAZON', marketplaces: ['ATVPDKIKX0DER'], authStatus: 'ACTIVE', writeMode: 'SHADOW', otherTools: 'NONE' }],
+    facts: { storefronts: [], blockingBounds: [] },
+    properties: [{ channel: 'AMAZON', marketplace: 'ATVPDKIKX0DER', country: 'US', property: 'DAY_BOUNDARY', value: null, status: 'UNKNOWN', question: 'A-03', closesBy: 'SHADOW_READ', source: 'synthetic' }] } as never, en).accounts[0]!;
+  const block = await html('/src/screens/Shadow.tsx', 'ReadinessBlock', { worldId: 'w', r: ours });
+  const badge = /<p class="readiness-headline"><span class="badge tone-([a-z]+)/.exec(block)?.[1];
+  assert.equal(badge, 'off', `«${en.ui.readiness.badge.blocks}» is neutral: only our side holds the switch`);
+  const seller = await html('/src/screens/Shadow.tsx', 'ReadinessBlock', { worldId: 'w', r: { ...ours, blocks: [...ours.blocks, { code: 'NO_ACCESS', cls: 'BLOCKS', text: 'x', count: null, links: [] }] } });
+  assert.equal(/<p class="readiness-headline"><span class="badge tone-([a-z]+)/.exec(seller)?.[1], 'stop', 'the seller has to act — a block');
+});
+
 test('step R4 (track R): Why this price — the deciding step, competitors and sending open, passed steps folded into «N of M passed», what decided it in one sentence, retention in one line', async () => {
   const auth = await login('OWNER');
   const station = (t: DecisionTrace, key: string) => t.steps.find((s) => s.key === key)!;

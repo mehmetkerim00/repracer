@@ -2,7 +2,7 @@ import type { MarketplaceProperty } from '@repracer/pricing-store-pg';
 import type { OfferSetupFilter, ReadinessFacts, ReadinessStorefrontFacts } from '@repracer/pricing-pipeline/store';
 import type { Messages } from './i18n/index.ts';
 import { attentionReasons, freshnessItems, type FreshnessRow } from './status-line.ts';
-import { storefrontName, type ConsoleScope, type StandWorld } from './world.ts';
+import { storefrontName, type ConsoleScope, type StandWorld, type Tone } from './world.ts';
 
 /**
  * Шаг 170 (#35, решение владельца 2026-11-18): чеклист готовности к бою — блоком на Shadow mode у каждого аккаунта в тени и тем же списком
@@ -116,6 +116,18 @@ export function readinessFactsOf(world: StandWorld, m: Messages): ReadinessFacts
 /** Выборка Offers: `products/filter/<параметры>` — витрина и фильтры экрана (ряд фильтров Offers читает их из адреса) */
 function offersTarget(f: ReadinessStorefrontFacts, filters: Record<string, string>): string[] {
   return ['products', 'filter', new URLSearchParams({ storefront: `${f.channelAccountId}|${f.marketplace}`, ...filters }).toString()];
+}
+
+/** Шаг R5.2 (разбор владельца, п. 11): что держит бой только с нашей стороны — подтверждаем мы, продавцу делать нечего */
+export const READINESS_OUR_SIDE: ReadonlySet<ReadinessCode> = new Set(['PROPERTY_UNKNOWN', 'LIVE_WRITES_FORBIDDEN']);
+
+/**
+ * Шаг R5.2 (спека 1.2): тон пилюли чеклиста. «Not yet», которое держим только мы, — ожидаемое ожидание, нейтральное; держит то, что требует
+ * продавца (доступ, рамки Amazon, роль, второй фактор), — блок, красный; советы — внимание; готово — успех
+ */
+export function readinessTone(r: { blocks: ReadonlyArray<{ code: string }>; advice: ReadonlyArray<unknown> }): Tone {
+  if (r.blocks.length > 0) return r.blocks.every((b) => READINESS_OUR_SIDE.has(b.code as ReadinessCode)) ? 'off' : 'stop';
+  return r.advice.length > 0 ? 'warn' : 'ok';
 }
 
 export function readinessView(input: ReadinessInput, m: Messages): ReadinessView {

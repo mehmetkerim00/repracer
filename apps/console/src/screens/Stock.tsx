@@ -6,6 +6,7 @@ import { syncPreview } from '@repracer/console-model';
 import { ApiError, requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, ErrorBox, errorText, Gaps, Help, href, Intro, Load, MarketContext, Pager, StorefrontTag, useMessages, useOpenBlocks } from '../components.tsx';
 import { JobProgress } from './Jobs.tsx';
+import { NextStepCard } from './Onboarding.tsx';
 import { ImportPanel } from './Imports.tsx';
 import { Banner, CheckField, Field, FieldGrid, FieldGroup, FormActions } from '../forms.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
@@ -158,6 +159,8 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter }: 
       <h2>{m.ui.app.screens.inventory}</h2>
       {/* Шаг 77: пометку демо даёт полоса под шапкой на каждом экране мира [Р-151] — второй баннер на экране не нужен */}
       <Intro text={v.intro} />
+      {/* Шаг R5.2 (разбор владельца, п. 10): следующий шаг пути остатков — здесь, а не на Shadow mode: для пилота он не нужен */}
+      <NextStepCard worldId={worldId} kind="stock" here="inventory" />
       {/* Шаг 64: у пустого экрана — не строка нулей, а объяснение ниже. Шаг 215 (D-09): и в таблице без источника — «—», а не 0 */}
       {v.emptyText !== null ? <p className="notice">{v.emptyText} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : (
         // Шаг 79: итоги и источники — карточкой над таблицей, а не текстом на фоне страницы

@@ -184,18 +184,19 @@ export function EnableResult({ result, onDismiss }: { result: EnableResultView; 
 
 /**
  * Шаг 96 (аудит В22): карточка «Next step» наверху Shadow mode — из того же вида пути, что Channels (`nextStep` модели): одна логика,
- * один источник. Пройденный путь карточки не даёт
+ * один источник. Пройденный путь карточки не даёт. Шаг R5.2 (разбор владельца, п. 10): Shadow mode — ветка цен, Inventory — ветка
+ * остатков; ссылка на тот же экран, где стоит карточка, не рисуется
  */
-export function NextStepCard({ worldId }: { worldId: string }) {
+export function NextStepCard({ worldId, kind, here = null }: { worldId: string; kind: 'pricing' | 'stock'; here?: string | null }) {
   const m = useMessages();
   const [view] = useResource<OnboardingView>(worldPath(worldId, 'onboarding'), m.locale);
-  if (view.state !== 'ready' || view.data.nextStep === null) return null;
-  const n = view.data.nextStep;
+  if (view.state !== 'ready' || view.data.next[kind] === null) return null;
+  const n = view.data.next[kind]!;
   return (
     <section className={`card next-step${n.waitsForOwner ? ' waits' : ''}`}>
       <div className="next-step-head"><strong>{m.ui.onboarding.next.title}{m.colon.trimEnd()}</strong> {n.title}{n.progress ? <span className="muted"> ({n.progress})</span> : null}</div>
       <p className="small">{n.hint}</p>
-      {n.goTo ? <a className="row-link" href={href(worldId, n.goTo.screen, ...(n.goTo.param ? [n.goTo.param] : []))}>{n.goTo.label}</a> : null}
+      {n.goTo && n.goTo.screen !== here ? <a className="row-link" href={href(worldId, n.goTo.screen, ...(n.goTo.param ? [n.goTo.param] : []))}>{n.goTo.label}</a> : null}
     </section>
   );
 }

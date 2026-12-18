@@ -653,6 +653,7 @@ export const es: Messages = {
       haltedButWorks: 'El sitio está suspendido para precios basados en la competencia; esta estrategia no los usa', on: 'Activado', onDetail: 'El precio se calcula automáticamente',
       distrusted: 'Retenido: canal no confiable', distrustedDetail: (when: string) => `El canal no aplica nuestros precios tal como los enviamos: todos los precios de este sitio están retenidos desde ${when} hasta que una persona levante la retención`,
       offBy: (who: string, when: string) => `Desactivado por ${who}, ${when}`, offByNote: (who: string, when: string, note: string) => `Desactivado por ${who}, ${when}. Nota: ${note}`,
+      offByWho: (who: string) => `Desactivado por ${who}`, offByNoNote: (who: string, when: string) => `Desactivado por ${who}, ${when}. No se dejó ninguna nota.`,
       resume: {
         button: 'Reanudar', notBlocked: 'Esta oferta no está bloqueada: no hay nada que reanudar.',
         mfa: 'Para reanudar una oferta hay que iniciar sesión con autenticación de dos factores (2FA).',

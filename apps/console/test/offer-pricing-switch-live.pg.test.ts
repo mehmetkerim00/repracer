@@ -117,6 +117,10 @@ test('step 118: a manager signed in with a password only turns automatic pricing
   assert.equal(row.enabled.label, 'Off');
   assert.match(row.enabled.short ?? '', /^Turned off by Jamie Lee, /, `who and when: ${row.enabled.short}`);
   assert.match(row.enabled.detail, /Note: Supplier price talks — hold this one$/);
+  // Шаг R5.2 (разбор владельца, п. 9): пункт Health называет, кто выключил (имя из базы), подробности — когда и записку
+  const turned = [row.health, ...(row.health?.more ?? [])].find((x) => x?.reason === 'TURNED_OFF');
+  assert.equal(turned?.text, 'Turned off by Jamie Lee', `Health names who turned it off: ${JSON.stringify(row.health)}`);
+  assert.match(turned?.detail ?? '', /^Turned off by Jamie Lee, .*Note: Supplier price talks — hold this one$/);
   assert.deepEqual([row.canDisable, row.canEnable], [false, true], 'turned off: «Enable» instead of «Turn off»');
   assert.equal((await offers(manager, { pricing: 'ON' })).body.rows.some((r) => r.unit.writeScopeId === id), false, '«Repricing: On» no longer lists it');
   assert.equal((await call('GET', `${api('products')}?pricing=PAUSED`, manager)).status, 400, 'an unknown value of the filter is refused');
