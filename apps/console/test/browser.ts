@@ -31,8 +31,14 @@ export interface Browser {
   /** Нажать кнопку или ссылку с ровно таким текстом */
   click(label: string, selector?: string): Promise<void>;
   evaluate<T>(expression: string): Promise<T>;
-  /** Шаг 85: ширина и высота окна страницы (эмуляция устройства CDP) — телефон, планшет, ноутбук, монитор */
+  /**
+   * Шаг 85: ширина и высота окна страницы (эмуляция устройства CDP) — телефон, планшет, ноутбук, монитор. Шаг R5.2 (третий разбор владельца
+   * 2026-12-19): размеры галочки и «⋯» — по типу указателя, поэтому устройство теста — и его указатель: окно уже 1012 px — сенсорный экран
+   * (телефон, планшет: `pointer: coarse`), шире — мышь (`pointer: fine`); иное — `setPointer`
+   */
   setViewport(width: number, height: number): Promise<void>;
+  /** Шаг R5.2: тип указателя независимо от ширины окна (`Emulation.setTouchEmulationEnabled`); null — снова по ширине окна */
+  setPointer(kind: 'fine' | 'coarse' | null): Promise<void>;
   /** Шаг 93: системная тема устройства (`prefers-color-scheme`) — эмуляцией CDP; null — как у машины прогона */
   setColorScheme(scheme: 'light' | 'dark' | null): Promise<void>;
   /** Шаг 100 (B): настоящее движение мыши в точку окна — состояние :hover, которого синтетическое событие страницы не даёт */
@@ -107,6 +113,16 @@ export async function launchBrowser(): Promise<Browser> {
     });
   await send('Page.enable');
   await send('Runtime.enable');
+  // Указатель устройства теста: явный (`setPointer`) или по ширине окна — уже 1012 px сенсорный экран, шире мышь
+  let pointer: 'fine' | 'coarse' | null = null;
+  let viewportWidth = 1440;
+  let touch: boolean | null = null;
+  const applyPointer = async () => {
+    const want = (pointer ?? (viewportWidth < 1012 ? 'coarse' : 'fine')) === 'coarse';
+    if (want === touch) return;
+    await send('Emulation.setTouchEmulationEnabled', want ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    touch = want;
+  };
   /**
    * Шаг 181 (#38): консоль помнит фильтры экранов в `sessionStorage` вкладки. Каждый тест открывает страницу заново (`open`) и начинает с
    * чистой памяти фильтров — иначе выборка, оставленная одним тестом, приходила бы в следующий. Переходы по адресу внутри теста память держат
@@ -122,7 +138,12 @@ export async function launchBrowser(): Promise<Browser> {
   const text = () => evaluate<string>('(document.querySelector("main") ?? document.body).innerText');
   return {
     async open(url) { await send('Page.navigate', { url }); },
-    async setViewport(width, height) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); },
+    async setViewport(width, height) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      viewportWidth = width;
+      await applyPointer();
+    },
+    async setPointer(kind) { pointer = kind; await applyPointer(); },
     async mouseMove(x, y) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); },
     async emulateFocus(enabled) { await send('Emulation.setFocusEmulationEnabled', { enabled }); },
     async mouseDrag(fromX, fromY, toX, toY) {
