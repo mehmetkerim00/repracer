@@ -186,9 +186,15 @@ export function TableFrame({ screen, table, lead, actions, notes, children }: {
   useLayoutEffect(() => {
     const wrap = ref.current;
     if (!wrap) return;
+    // Шаг R5.2 (второй разбор владельца 2026-12-19, п. 2): ширина рамки — без её СОБСТВЕННОЙ вертикальной полосы. Пока таблица «не помещается»,
+    // рамка не выше окна и листается сама; у классической полосы (Windows — 17 px) рамка от этого уже, и таблица, которая поместилась бы,
+    // оставалась «не помещается» навсегда — с затуханием и прокруткой вбок
     const measure = () => {
       const table = wrap.querySelector(':scope > table');
-      if (table) setFits(table.getBoundingClientRect().width <= wrap.clientWidth + 1);
+      if (!table) return;
+      const cs = getComputedStyle(wrap);
+      const inner = wrap.offsetWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+      setFits(table.getBoundingClientRect().width <= inner + 1);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;

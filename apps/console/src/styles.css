@@ -363,7 +363,8 @@ label { color: var(--text); }
 .toolbar > .export-note, .toolbar > .export-progress { flex-basis: 100%; }
 .export-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-2); }
 /* шаг 105 [Р-230]: заголовок колонки Buy Box на Offers — кнопка сортировки по всему каталогу; выглядит заголовком, сторона — треугольником */
-th > .sort-head { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-transform: inherit; }
+/* Шаг R5.2 (второй разбор владельца 2026-12-19, п. 3): без высоты обычной кнопки (32 px) — текст на базовой линии соседних заголовков */
+th > .sort-head { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-transform: inherit; }
 th > .sort-head:hover { color: var(--text); }
 th.num > .sort-head { justify-content: flex-end; }
 /* Шаг 107 [Р-232]: имя продавца — внешняя ссылка; иконка «откроется в новой вкладке» рядом с именем */
@@ -1882,6 +1883,16 @@ table.products .offer-line .unit-name { min-width: 2rem; }
   table.products.density-standard .offer-line .unit-name .clip { width: max-content; max-width: 10.5rem; }
   table.products.density-standard td.bb-holder .clip { max-width: 10rem; }
   table.products.density-standard.ref-hidden .offer-line > .product-ref { display: none; }
+}
+/*
+ * Шаг R5.2 (второй разбор владельца 2026-12-19, п. 2): при 1366 с классической полосой прокрутки 17 px (Windows) таблица Standard — в рамке
+ * целиком. Выше 1012 px — там, где цели касания 44 px уже не действуют (они — ниже, `@media (width < 63.25rem)`): колонка галочки — 32 px
+ * (флажок 16 px и по 8 px вокруг), «⋯» — квадрат 24 px, как кнопка-иконка Primer (размер цели WCAG 2.5.8 — не меньше 24 px). Вместе — 20 px
+ */
+@media (width >= 63.25rem) {
+  table.products.with-pick { --pin-pick: var(--space-6); }
+  table.products th.pick, table.products td.pick { width: var(--space-6); min-width: var(--space-6); max-width: var(--space-6); }
+  details.row-more > summary { display: inline-flex; align-items: center; justify-content: center; min-width: var(--space-5); min-height: var(--space-5); padding: 0; }
 }
 @media (width < 87.5rem) {
   table.products.density-comfortable .offer-line { flex-wrap: wrap; row-gap: 0; }

@@ -28,27 +28,32 @@ const VIEW_KEY = 'repracer.products.view';
 /**
  * Шаг R5.2 (вариант 2, решение владельца 2026-12-19): ниже этой ширины окна (CSS-пиксели, меню раскрыто) держатель Buy Box в Standard по
  * умолчанию скрыт — включается в «Columns», выбор помнит браузер. Порог посчитан по ширинам колонок (спецификация R5.2, доказательство
- * `stepR5.2-after-demo.md`): с держателем таблица Standard в худшем случае — 1227 px, рамка — окно минус 306 px и минус обычная полоса
- * прокрутки (до 17 px): помещается от 1550 px
+ * `stepR5.2-after-demo.md`): с держателем таблица Standard в худшем случае — 1207 px (второй разбор 2026-12-19: галочка 32 px, «⋯» 24 px),
+ * рамка — окно минус 306 px и минус классическая полоса прокрутки (до 17 px): помещается от 1530 px
  */
-export const BB_HOLDER_FROM_PX = 1560;
-/** Ширина окна не меньше `px`; без окна — отрисовка на сервере и тесты экранов — «да», как до шага */
-function widthAtLeast(px: number): boolean { return globalThis.matchMedia?.(`(min-width: ${px}px)`).matches ?? true; }
+export const BB_HOLDER_FROM_PX = 1540;
+/**
+ * Шаг R5.2 (решение владельца 2026-12-19, п. 1): порог держателя — только у колонки таблицы. Уже этой ширины Offers — карточки (R3d, тот же
+ * 48rem, что в styles.css), и в карточке держатель по умолчанию показан
+ */
+const CARDS_BELOW = '48rem';
+/** Ширина окна не меньше `length` (длина CSS); без окна — отрисовка на сервере и тесты экранов — «да», как до шага */
+function widthAtLeast(length: string): boolean { return globalThis.matchMedia?.(`(min-width: ${length})`).matches ?? true; }
 /** То же — с подпиской на смену ширины окна */
-function useWidthAtLeast(px: number): boolean {
-  const [on, setOn] = useState(() => widthAtLeast(px));
+function useWidthAtLeast(length: string): boolean {
+  const [on, setOn] = useState(() => widthAtLeast(length));
   useEffect(() => {
-    const mq = globalThis.matchMedia?.(`(min-width: ${px}px)`);
+    const mq = globalThis.matchMedia?.(`(min-width: ${length})`);
     if (!mq) return;
     const sync = () => setOn(mq.matches);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
-  }, [px]);
+  }, [length]);
   return on;
 }
-/** Держатель Buy Box по умолчанию: в Standard — только от своего порога; в Compact и Comfortable — как прежде */
-function holderByDefault(density: Density, wide: boolean): boolean { return BUYBOX_DEFAULTS.bbHolder && (density !== 'STANDARD' || wide); }
+/** Держатель Buy Box по умолчанию: в Standard — в карточках телефона и в таблице от своего порога; в Compact и Comfortable — как прежде */
+function holderByDefault(density: Density, wide: boolean, cards: boolean): boolean { return BUYBOX_DEFAULTS.bbHolder && (density !== 'STANDARD' || wide || cards); }
 interface StoredView { columns: Partial<Record<OptionalColumn, boolean>>; density: Density | undefined; chosen: OptionalColumn[] }
 /** Выбор зрителя из браузера. `chosen` — колонки, которые зритель переключал сам; прежний явный «выключить держателя» — тоже выбор */
 function storedView(): StoredView | null {
@@ -198,8 +203,8 @@ function readView(view: ProductListView): { columns: Record<OptionalColumn, bool
   return { columns: { ...defaultColumns(view), ...(v?.columns ?? {}) }, density: v?.density ?? 'STANDARD', chosen: v?.chosen ?? [] };
 }
 /** Шаг R5.2: колонки на экране — выбор зрителя, а держатель Buy Box без его выбора — по умолчанию для плотности и ширины окна */
-function shownColumns(v: ReturnType<typeof readView>, wideBb: boolean): Record<OptionalColumn, boolean> {
-  return v.chosen.includes('bbHolder') ? v.columns : { ...v.columns, bbHolder: holderByDefault(v.density, wideBb) };
+function shownColumns(v: ReturnType<typeof readView>, wideBb: boolean, cards: boolean): Record<OptionalColumn, boolean> {
+  return v.chosen.includes('bbHolder') ? v.columns : { ...v.columns, bbHolder: holderByDefault(v.density, wideBb, cards) };
 }
 
 /** Экран A: действующий пол — главная цифра, min_price — его составляющая (шаг 12, F) */
@@ -308,8 +313,9 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const [shown, setShown] = useState(() => readView(view));
   const [search, setSearch] = useState(offerQuery.q);
   // Шаг R5.2 (вариант 2): держатель Buy Box в Standard без выбора зрителя — по ширине окна
-  const wideBb = useWidthAtLeast(BB_HOLDER_FROM_PX);
-  const col = shownColumns(shown, wideBb);
+  const wideBb = useWidthAtLeast(`${BB_HOLDER_FROM_PX}px`);
+  const cards = !useWidthAtLeast(CARDS_BELOW);
+  const col = shownColumns(shown, wideBb, cards);
   const bbOn = BUYBOX_COLUMNS.some((k) => col[k]);
   const update = (next: typeof shown) => {
     setShown(next);
