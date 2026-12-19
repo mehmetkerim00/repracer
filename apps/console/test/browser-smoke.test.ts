@@ -5990,7 +5990,9 @@ test('step 198 (#09, #13, #14, #16, #20, #21): counters, labels, headers, the em
       heads: [...document.querySelectorAll('table.products thead th')].filter((th) => th.textContent.trim()).map((th) => ({ ...font(th), position: getComputedStyle(th).position })),
       pick: { first: !!pickTh?.classList.contains('pick') && rows.every((tr) => firstCell(tr)?.classList.contains('pick')), rows: rows.length,
         xs: pickInputs.map((i) => { const r = i.getBoundingClientRect(); return Math.round(r.left + r.width / 2); }),
-        offerLeft: Math.round(rows[0]?.querySelector('td.offer')?.getBoundingClientRect().left ?? -1), pickRight: Math.round(firstCell(rows[0])?.getBoundingClientRect().right ?? -2),
+        // Шаг R5.3 (изменённое ожидание): в карточке телефона ячейка предложения — во всю ширину, а название — за полем галочки (отступ
+        // ячейки); мерится левый край содержимого ячейки, то есть самого названия
+        offerLeft: Math.round(((td) => !td ? -1 : td.getBoundingClientRect().left + (getComputedStyle(rows[0]).display !== 'table-row' ? parseFloat(getComputedStyle(td).paddingLeft) : 0))(rows[0]?.querySelector('td.offer'))), pickRight: Math.round(firstCell(rows[0])?.getBoundingClientRect().right ?? -2),
         offerPinned: !!rows[0] && getComputedStyle(rows[0].querySelector('td.offer')).position === 'sticky' && getComputedStyle(firstCell(rows[0])).position === 'sticky',
         card: !!rows[0] && getComputedStyle(rows[0]).display !== 'table-row' },
     };
@@ -8051,9 +8053,12 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
         margin: at(tr.querySelector('td.margin')), holder: at(tr.querySelector('td.bb-holder')) })); })()`);
     const lefts = new Set<string>();
     for (const g of grid) {
-      const row1 = g.status[0] === g.price[0] && g.price[0] === g.floor[0] && g.status[1] < g.price[1] && g.price[1] < g.floor[1];
-      const row2 = !g.margin || (g.margin[0] > g.status[0] && Math.abs(g.margin[1] - g.status[1]) <= 1 && (!g.holder || (g.holder[0] === g.margin[0] && g.holder[1] > g.margin[1])));
-      if (!row1 || !row2) found[`375: ${g.row} — Status | Price | Floor, then Margin | Buy Box holder`] = g;
+      // Шаг R5.3 (разбор владельца 2026-12-19; изменённое ожидание): Status — своим рядом (пилюля в одну строку), под ним Price | Floor |
+      // Margin, ниже — держатель Buy Box; все ряды — от одного левого края
+      const row1 = g.status[0] < g.price[0] && Math.abs(g.status[1] - g.price[1]) <= 1;
+      const row2 = g.price[0] === g.floor[0] && g.price[1] < g.floor[1] && (!g.margin || (g.margin[0] === g.price[0] && g.margin[1] > g.floor[1]));
+      const row3 = !g.holder || (g.holder[0] > g.price[0] && Math.abs(g.holder[1] - g.price[1]) <= 1);
+      if (!row1 || !row2 || !row3) found[`375: ${g.row} — Status, then Price | Floor | Margin, then the Buy Box holder`] = g;
       lefts.add([g.status[1], g.price[1], g.floor[1], g.margin?.[1] ?? '', g.holder?.[1] ?? ''].join(','));
     }
     if (lefts.size > 1) found['375: the same grid on every card'] = [...lefts];
@@ -8065,6 +8070,96 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
     assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
   } finally {
     await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Трек R, шаг R5.3 (разбор владельца 2026-12-19 после снимков R1–R5): на телефоне пилюля статуса — всегда одна строка. В сетке карточки
+ * R5.2 (три колонки по трети) «On · shadow» и «On, but blocked» ломались внутри пилюли. Status — своим рядом карточки (во всю ширину),
+ * цифры — рядом ниже. Пилюли Status и Health — одна строка, не обрезаны, внутри карточки — при 375 и 320, на каждом языке профиля us (EN,
+ * ES, FR), в каждой плотности. Самые длинные пилюли подложены словами языка экрана — и тест сверяет, что проверил именно их
+ */
+test('step R5.3 (track R, Offers on a phone): a status or Health pill is always one line — 375 and 320, English, Spanish and French, every density; Status has its own row of the card', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = colorsApi;
+  let msgs = en;
+  productsPatch = (body) => {
+    const e = msgs.ui.enabled;
+    const [first, second, third] = body.rows;
+    // Самые длинные пилюли настоящего «QA scenarios» (у испанского они длиннее всех): тень, «On, but blocked», недоверие каналу
+    if (first) Object.assign(first, { enabled: { tone: 'shadow', label: e.onShadow, detail: e.onShadowDetail, short: e.onShadowShort },
+      health: { tone: 'stop', text: msgs.ui.channelNotes.notBuyable, more: [] } });
+    if (second) Object.assign(second, { enabled: { tone: 'stop', label: e.inactive(msgs.values.BLOCKED), detail: e.inactiveDetail },
+      health: { tone: 'warn', text: msgs.ui.products.belowChannelMin, more: [{ tone: 'warn', text: msgs.ui.products.filters.attentionValues.NO_UNIT_COST }] } });
+    if (third) Object.assign(third, { enabled: { tone: 'stop', label: e.distrusted, detail: e.distrusted } });
+  };
+  const PILLS = `(() => {
+    const vw = document.documentElement.clientWidth; const bad = []; const seen = [];
+    for (const tr of document.querySelectorAll('table.products tbody tr')) {
+      const card = tr.getBoundingClientRect();
+      for (const x of tr.querySelectorAll('td.status-cell .badge, td.health .badge')) {
+        if (!x.getClientRects().length || x.closest('.tip, .visually-hidden')) continue;
+        const copy = x.cloneNode(true); copy.querySelectorAll('.tip, .visually-hidden').forEach((y) => y.remove());
+        const text = copy.textContent.replace(/\\s+/g, ' ').trim(); seen.push(text);
+        const tops = []; const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) {
+          if (!n.textContent.trim() || n.parentElement.closest('.tip, .visually-hidden')) continue;
+          const rg = document.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width > 0) tops.push(r.top);
+        }
+        const lines = tops.sort((p, q) => p - q).filter((t, i, all) => i === 0 || t - all[i - 1] > 3).length;
+        const p = x.getBoundingClientRect(); const cut = x.scrollWidth > x.clientWidth + 1;
+        const outside = p.left < card.left - 1 || p.right > card.right + 1 || p.right > vw + 1;
+        if (lines !== 1 || cut || outside) bad.push(text + ': ' + [lines !== 1 ? lines + ' lines' : '', cut ? 'cut' : '', outside ? 'outside ' + Math.round(p.left) + '–' + Math.round(p.right) + ' of the card ' + Math.round(card.left) + '–' + Math.round(card.right) : ''].filter(Boolean).join(', '));
+      }
+    }
+    return { bad: [...new Set(bad)], seen: [...new Set(seen)] };
+  })()`;
+  const found: Record<string, unknown> = {};
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    for (const [lang, m] of [['en', en], ['es', es], ['fr', fr]] as const) {
+      msgs = m;
+      await b.setViewport(1440, 900);
+      if (lang !== 'en') await chooseLanguage(b, en.ui.app.languages[lang]);
+      for (const width of [375, 320]) {
+        await b.setViewport(width, 812);
+        // Телефон: полоса прокрутки накладная — места не занимает
+        await b.setScrollbarsHidden(true);
+        for (const density of ['COMPACT', 'STANDARD', 'COMFORTABLE'] as const) {
+          await b.evaluate(`(sessionStorage.clear(), localStorage.setItem('repracer.products.view', JSON.stringify({ density: ${JSON.stringify(density)} })), location.hash = '#/workspaces', true)`);
+          await settled(b, 'workspaces');
+          await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+          await settled(b, 'Offers');
+          await waitFor(b, `document.querySelectorAll('table.products tbody tr td.status-cell .badge').length > 2`, `${lang} ${width}: Offers cards`);
+          const at = `${lang} ${width} ${density}`;
+          const r = await b.evaluate<{ bad: string[]; seen: string[] }>(PILLS);
+          if (r.bad.length) found[`${at}: a pill wraps, is cut or sticks out`] = r.bad;
+          const widest = [m.ui.enabled.onShadow, m.ui.enabled.inactive(m.values.BLOCKED), m.ui.enabled.distrusted, m.ui.channelNotes.notBuyable, m.ui.products.belowChannelMin];
+          const missed = widest.map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => !r.seen.includes(x));
+          if (missed.length) found[`${at}: the widest pills were checked`] = missed;
+          // Status — своим рядом: выше цены, цена, пол и маржа — одним рядом под ним
+          const rows = await b.evaluate<string[]>(`[...document.querySelectorAll('table.products tbody tr')].filter((tr) => {
+            const top = (s) => tr.querySelector(s)?.getBoundingClientRect().top; const st = top('td.status-cell'), pr = top('td.money'), fl = top('td.floor'), mg = top('td.margin');
+            return !(st < pr - 1 && Math.abs(pr - fl) <= 1 && (mg === undefined || Math.abs(pr - mg) <= 1)); }).map((tr) => tr.querySelector('td.offer .unit-title')?.textContent.trim() ?? '?').slice(0, 4)`);
+          if (rows.length) found[`${at}: Status on its own row, Price | Floor | Margin below it`] = rows;
+          if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found[`${at}: sideways scroll`] = true;
+        }
+      }
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    productsPatch = null;
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
+    await b.setScrollbarsHidden(false);
+    await b.setViewport(1440, 900);
+    if (msgs !== en) await chooseLanguage(b, en.ui.app.languages.en).catch(() => undefined);
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

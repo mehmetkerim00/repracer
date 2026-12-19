@@ -50,6 +50,11 @@ export interface Browser {
   /** Шаг 109: снимок видимой части окна в JPEG — для доказательств шага (смоук пишет их, только когда задан каталог снимков) */
   screenshot(): Promise<Buffer>;
   /**
+   * Шаг R5.3: полоса прокрутки страницы не занимает места (`Emulation.setScrollbarsHidden`) — как накладная полоса телефона; окно без
+   * эмуляции телефона (`mobile: false`) иначе рисует классическую полосу 15 px и на 320 px
+   */
+  setScrollbarsHidden(hidden: boolean): Promise<void>;
+  /**
    * Шаг 213.2: цвет одного нарисованного пикселя окна [r, g, b] — то, что видит глаз, а не вычисленный стиль (линия, закрытая чужим
    * слоем, в стиле есть, на экране — нет). Снимок PNG 1×1 по протоколу; у одной точки фильтры PNG не меняют значения
    */
@@ -199,6 +204,7 @@ export async function launchBrowser(): Promise<Browser> {
     },
     async setColorScheme(scheme) { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme ?? '' }] }); },
     async clearCookies() { await send('Network.clearBrowserCookies'); },
+    async setScrollbarsHidden(hidden) { await send('Emulation.setScrollbarsHidden', { hidden }); },
     async screenshot() {
       const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
       return Buffer.from(String((r.result as { data?: string } | undefined)?.data ?? ''), 'base64');

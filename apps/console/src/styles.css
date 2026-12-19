@@ -1988,6 +1988,17 @@ table.products.density-comfortable td { padding-top: var(--space-5); padding-bot
   .table-wrap table.products tbody tr > td:is(.status-cell, .num), .table-wrap table.products tbody tr:hover > td:is(.status-cell, .num),
   .table-wrap table.products tbody tr.attention > td:is(.status-cell, .num) { grid-column: auto; }
   .table-wrap table.products tbody tr > td.bb-holder, .table-wrap table.products tbody tr:hover > td.bb-holder, .table-wrap table.products tbody tr.attention > td.bb-holder { grid-column: span 2; }
+  /*
+   * Шаг R5.3 (разбор владельца 2026-12-19 после снимков R1–R5): в клетке трети ряда «On · shadow» и «On, but blocked» ломались внутри пилюли.
+   * Status — своим рядом во всю ширину; цена, пол и маржа — одним рядом под ним; держатель Buy Box — следующим рядом
+   */
+  .table-wrap table.products tbody tr > td.status-cell, .table-wrap table.products tbody tr:hover > td.status-cell, .table-wrap table.products tbody tr.attention > td.status-cell { grid-column: 1 / -1; }
+  /*
+   * Шаг R5.3: поле галочки — только у названия; ряды под ним (Status, цифры, Health, действия) — во всю ширину карточки: на 320 px
+   * «Unavailable for purchase on Amazon» иначе не помещалась в одну строку. С номером строки (он под галочкой) поле — во всю высоту, как прежде
+   */
+  .table-wrap table.products tbody tr:not(:has(> td.row-number)) { padding-left: var(--space-3); }
+  .table-wrap table.products tbody tr:not(:has(> td.row-number)) > td.offer { padding-left: calc(var(--pick-w) - var(--space-3)); }
   /* галочка и номер строки — вне сетки: с местом в сетке абсолютная ячейка отсчитывается от своей клетки, а не от карточки (смоук шага 198) */
   .table-wrap table.products tbody tr > td:is(.pick, .row-number), .table-wrap table.products tbody tr:hover > td:is(.pick, .row-number),
   .table-wrap table.products tbody tr.attention > td:is(.pick, .row-number) { grid-column: auto; }
@@ -1997,7 +2008,7 @@ table.products.density-comfortable td { padding-top: var(--space-5); padding-bot
   .table-wrap table.products td.status-cell .tip-host { max-width: 100%; }
   /* Шаг R5.2: в клетке сетки карточки пилюля статуса не шире клетки и в любой плотности (у Comfortable был минимум 96–150 px) */
   .table-wrap table.products td.status-cell .cell { min-width: 0; }
-  .table-wrap table.products td:is(.health, .status-cell) .badge { white-space: normal; max-width: 100%; }
+  .table-wrap table.products td:is(.health, .status-cell) .badge { white-space: nowrap; max-width: 100%; }
   .table-wrap table.products details.health-details > summary { white-space: normal; flex-wrap: wrap; }
   .table-wrap table.products tbody tr > td.bb-holder .clip { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }
   /* Health и действия — ниже, во всю ширину */
