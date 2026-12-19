@@ -8163,3 +8163,43 @@ test('step R5.3 (track R, Offers on a phone): a status or Health pill is always 
   }
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+/**
+ * Трек R, шаг R6g (решение владельца 2026-12-19, список R6): галочки выбора Costs & floors и Strategies → Assign — то же правило, что Offers
+ * (R5.2): ширина колонки — по типу указателя, а не по ширине окна. Мышь (`pointer: fine`) — 32 px, касание и неизвестный указатель — 44 px
+ */
+test('step R6g (track R, Costs & floors and Strategies → Assign): the checkbox column by pointer type — 32 px with a mouse, 44 px by touch; the box centred', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = colorsApi;
+  const found: Record<string, unknown> = {};
+  try {
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const tables = [{ route: 'costs', table: '.costs table.selectable' }, { route: 'strategies', table: '.pick-card table.strategy-picks' }];
+    for (const [pointer, want] of [['fine', 32], ['coarse', 44]] as const) {
+      await b.setPointer(pointer);
+      for (const { route, table } of tables) {
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
+        await settled(b, route);
+        await waitFor(b, `document.querySelectorAll(${JSON.stringify(`${table} tbody tr td.pick input`)}).length > 1`, `${route}: rows with ticks`);
+        const m = await b.evaluate<{ th: number; tds: number[]; offCentre: number }>(`(() => {
+          const t = document.querySelector(${JSON.stringify(table)}); const th = t.querySelector('thead th.pick'); const tds = [...t.querySelectorAll('tbody td.pick')];
+          const off = tds.map((td) => { const c = td.getBoundingClientRect(); const i = td.querySelector('input').getBoundingClientRect(); return Math.abs((c.left + c.right) / 2 - (i.left + i.right) / 2); });
+          return { th: Math.round(th.getBoundingClientRect().width), tds: [...new Set(tds.map((td) => Math.round(td.getBoundingClientRect().width)))], offCentre: Math.max(...off) };
+        })()`);
+        if (Math.abs(m.th - want) > 0.5 || m.tds.some((w) => Math.abs(w - want) > 0.5)) found[`${route} with a ${pointer === 'fine' ? 'mouse' : 'touch'} pointer: the checkbox column ${want} px`] = m;
+        if (m.offCentre > 1) found[`${route} with a ${pointer === 'fine' ? 'mouse' : 'touch'} pointer: the box centred in its column`] = m;
+      }
+    }
+    assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  } finally {
+    await b.setPointer(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});

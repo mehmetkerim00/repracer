@@ -1098,7 +1098,11 @@ ul.selection-badges > li { display: inline-flex; align-items: center; gap: var(-
 /* шаг 179: галочка жила в ячейке предложения; с шага 198 (#20) — своя колонка (выше, у закреплённых колонок Offers) */
 /* Шаг 179 (#39): импорт описания товара (цвет) — свёрнутым разделом «More imports» */
 details.more-imports > summary { cursor: pointer; font-weight: var(--weight-heading); min-height: var(--touch-target); display: flex; align-items: center; }
-table.selectable th.pick, table.selectable td.pick { width: var(--touch-target); text-align: center; }
+/* Шаг R6g (решение владельца 2026-12-19, список R6): то же правило, что галочка Offers (R5.2) — ширина колонки по типу указателя: мышь
+   (`pointer: fine`) — 32 px, касание и неизвестный указатель — 44 px на любой ширине; флажок — по центру колонки (горизонтальных отступов нет) */
+table.selectable { --pick-w: var(--touch-target); }
+@media (pointer: fine) { table.selectable { --pick-w: var(--space-6); } }
+table.selectable th.pick, table.selectable td.pick { width: var(--pick-w); min-width: var(--pick-w); max-width: var(--pick-w); padding-left: 0; padding-right: 0; text-align: center; }
 table.selectable td.pick input.row-check { width: var(--space-4); height: var(--space-4); margin: 0; }
 /* Шаг 210: галочка ждёт ответа сервера о выборе — «занята», курсор ожидания; не кликается (disabled) */
 input.row-check[aria-busy="true"] { cursor: progress; }
