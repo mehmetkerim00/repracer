@@ -824,6 +824,8 @@ export const de: Messages = {
       sources: {
         title: 'Quellen',
         none: 'Noch keine Quelle.',
+        /** Шаг R6c: действие карточки «Next step» на самом Inventory — раскрыть раздел источников на этой странице */
+        jump: 'Zu den Quellen',
         modes: { INTERNAL_POOL: 'Dateiimport (interner Pool)', INBOUND_API: 'Inbound-API (Ihr Lagersystem sendet)' },
         products: (n: number) => `${n} Produkte mit Werten`,
         create: 'Quelle anlegen',

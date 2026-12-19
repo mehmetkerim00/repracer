@@ -857,6 +857,8 @@ export const fr: Messages = {
       sources: {
         title: 'Sources',
         none: 'Aucune source pour l’instant.',
+        /** Шаг R6c: действие карточки «Next step» на самом Inventory — раскрыть раздел источников на этой странице */
+        jump: 'Aller aux sources',
         modes: { INTERNAL_POOL: 'Import de fichier (stock interne)', INBOUND_API: 'Inbound API (votre système d’entrepôt envoie)' },
         products: (n: number) => `${n} produits avec chiffres`,
         create: 'Ajouter une source',

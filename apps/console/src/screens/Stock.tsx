@@ -1,12 +1,12 @@
 import { useContext, useState } from 'react';
 import { rememberKey, useRemembered } from '../remember.ts';
-import type { BulkJobView, StockDivergencesView, StockReturnsView, StockView } from '@repracer/console-model';
+import type { BulkJobView, NextStep, OnboardingView, StockDivergencesView, StockReturnsView, StockView } from '@repracer/console-model';
 import type { ListQuery } from '@repracer/console-model';
 import { syncPreview } from '@repracer/console-model';
 import { ApiError, requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, ErrorBox, errorText, Gaps, Help, href, Intro, Load, MarketContext, Pager, StorefrontTag, useMessages, useOpenBlocks } from '../components.tsx';
 import { JobProgress } from './Jobs.tsx';
-import { NextStepCard } from './Onboarding.tsx';
+import { NextStepView } from './Onboarding.tsx';
 import { ImportPanel } from './Imports.tsx';
 import { Banner, CheckField, Field, FieldGrid, FieldGroup, FormActions } from '../forms.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
@@ -40,7 +40,10 @@ export function StockScreen({ worldId }: { worldId: string }) {
   const [ack, setAck] = useState(false);
   /** Шаг 60 [Р-202]: запись количества не подтверждена владельцем — отказ ведёт на экран подключений */
   const [toConnections, setToConnections] = useState(false);
-  const refresh = () => { retry(); retryDivergences(); };
+  // Шаг R6c: следующий шаг пути остатков экран знает сам — карточка «Next step» и прежняя строка «No stock yet…» не стоят друг под другом
+  const [onboarding, retryOnboarding] = useResource<OnboardingView>(worldPath(worldId, 'onboarding'), m.locale, { keepPrevious: true });
+  const next: StockNext = onboarding.state === 'ready' ? onboarding.data.next.stock : onboarding.state === 'loading' ? 'loading' : null;
+  const refresh = () => { retry(); retryDivergences(); retryOnboarding(); };
   const blocks = useOpenBlocks('inventory');
   const post = <T,>(path: string, body: Record<string, unknown>) => requestJson<T>(worldPath(worldId, 'stock', path), { method: 'POST', body, locale: m.locale });
 
@@ -59,7 +62,7 @@ export function StockScreen({ worldId }: { worldId: string }) {
     <Load shape="table" resource={view} retry={retry}>
       {(v) => (
         <>
-          <StockScreenView view={v} worldId={worldId} query={query} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
+          <StockScreenView view={v} worldId={worldId} query={query} next={next} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
           {/* Шаг 158 (#26, Р-254): сразу под таблицей — расхождения «у нас / в канале»; пусто — «сходятся» и момент чтения канала */}
           <Load shape="table" resource={divergences} retry={retryDivergences}>{(d) => <StockDivergences view={d} asOf={v.asOfText} />}</Load>
           {v.canManage ? (
@@ -143,15 +146,29 @@ function stockFilterParams(f: StockFilter): string {
     + `${f.attention ? '&attention=1' : ''}${f.sort === 'RESERVED' ? '&sort=reserved' : f.sort === 'TO_PUBLISH' ? '&sort=to_publish' : ''}`;
 }
 
-export function StockScreenView({ view: v, worldId, query, onQuery, onFilter }: {
+/**
+ * Шаг R6c: следующий шаг пути остатков для экрана — шаг, «нет шага» или «ещё читается» (тогда ни карточки, ни строки: не мигают);
+ * не передан (отрисовка без загрузки, тест шага 215) — прежняя строка без карточки
+ */
+export type StockNext = NextStep | null | 'loading';
+
+export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, next }: {
   view: StockView; worldId: string; query: ListQuery; onQuery: (q: ListQuery) => void;
-  onFilter?: (f: StockFilter) => void;
+  onFilter?: (f: StockFilter) => void; next?: StockNext;
 }) {
   const m = useMessages();
   const t = m.ui.stock;
   const [search, setSearch] = useState(v.filter.search);
   const [withReservations, setWithReservations] = useState(v.filter.withReservations);
   // Шаг 159 (#26): канал, «требует внимания» и порядок применяются сразу; поиск — кнопкой, как прежде
+  const step = next !== undefined && next !== null && next !== 'loading' ? next : null;
+  const notice = next !== 'loading' && step?.goTo?.screen !== 'inventory';
+  const openSources = () => {
+    const sources = document.querySelector('details.stock-sources');
+    if (!(sources instanceof HTMLDetailsElement)) return;
+    sources.open = true;
+    sources.scrollIntoView({ block: 'start' });
+  };
   const current = (over: Partial<StockFilter> = {}): StockFilter => ({ search: search.trim(), withReservations, channel: v.filter.channel, attention: v.filter.attention, sort: v.filter.sort, ...over });
   return (
     <section className="stock">
@@ -159,10 +176,12 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter }: 
       <h2>{m.ui.app.screens.inventory}</h2>
       {/* Шаг 77: пометку демо даёт полоса под шапкой на каждом экране мира [Р-151] — второй баннер на экране не нужен */}
       <Intro text={v.intro} />
-      {/* Шаг R5.2 (разбор владельца, п. 10): следующий шаг пути остатков — здесь, а не на Shadow mode: для пилота он не нужен */}
-      <NextStepCard worldId={worldId} kind="stock" here="inventory" />
-      {/* Шаг 64: у пустого экрана — не строка нулей, а объяснение ниже. Шаг 215 (D-09): и в таблице без источника — «—», а не 0 */}
-      {v.emptyText !== null ? <p className="notice">{v.emptyText} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : (
+      {/* Шаг R5.2 (разбор владельца, п. 10): следующий шаг пути остатков — здесь, а не на Shadow mode: для пилота он не нужен.
+          Шаг R6c (решение владельца 2026-12-19, п. 4): шаг на самом Inventory (нет источника) — кнопка к разделу источников этой страницы */}
+      {step ? <NextStepView worldId={worldId} next={step} here="inventory" onHere={{ label: t.sources.jump, run: openSources }} /> : null}
+      {/* Шаг 64: у пустого экрана — не строка нулей, а объяснение ниже. Шаг 215 (D-09): и в таблице без источника — «—», а не 0.
+          Шаг R6c: карточка следующего шага говорит то же самое — строка не повторяет её */}
+      {v.emptyText !== null ? (notice ? <p className="notice">{v.emptyText} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : null) : (
         // Шаг 79: итоги и источники — карточкой над таблицей, а не текстом на фоне страницы
         <div className="toolbar stock-summary">
           {v.rows.length > 0 ? <strong>{v.summaryText}</strong> : null}

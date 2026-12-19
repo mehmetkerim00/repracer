@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BulkJobView, EnableResultView, OnboardingView } from '@repracer/console-model';
+import type { BulkJobView, EnableResultView, NextStep, OnboardingView } from '@repracer/console-model';
 import { requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, ErrorBox, errorText, Help, href, Intro, Load, useMessages } from '../components.tsx';
 import { JobProgress } from './Jobs.tsx';
@@ -191,12 +191,24 @@ export function NextStepCard({ worldId, kind, here = null }: { worldId: string; 
   const m = useMessages();
   const [view] = useResource<OnboardingView>(worldPath(worldId, 'onboarding'), m.locale);
   if (view.state !== 'ready' || view.data.next[kind] === null) return null;
-  const n = view.data.next[kind]!;
+  return <NextStepView worldId={worldId} next={view.data.next[kind]!} here={here} />;
+}
+
+/**
+ * Шаг R6c: карточка следующего шага без своей загрузки — её показывает экран, который сам знает следующий шаг (Inventory прячет под
+ * ней свою прежнюю строку «No stock yet…»). Шаг на этом же экране: ссылки нет, как прежде, или кнопка `onHere` — к месту на странице
+ */
+export function NextStepView({ worldId, next: n, here = null, onHere }: {
+  worldId: string; next: NextStep; here?: string | null; onHere?: { label: string; run: () => void };
+}) {
+  const m = useMessages();
+  const atHere = n.goTo !== null && n.goTo.screen === here;
   return (
     <section className={`card next-step${n.waitsForOwner ? ' waits' : ''}`}>
       <div className="next-step-head"><strong>{m.ui.onboarding.next.title}{m.colon.trimEnd()}</strong> {n.title}{n.progress ? <span className="muted"> ({n.progress})</span> : null}</div>
       <p className="small">{n.hint}</p>
-      {n.goTo && n.goTo.screen !== here ? <a className="row-link" href={href(worldId, n.goTo.screen, ...(n.goTo.param ? [n.goTo.param] : []))}>{n.goTo.label}</a> : null}
+      {n.goTo && !atHere ? <a className="row-link" href={href(worldId, n.goTo.screen, ...(n.goTo.param ? [n.goTo.param] : []))}>{n.goTo.label}</a> : null}
+      {atHere && onHere ? <button type="button" className="link" onClick={onHere.run}>{onHere.label}</button> : null}
     </section>
   );
 }

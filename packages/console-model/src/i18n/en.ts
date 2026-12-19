@@ -863,6 +863,8 @@ export const en = {
       sources: {
         title: 'Sources',
         none: 'No source yet.',
+        /** Шаг R6c: действие карточки «Next step» на самом Inventory — раскрыть раздел источников на этой странице */
+        jump: 'Go to sources',
         modes: { INTERNAL_POOL: 'File import (internal pool)', INBOUND_API: 'Inbound API (your warehouse system pushes)' },
         products: (n: number) => `${n} products with figures`,
         create: 'Add source',

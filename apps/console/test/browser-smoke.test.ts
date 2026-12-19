@@ -100,6 +100,8 @@ let clientApi: ReturnType<typeof createStandApi>;
 let clientAmazonWorldId = '';
 /** Шаг 112 [Р-238]: 16 синтетических предложений трёх площадок с цветами товаров (профиль us) */
 let colorsApi: ReturnType<typeof createStandApi>;
+/** Шаг R6c: свой экземпляр мира цветов — путь остатков выбирается в тесте, и это не задевает тестов мира цветов */
+let inventoryApi: ReturnType<typeof createStandApi>;
 /** Шаг 177 (#39): мир цветов — 16 предложений на трёх витринах США; на нём выбор переживает смену фильтра */
 let colorsLive: LiveWorld;
 let step109Us: { writeScopeId: string };
@@ -332,6 +334,11 @@ before(async () => {
   colorsLive = colors;
   colorsApi = createStandApi([colors], {
     authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([colors]) }),
+    simulator: identity.simulator,
+  }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE });
+  const inventoryWorld = colorsWorld(w0.clock);
+  inventoryApi = createStandApi([inventoryWorld], {
+    authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([inventoryWorld]) }),
     simulator: identity.simulator,
   }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE });
   currentApi = euApi;
@@ -8201,5 +8208,76 @@ test('step R6g (track R, Costs & floors and Strategies → Assign): the checkbox
     await b.setPointer(null);
     await b.setViewport(1440, 900);
   }
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R6c (track R, Inventory): no stock source — one plaque, the next-step card, and its action opens the sources section on this page; without a chosen path — the old notice alone', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  const PLAQUES = `(() => {
+    const cards = [...document.querySelectorAll('.stock .next-step')];
+    const notices = [...document.querySelectorAll('.stock > p.notice')].filter((p) => p.textContent.includes(${JSON.stringify(en.ui.onboarding.empty.stock)}));
+    const action = cards[0]?.querySelector('a, button');
+    return { cards: cards.length, notices: notices.length, title: cards[0]?.querySelector('.next-step-head')?.textContent.trim() ?? '',
+      action: action ? { tag: action.tagName.toLowerCase(), text: action.textContent.trim(), href: action.getAttribute('href') } : null };
+  })()`;
+  try {
+    // Мир с выбранным путём остатков и без источника — как «QA scenarios» на QA-A: шаг пути остатков — «connect a stock source»
+    currentApi = inventoryApi;
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const token = await inventoryApi({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } });
+    const chosen = await inventoryApi({ method: 'POST', url: `/api/worlds/${world}/onboarding/path?locale=en`,
+      authorization: `Bearer ${(token.body as { accessToken: string }).accessToken}`, body: { path: 'STOCK' } });
+    assert.equal(chosen.status, 200, `the stock path is chosen — ${JSON.stringify(chosen.body)}`);
+    for (const [width, sourcesClosed] of [[1440, false], [375, true]] as const) {
+      await b.setViewport(width, 900);
+      // На 375 раздел источников свёрнут рукой раньше — действие карточки обязано его раскрыть
+      await b.evaluate(`(localStorage.setItem('repracer.inventory.open', ${JSON.stringify(JSON.stringify(sourcesClosed ? { sources: false } : {}))}), true)`);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+      await settled(b, `${width}: offers`);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/inventory`)}, true)`);
+      await settled(b, `${width}: inventory`);
+      await waitFor(b, `!!document.querySelector('.stock .next-step')`, `${width}: the next-step card`);
+      const seen = await b.evaluate<{ cards: number; notices: number; title: string; action: { tag: string; text: string; href: string | null } | null }>(PLAQUES);
+      const want = { cards: 1, notices: 0, title: `${en.ui.onboarding.next.title}: ${en.ui.onboarding.next.todo.STOCK_SOURCE}`, action: { tag: 'button', text: en.ui.stock.sources.jump, href: null } };
+      if (JSON.stringify(seen) !== JSON.stringify(want)) found[`${width}: one plaque — the next-step card with a button to the sources section`] = seen;
+      if (seen.action?.tag === 'button') {
+        // Окно ниже раздела источников — кнопке есть куда вести; иначе проверка «не под липкой шапкой» пуста
+        await b.setViewport(width, 360);
+        await b.evaluate('(window.scrollTo(0, 0), true)');
+        const below = await b.evaluate<number>(`Math.round(document.querySelector('details.stock-sources').getBoundingClientRect().top - window.innerHeight)`);
+        if (below <= 0) found[`${width}: the sources section starts below a 360 px window`] = below;
+        await b.evaluate(`(document.querySelector('.stock .next-step button').click(), true)`);
+        await waitFor(b, `(() => { const d = document.querySelector('details.stock-sources'); const r = d?.getBoundingClientRect(); return !!d && d.open && r.top >= 0 && r.top + 8 < window.innerHeight && d.contains(document.elementFromPoint(r.left + 8, r.top + 8)); })()`, `${width}: the sources section open and on screen, its top not under the sticky bar`)
+          .catch((e: unknown) => { found[`${width}: the button opens and shows the sources section`] = String(e); });
+        const hash = await b.evaluate<string>('location.hash');
+        if (!hash.endsWith('/inventory')) found[`${width}: the button stays on Inventory`] = hash;        await b.setViewport(width, 900);
+      }
+      if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found[`${width}: sideways scroll`] = true;
+    }
+    // Контроль: путь не выбран — следующего шага остатков нет, прежняя строка «No stock yet…» со ссылкой на начало пути — одна
+    currentApi = colorsApi;
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'colors: straight into the only workspace');
+    const colors = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${colors}/inventory`)}, true)`);
+    await settled(b, 'colors: inventory');
+    await waitFor(b, `!!document.querySelector('.stock > p.notice')`, 'colors: the notice');
+    const control = await b.evaluate<{ cards: number; notices: number }>(PLAQUES);
+    if (control.cards !== 0 || control.notices !== 1) found['no path chosen: the notice alone'] = control;
+  } finally {
+    await b.evaluate(`(localStorage.removeItem('repracer.inventory.open'), true)`);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, 'Inventory without a stock source shows one plaque');
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

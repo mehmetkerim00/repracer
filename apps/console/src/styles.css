@@ -728,6 +728,8 @@ a.button-link {
 a.button-link:hover { background: var(--control-bg-hover); text-decoration: none; }
 /* шаг 95: раздел слитого экрана, к которому ведёт прежний адрес, — под липкой шапкой, а не за ней */
 .section-anchor { display: block; scroll-margin-top: calc(var(--topbar-h) + var(--space-3)); }
+/* Шаг R6c: раздел источников Inventory, к которому ведёт кнопка карточки «Next step», — тоже под липкой шапкой, а не за ней */
+details.stock-sources { scroll-margin-top: calc(var(--topbar-h) + var(--space-3)); }
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .costs > section + .section-anchor + section, .channels-page > .section-anchor + * { margin-top: var(--space-5); }
 .setup-section { margin-bottom: var(--space-5); }
