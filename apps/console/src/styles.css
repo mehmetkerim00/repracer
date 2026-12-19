@@ -363,8 +363,10 @@ label { color: var(--text); }
 .toolbar > .export-note, .toolbar > .export-progress { flex-basis: 100%; }
 .export-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-2); }
 /* шаг 105 [Р-230]: заголовок колонки Buy Box на Offers — кнопка сортировки по всему каталогу; выглядит заголовком, сторона — треугольником */
-/* Шаг R5.2 (второй разбор владельца 2026-12-19, п. 3): без высоты обычной кнопки (32 px) — текст на базовой линии соседних заголовков */
-th > .sort-head { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-transform: inherit; }
+th > .sort-head { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-transform: inherit; }
+/* Шаг R5.2 (второй разбор владельца 2026-12-19, п. 3): без высоты обычной кнопки (32 px) — текст на базовой линии соседних заголовков.
+   Ниже 1012 px у кнопки остаётся цель касания 44 px (правило шага 85) — полный смоук поймал её на 768 (21 px) */
+@media (width >= 63.25rem) { th > .sort-head { min-height: 0; } }
 th > .sort-head:hover { color: var(--text); }
 th.num > .sort-head { justify-content: flex-end; }
 /* Шаг 107 [Р-232]: имя продавца — внешняя ссылка; иконка «откроется в новой вкладке» рядом с именем */
@@ -545,10 +547,13 @@ table.products th.offer-head { z-index: 3; background: var(--surface-muted); }
 table.products tbody tr:hover td.offer, table.products tbody tr:hover td.pick { background: var(--surface-muted); }
 /* Шаг 198 (#20, утверждено): галочка выбора — своей узкой колонкой первой, на одной вертикали во всех строках; закреплены обе колонки —
    выбор у края, предложение сразу за ним */
-table.products { --pin-number: 0rem; --pin-pick: 0rem; }
+/* Шаг R5.2 (третий разбор владельца 2026-12-19, п. 2): ширина поля галочки — по типу указателя, а не по ширине окна: мышь (`pointer: fine`) —
+   32 px (флажок 16 px и по 8 px вокруг), касание и неизвестный указатель — 44 px на любой ширине (там прокрутка вбок допустима) */
+table.products { --pin-number: 0rem; --pin-pick: 0rem; --pick-w: var(--touch-target); }
+@media (pointer: fine) { table.products { --pick-w: var(--space-6); } }
 table.products.with-number { --pin-number: var(--space-7); }
-table.products.with-pick { --pin-pick: var(--touch-target); }
-table.products th.pick, table.products td.pick { position: sticky; left: var(--pin-number); z-index: 1; width: var(--touch-target); min-width: var(--touch-target); max-width: var(--touch-target);
+table.products.with-pick { --pin-pick: var(--pick-w); }
+table.products th.pick, table.products td.pick { position: sticky; left: var(--pin-number); z-index: 1; width: var(--pick-w); min-width: var(--pick-w); max-width: var(--pick-w);
   padding-left: 0; padding-right: 0; text-align: center; background: var(--surface); }
 table.products th.pick { z-index: 3; background: var(--surface-muted); }
 table.products td.pick input.row-check { width: var(--space-4); height: var(--space-4); margin: 0; vertical-align: middle; }
@@ -1300,7 +1305,6 @@ p.notice.live-blocked { margin: 0; }
   .periods button, .segmented button, .lang-button, .lang-menu button { min-height: var(--touch-target); }
   /* шаг 96: «что делать» у пилюли — цель касания телефона */
   details.what-to-do > summary { min-height: var(--touch-target); display: flex; align-items: center; }
-  details.row-more > summary { min-height: var(--touch-target); min-width: var(--touch-target); display: inline-flex; align-items: center; justify-content: center; }
   /* шаг 150: «Details» строки стратегии — та же цель касания */
   details.strategy-details > summary { min-height: var(--touch-target); display: flex; align-items: center; }
   /* шаг 199 (#19): «Details» у Health — та же цель касания */
@@ -1885,15 +1889,12 @@ table.products .offer-line .unit-name { min-width: 2rem; }
   table.products.density-standard.ref-hidden .offer-line > .product-ref { display: none; }
 }
 /*
- * Шаг R5.2 (второй разбор владельца 2026-12-19, п. 2): при 1366 с классической полосой прокрутки 17 px (Windows) таблица Standard — в рамке
- * целиком. Выше 1012 px — там, где цели касания 44 px уже не действуют (они — ниже, `@media (width < 63.25rem)`): колонка галочки — 32 px
- * (флажок 16 px и по 8 px вокруг), «⋯» — квадрат 24 px, как кнопка-иконка Primer (размер цели WCAG 2.5.8 — не меньше 24 px). Вместе — 20 px
+ * Шаг R5.2 (второй и третий разбор владельца 2026-12-19): «⋯» — квадрат по типу указателя: мышь — 24 px (кнопка-иконка Primer, цель
+ * WCAG 2.5.8 — не меньше 24 px), касание и неизвестный указатель — 44 px на любой ширине. С галочкой 32 px мышь даёт 20 px: при 1366 с
+ * классической полосой прокрутки 17 px (Windows) таблица Standard — в рамке целиком
  */
-@media (width >= 63.25rem) {
-  table.products.with-pick { --pin-pick: var(--space-6); }
-  table.products th.pick, table.products td.pick { width: var(--space-6); min-width: var(--space-6); max-width: var(--space-6); }
-  details.row-more > summary { display: inline-flex; align-items: center; justify-content: center; min-width: var(--space-5); min-height: var(--space-5); padding: 0; }
-}
+details.row-more > summary { display: inline-flex; align-items: center; justify-content: center; min-width: var(--touch-target); min-height: var(--touch-target); }
+@media (pointer: fine) { details.row-more > summary { min-width: var(--space-5); min-height: var(--space-5); padding: 0; } }
 @media (width < 87.5rem) {
   table.products.density-comfortable .offer-line { flex-wrap: wrap; row-gap: 0; }
   table.products.density-comfortable .offer-line > .product-ref { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -1940,7 +1941,7 @@ table.products.density-comfortable td { padding-top: var(--space-5); padding-bot
   .table-wrap table.products thead { display: none; }
   .table-wrap table.products tbody tr {
     position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--space-4); row-gap: var(--space-2);
-    padding: var(--space-3) var(--space-3) var(--space-3) var(--touch-target); border-bottom: var(--border-width) solid var(--divider); background: var(--surface);
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--pick-w); border-bottom: var(--border-width) solid var(--divider); background: var(--surface);
   }
   .table-wrap table.products.density-compact tbody tr { padding-top: var(--space-2); padding-bottom: var(--space-2); row-gap: var(--space-1); }
   .table-wrap table.products.density-comfortable tbody tr { padding-top: var(--space-4); padding-bottom: var(--space-4); }
@@ -1952,17 +1953,18 @@ table.products.density-comfortable td { padding-top: var(--space-5); padding-bot
     white-space: normal; background: transparent; box-shadow: none;
   }
   .table-wrap table.products td.offer::after, .table-wrap table.products .pin-start::before { content: none; }
-  /* галочка — в поле касания слева от названия, на линии его первой строки */
+  /* галочка — в поле касания слева от названия, на линии его первой строки; поле — по типу указателя (`--pick-w`): его центр там же, где
+     центр поля 44 px, — на середине первой строки названия */
   .table-wrap table.products tbody tr > td.pick, .table-wrap table.products tbody tr:hover > td.pick, .table-wrap table.products tbody tr.attention > td.pick {
-    position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center;
-    width: var(--touch-target); min-width: var(--touch-target); max-width: var(--touch-target); height: var(--touch-target);
+    position: absolute; left: 0; top: calc((var(--touch-target) - var(--pick-w)) / 2); display: flex; align-items: center; justify-content: center;
+    width: var(--pick-w); min-width: var(--pick-w); max-width: var(--pick-w); height: var(--pick-w);
     background: transparent; box-shadow: none;
   }
   /* центр поля касания — на середине первой строки названия: у других плотностей сдвинут на разницу верхнего отступа карточки */
-  .table-wrap table.products.density-compact tbody tr > td.pick { top: calc(var(--space-2) - var(--space-3)); }
-  .table-wrap table.products.density-comfortable tbody tr > td.pick { top: calc(var(--space-4) - var(--space-3)); }
+  .table-wrap table.products.density-compact tbody tr > td.pick { top: calc((var(--touch-target) - var(--pick-w)) / 2 + var(--space-2) - var(--space-3)); }
+  .table-wrap table.products.density-comfortable tbody tr > td.pick { top: calc((var(--touch-target) - var(--pick-w)) / 2 + var(--space-4) - var(--space-3)); }
   /* номер строки (по выбору в Columns) — под галочкой */
-  .table-wrap table.products tbody tr > td.row-number { position: absolute; left: 0; top: var(--touch-target); width: var(--touch-target); max-width: var(--touch-target); text-align: center; color: var(--text-2); }
+  .table-wrap table.products tbody tr > td.row-number { position: absolute; left: 0; top: calc((var(--touch-target) + var(--pick-w)) / 2); width: var(--pick-w); max-width: var(--pick-w); text-align: center; color: var(--text-2); }
   .table-wrap table.products tbody tr > td.row-number::before { content: none; }
   /* название — целиком, переносом; цвет и идентификатор в канале — строкой под ним */
   .table-wrap table.products td.offer .offer-line { display: block; max-width: none; }

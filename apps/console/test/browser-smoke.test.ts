@@ -7718,7 +7718,7 @@ test('step R5.1 (track R, Shadow mode): the account name field is empty, no «Co
  * На прежнем коде красный: идентификатор обрезан «…» (R3b), пилюля Health — «…» (первая редакция R5.2); слот выбора выше строки «Select all» (резерв под панель),
  * панель — в потоке над таблицей; поля карточки — потоком, ряды у карточек разные
  */
-test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) — every column from 1366 px, Margin never under the fade, 20 characters of the name, the Buy Box holder by default from 1540 px, the channel id in full or hidden; 1366 with a classic 17 px scrollbar — the table fits; the sort header on the baseline; 375 — the holder in every card, the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
+test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) — every column from 1366 px, Margin never under the fade, 20 characters of the name, the Buy Box holder by default from 1540 px, the channel id in full or hidden; 1366 with a classic 17 px scrollbar — the table fits; the checkbox and «⋯» by pointer type (touch 44 px, mouse 32 and 24 px); the sort header on the baseline; 375 — the holder in every card, the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
   const b = browser!;
   const before = b.errors().length;
   // Мир «цвета» — 16 предложений одного пространства (вход — сразу в него): у теста вида Offers — несколько строк
@@ -7855,6 +7855,41 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
         if (classic.shortNames.length > 0 || classic.cutRefs.length > 0) found['1366, classic scrollbar: 20 characters of the name, the channel id in full or hidden'] = classic;
       } finally {
         await b.evaluate(`(document.getElementById('smoke-classic-scrollbar')?.remove(), true)`);
+      }
+      // Третий разбор владельца 2026-12-19 (п. 2): галочка и «⋯» — по типу указателя, а не по ширине окна. Сенсорный экран при 1366 —
+      // касание 44 px (прокрутка вбок допустима, Health и деньги не обрезаны); мышь — 32 и 24 px и на 1366, и на 375 (карточка: галочка —
+      // на линии первой строки названия); телефон теста — сенсорный, 44 px
+      const SIZES = `(() => { const tr = document.querySelector('table.products tbody tr'); const pick = tr.querySelector('td.pick'); const more = tr.querySelector('td.actions details.row-more > summary');
+        const box = pick.getBoundingClientRect(); const cb = pick.querySelector('input').getBoundingClientRect(); const m = more.getBoundingClientRect();
+        const clip = tr.querySelector('td.offer .unit-name .clip'); const w = document.createTreeWalker(clip, NodeFilter.SHOW_TEXT); const n = w.nextNode();
+        const rg = document.createRange(); rg.setStart(n, 0); rg.setEnd(n, 1); const ch = rg.getBoundingClientRect();
+        return { coarse: matchMedia('(pointer: coarse)').matches, pick: Math.round(box.width * 10) / 10, more: [Math.round(m.width * 10) / 10, Math.round(m.height * 10) / 10],
+          checkboxOffLine: Math.round(Math.abs((cb.top + cb.bottom) / 2 - (ch.top + ch.bottom) / 2) * 10) / 10 }; })()`;
+      type Sizes = { coarse: boolean; pick: number; more: [number, number]; checkboxOffLine: number };
+      try {
+        await b.setPointer('coarse');
+        const touch = await view(1366, null);
+        const ts = await b.evaluate<Sizes>(SIZES);
+        if (!ts.coarse || ts.pick < 43.5 || ts.more[0] < 43.5 || ts.more[1] < 43.5) found['1366 on a touch screen: the checkbox and «⋯» are 44 px touch targets'] = ts;
+        if (touch.pills.length > 0 || touch.moneyCut.length > 0) found['1366 on a touch screen: Health and money not cut (sideways scroll allowed)'] = { pills: touch.pills, money: touch.moneyCut };
+        await b.setPointer('fine');
+        await view(1366, null);
+        const ms = await b.evaluate<Sizes>(SIZES);
+        if (ms.coarse || Math.abs(ms.pick - 32) > 0.5 || Math.abs(ms.more[0] - 24) > 0.5 || Math.abs(ms.more[1] - 24) > 0.5) found['1366 with a mouse: the checkbox column 32 px, «⋯» 24 px'] = ms;
+        await view(375, null);
+        const mp = await b.evaluate<Sizes>(SIZES);
+        if (mp.coarse || Math.abs(mp.pick - 32) > 0.5 || Math.abs(mp.more[0] - 24) > 0.5 || mp.checkboxOffLine > 3) found['375 with a mouse: 32 px checkbox and 24 px «⋯» in the card, the checkbox on the first line of the name'] = mp;
+        await b.setPointer(null);
+        await view(375, null);
+        const tp = await b.evaluate<Sizes>(SIZES);
+        if (!tp.coarse || tp.pick < 43.5 || tp.more[0] < 43.5 || tp.checkboxOffLine > 3) found['375 (a phone, touch): 44 px checkbox and «⋯», the checkbox on the first line of the name'] = tp;
+        // Карточки — только уже 768 px: окно 375 → 768 на открытом экране — таблица, держатель по умолчанию снова скрыт
+        await b.setViewport(768, 900);
+        const at768 = await waitFor(b, `!!document.querySelector('table.products thead th') && getComputedStyle(document.querySelector('table.products thead')).display !== 'none'
+          && !document.querySelector('table.products thead th[data-col=bbHolder]')`, '375 → 768: a table, the holder hidden by default').then(() => true, () => false);
+        if (!at768) found['375 → 768 on an open screen: a table again, the Buy Box holder hidden by default'] = await b.evaluate<string[]>(`[...document.querySelectorAll('table.products thead th')].map((h) => h.dataset.col ?? h.className)`);
+      } finally {
+        await b.setPointer(null);
       }
       // Заголовок колонки Buy Box (кнопка сортировки) — на одной линии с соседними: низ текста на той же высоте от верха ячейки
       const heads = await view(1920, null);
