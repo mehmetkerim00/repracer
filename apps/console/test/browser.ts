@@ -61,20 +61,36 @@ export interface Browser {
   close(): Promise<void>;
 }
 
-/** Настройки Blink устройства теста по умолчанию: основной и все указатели — fine, наведение есть (шаг R5.2) */
-export const MOUSE_DEVICE = 'primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2';
+/**
+ * Шаг R5.2 (CI ab8df7a5 и f6bff24c; проба `probe/r52-pointer` на раннере, Chrome 158): устройство теста по умолчанию — компьютер с
+ * мышью, независимо от машины прогона. Безголовый Chrome на Linux сообщает `pointer: none` и `hover: none` — у него нет устройства ввода;
+ * `--blink-settings` с мышью держится только до первого отключения эмуляции касания, `Emulation.setEmulatedMedia` указатель не меняет.
+ * Обычный Chrome под виртуальным экраном Xvfb видит мышь X-сервера: `fine` и `hover` — и после включения и отключения касания.
+ * Поэтому на Linux браузер теста идёт обычным окном под `xvfb-run` (свой виртуальный экран, окна разработчика не открываются);
+ * на macOS — безголовый, как прежде: там безголовый Chrome сообщает мышь сам. Нет `xvfb-run` — безголовый, и проверка указателя
+ * ниже откажет с названием
+ */
+export function xvfbRun(): string | null {
+  if (process.platform !== 'linux') return null;
+  return ['/usr/bin/xvfb-run', '/bin/xvfb-run'].find((p) => existsSync(p)) ?? null;
+}
 
 export async function launchBrowser(): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), 'repracer-chrome-'));
-  // Шаг R5.2 (CI ab8df7a5): устройство теста по умолчанию — компьютер с мышью, независимо от машины прогона. Безголовый Chrome на Linux
-  // без устройства ввода сообщает `pointer: none` и `hover: none` (на macOS — `fine`), и правила «по типу указателя» в CI давали размеры
-  // касания: смоук был зелёным на машине разработчика и красным в CI. Значения — перечисления Blink: указатель 4 — fine, наведение 2 — hover
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1440,900', '--no-first-run',
-    '--no-default-browser-check', '--disable-gpu', `--blink-settings=${MOUSE_DEVICE}`,
-    ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), 'about:blank'];
+  const xvfb = xvfbRun();
+  // Обычное окно под Xvfb: без замедления фоновых и закрытых окон, без системного хранилища паролей (его на раннере нет)
+  const windowed = ['--window-position=0,0', '--password-store=basic', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling'];
+  const args = [...(xvfb ? windowed : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1440,900',
+    '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+    'about:blank'];
   // Своя группа процессов: на Linux помощники Chrome (zygote, crashpad) переживают сам браузер и пишут в профиль — закрытие гасит
-  // группу целиком (CI шага 76: удаление профиля падало после зелёного теста, стенд оставался открытым, и задание висело до срока)
-  const chrome: ChildProcess = spawn(chromePath(), args, { stdio: 'ignore', detached: process.platform !== 'win32' });
+  // группу целиком (CI шага 76: удаление профиля падало после зелёного теста, стенд оставался открытым, и задание висело до срока).
+  // Под Xvfb в группе и сам виртуальный экран
+  const chrome: ChildProcess = xvfb
+    ? spawn(xvfb, ['-a', '-s', '-screen 0 1920x1200x24', chromePath(), ...args], { stdio: 'ignore', detached: true })
+    : spawn(chromePath(), args, { stdio: 'ignore', detached: process.platform !== 'win32' });
+  const killGroup = () => { try { process.kill(-chrome.pid!, 'SIGKILL'); } catch { chrome.kill('SIGKILL'); } };
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   // Порт отладки Chrome пишет в профиль, когда готов
   let port = 0;
@@ -83,7 +99,7 @@ export async function launchBrowser(): Promise<Browser> {
     if (existsSync(file)) port = Number(readFileSync(file, 'utf8').split('\n')[0]);
     if (port === 0) await sleep(100);
   }
-  if (port === 0) { chrome.kill(); throw new Error('Chrome did not open its debugging port within 30 s'); }
+  if (port === 0) { killGroup(); throw new Error('Chrome did not open its debugging port within 30 s'); }
   let pageUrl: string | null = null;
   for (let i = 0; i < 100 && pageUrl === null; i++) {
     try {
@@ -92,7 +108,7 @@ export async function launchBrowser(): Promise<Browser> {
     } catch { /* ещё не готов */ }
     if (pageUrl === null) await sleep(100);
   }
-  if (pageUrl === null) { chrome.kill(); throw new Error('Chrome has no page to drive'); }
+  if (pageUrl === null) { killGroup(); throw new Error('Chrome has no page to drive'); }
   const ws = new WebSocket(pageUrl);
   await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
   let seq = 0;
@@ -140,10 +156,14 @@ export async function launchBrowser(): Promise<Browser> {
       throw new Error(`test browser reports pointer: ${reported}, the test device needs pointer: ${expected} — the emulation did not take`);
     }
   };
-  // Тест, ни разу не задавший окно, тоже идёт на заявленном устройстве — мышь при 1440; отказ — браузер закрывается, не остаётся висеть
-  try { await applyPointer(); } catch (e) {
+  // Тест, ни разу не задавший окно, тоже идёт на заявленном устройстве — мышь при 1440; отказ — браузер закрывается, не остаётся висеть.
+  // Обычное окно отдаёт часть высоты своей панели — окно страницы задаётся явно, 1440 × 900, как у безголового
+  try {
+    if (xvfb) await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await applyPointer();
+  } catch (e) {
     try { ws.close(); } catch { /* уже закрыт */ }
-    try { process.kill(-chrome.pid!, 'SIGKILL'); } catch { chrome.kill('SIGKILL'); }
+    killGroup();
     throw e;
   }
   /**
@@ -224,7 +244,7 @@ export async function launchBrowser(): Promise<Browser> {
     async close() {
       try { ws.close(); } catch { /* уже закрыт */ }
       const exited = new Promise((r) => (chrome.exitCode !== null || chrome.signalCode !== null ? r(null) : chrome.once('exit', r)));
-      try { process.kill(-chrome.pid!, 'SIGKILL'); } catch { chrome.kill('SIGKILL'); }
+      killGroup();
       await Promise.race([exited, sleep(10_000)]);
       // Временный профиль: остаток в каталоге временных файлов — не результат теста, поэтому повторы и без отказа
       try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* остаётся во временном каталоге */ }

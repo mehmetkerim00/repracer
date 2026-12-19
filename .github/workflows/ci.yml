@@ -1,4 +1,4 @@
-# Проба шага R5.2 (ветка probe/r52-pointer, не сливается): указатель Chrome на раннере CI
+# Проба шага R5.2 (ветка probe/r52-pointer, не сливается): полный браузерный смоук с браузером теста под Xvfb на раннере CI
 name: ci
 on:
   push:
@@ -7,12 +7,16 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.24.0'
-      - run: google-chrome --version; which xvfb-run || true
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w apps/console
       - run: node --experimental-strip-types --disable-warning=ExperimentalWarning probe/pointer.ts headless
-      - run: xvfb-run -a node --experimental-strip-types --disable-warning=ExperimentalWarning probe/pointer.ts xvfb
+      - name: browser smoke (test browser under Xvfb)
+        working-directory: apps/console
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-reporter=spec test/browser-smoke.test.ts
