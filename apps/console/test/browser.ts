@@ -61,10 +61,17 @@ export interface Browser {
   close(): Promise<void>;
 }
 
+/** Настройки Blink устройства теста по умолчанию: основной и все указатели — fine, наведение есть (шаг R5.2) */
+export const MOUSE_DEVICE = 'primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2';
+
 export async function launchBrowser(): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), 'repracer-chrome-'));
+  // Шаг R5.2 (CI ab8df7a5): устройство теста по умолчанию — компьютер с мышью, независимо от машины прогона. Безголовый Chrome на Linux
+  // без устройства ввода сообщает `pointer: none` и `hover: none` (на macOS — `fine`), и правила «по типу указателя» в CI давали размеры
+  // касания: смоук был зелёным на машине разработчика и красным в CI. Значения — перечисления Blink: указатель 4 — fine, наведение 2 — hover
   const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1440,900', '--no-first-run',
-    '--no-default-browser-check', '--disable-gpu', ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), 'about:blank'];
+    '--no-default-browser-check', '--disable-gpu', `--blink-settings=${MOUSE_DEVICE}`,
+    ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), 'about:blank'];
   // Своя группа процессов: на Linux помощники Chrome (zygote, crashpad) переживают сам браузер и пишут в профиль — закрытие гасит
   // группу целиком (CI шага 76: удаление профиля падало после зелёного теста, стенд оставался открытым, и задание висело до срока)
   const chrome: ChildProcess = spawn(chromePath(), args, { stdio: 'ignore', detached: process.platform !== 'win32' });
@@ -122,7 +129,23 @@ export async function launchBrowser(): Promise<Browser> {
     if (want === touch) return;
     await send('Emulation.setTouchEmulationEnabled', want ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     touch = want;
+    // Правило (шаг R5.2, CI ab8df7a5): устройство теста — то, которое заявлено, иначе отказ здесь, а не непонятные размеры в проверках.
+    // Браузер, который эмуляцию не принял, сообщает свой указатель — тест падает с его названием
+    const expected = want ? 'coarse' : 'fine';
+    const r = await send('Runtime.evaluate', {
+      expression: "['fine', 'coarse', 'none'].find((k) => matchMedia(`(pointer: ${k})`).matches) ?? 'unknown'", returnByValue: true,
+    });
+    const reported = (r.result as { result?: { value?: string } } | undefined)?.result?.value;
+    if (reported !== expected) {
+      throw new Error(`test browser reports pointer: ${reported}, the test device needs pointer: ${expected} — the emulation did not take`);
+    }
   };
+  // Тест, ни разу не задавший окно, тоже идёт на заявленном устройстве — мышь при 1440; отказ — браузер закрывается, не остаётся висеть
+  try { await applyPointer(); } catch (e) {
+    try { ws.close(); } catch { /* уже закрыт */ }
+    try { process.kill(-chrome.pid!, 'SIGKILL'); } catch { chrome.kill('SIGKILL'); }
+    throw e;
+  }
   /**
    * Шаг 181 (#38): консоль помнит фильтры экранов в `sessionStorage` вкладки. Каждый тест открывает страницу заново (`open`) и начинает с
    * чистой памяти фильтров — иначе выборка, оставленная одним тестом, приходила бы в следующий. Переходы по адресу внутри теста память держат
