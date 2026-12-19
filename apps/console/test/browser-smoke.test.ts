@@ -2449,7 +2449,7 @@ test('step 105 (D) [Р-230]: Offers — filter row with two exports, Buy Box col
     // Колонки Buy Box выключены по умолчанию и есть в выборе Columns
     const shown = await b.evaluate<string[]>(headers);
     // Шаг 148 (#27): один сигнал конкуренции по умолчанию — держатель Buy Box; остальные колонки Buy Box и Maximum price — за «Columns».
-    // Шаг R5.2 (вариант 2, решение владельца 2026-12-19; изменённое ожидание): держатель по умолчанию — от 1560 px, на 1440 — тоже за «Columns»
+    // Шаг R5.2 (вариант 2, решение владельца 2026-12-19; изменённое ожидание): держатель по умолчанию — от 1540 px, на 1440 — тоже за «Columns»
     assert.ok(![p.columns.bbHolder, p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare, p.columns.ceiling].some((c) => shown.includes(c)), `${m.locale}: at 1440 no Buy Box column and no maximum price by default — ${shown.join(' | ')}`);
     const picker = await b.evaluate<string[]>(`[...document.querySelectorAll('details.column-picker .menu label')].map((l) => l.textContent.trim())`);
     assert.ok([p.columns.bbHolder, p.columns.bbPrice, p.columns.bbGap, p.columns.bbShare].every((c) => picker.includes(c)), `${m.locale}: the four columns in Columns — ${picker.join(' | ')}`);
@@ -3124,7 +3124,7 @@ test('step 147 (#24) and R4 (track R): the receipt — a summary card, «What de
  * Шаг 148 (#27, Р-254): таблица Offers — по умолчанию держатель Buy Box виден, Maximum price — за «Columns»; пустое значение — словами и
  * обычным шрифтом (не моноширинное «no value» / «not set: not set»); на 1440 таблица в рамке, на 375 страница не уезжает вбок
  */
-test('step 148 (#27): Offers — the Buy Box holder by default from 1560 px (R5.2), no maximum price; an empty value is words in the body font, never «no value»; 1440 fits, 375 keeps the page', async () => {
+test('step 148 (#27): Offers — the Buy Box holder by default from 1540 px and in phone cards (R5.2), no maximum price; an empty value is words in the body font, never «no value»; 1440 fits, 375 keeps the page', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -3157,11 +3157,12 @@ test('step 148 (#27): Offers — the Buy Box holder by default from 1560 px (R5.
         const cells = [...row.querySelectorAll('td')].filter((td) => td.querySelector('.empty-value') || td.classList.contains('empty-value'));
         return { headers, first: cells.map((td) => ({ text: td.innerText.trim().split('\\n')[0], mono: td.classList.contains('cur') })),
           debug: [...document.querySelectorAll('table.products td')].map((td) => td.innerText).filter((t) => /no value|not set: not set/.test(t)) }; })()`);
-      // Шаг R5.2 (вариант 2, решение владельца 2026-12-19; изменённое ожидание): держатель Buy Box по умолчанию — от 1560 px; уже — в «Columns»,
+      // Шаг R5.2 (вариант 2, решение владельца 2026-12-19; изменённое ожидание): держатель Buy Box по умолчанию — от 1540 px; уже — в «Columns»,
       // флажок снят. Maximum price — за «Columns» на любой ширине
       const holderBox = await b.evaluate<boolean | null>(`(() => { const l = [...document.querySelectorAll('details.column-picker .menu label')].find((x) => x.textContent.trim() === ${JSON.stringify(p.columns.bbHolder)});
         return l ? document.getElementById(l.htmlFor).checked : null; })()`);
-      const wide = width >= 1560;
+      // Второй разбор владельца 2026-12-19 (п. 1, изменённое ожидание): порог — только у колонки таблицы; на телефоне (карточки) держатель — по умолчанию
+      const wide = width >= 1540 || width < 768;
       assert.ok(seen.headers.includes(p.columns.bbHolder) === wide && holderBox === wide && !seen.headers.includes(p.columns.ceiling),
         `${width}: the holder ${wide ? 'by default' : 'behind Columns, unticked'}, the maximum price behind Columns — ${seen.headers.join(' | ')} (box ${holderBox})`);
       assert.deepEqual(seen.first, [{ text: p.noPriceYet, mono: false }, { text: p.notSet, mono: false }], `${width}: empty values are words in the body font`);
@@ -7717,7 +7718,7 @@ test('step R5.1 (track R, Shadow mode): the account name field is empty, no «Co
  * На прежнем коде красный: идентификатор обрезан «…» (R3b), пилюля Health — «…» (первая редакция R5.2); слот выбора выше строки «Select all» (резерв под панель),
  * панель — в потоке над таблицей; поля карточки — потоком, ряды у карточек разные
  */
-test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) — every column from 1366 px, Margin never under the fade, 20 characters of the name, the Buy Box holder by default from 1560 px, the channel id in full or hidden; 375 — the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
+test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) — every column from 1366 px, Margin never under the fade, 20 characters of the name, the Buy Box holder by default from 1540 px, the channel id in full or hidden; 1366 with a classic 17 px scrollbar — the table fits; the sort header on the baseline; 375 — the holder in every card, the bulk panel at the bottom with no reserved space, card fields in a fixed grid', async () => {
   const b = browser!;
   const before = b.errors().length;
   // Мир «цвета» — 16 предложений одного пространства (вход — сразу в него): у теста вида Offers — несколько строк
@@ -7738,7 +7739,7 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
   };
   try {
     // Решения владельца 2026-12-19: пилюли Health не обрезаются никогда; вариант 2 — Standard: отступы ячеек 8 px, название до 10.5rem
-    // (не меньше 20 знаков), держатель Buy Box ниже 1560 px по умолчанию скрыт (включается в «Columns», выбор помнится), ASIN — только
+    // (не меньше 20 знаков), держатель Buy Box ниже 1540 px по умолчанию скрыт (включается в «Columns», выбор помнится), ASIN — только
     // когда таблица с ним помещается в рамку целиком. От 1366 px — все колонки без прокрутки, маржа не под затуханием; на 1280 — прокрутка
     // допустима, Health и деньги не обрезаны. Строки — худшие из настоящего «QA scenarios»: длинное название с ASIN, «On, but blocked»,
     // «No price yet», «No unit cost», «Below the channel minimum» +1 и «Unavailable for purchase on Amazon», длинный держатель
@@ -7749,7 +7750,7 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
         r.buybox = { holder: { kind: 'OTHER', text: 'North Ridge Supply' }, seller: 'North Ridge Supply', sellerUrl: null, currency: 'USD', price: '$18.75', priceMinor: 1875,
           priceLanded: true, priceNote: null, gap: '-$0.25', gapMinor: -25, share: '40%', shareBp: 4000, observedAt: null, title: 'Buy Box snapshot' };
       });
-      const [first, second] = body.rows;
+      const [first, second, third] = body.rows;
       if (first) {
         first.unit = { ...(first.unit as Record<string, unknown>), name: 'Stainless steel kitchen scale with timer, small II' };
         Object.assign(first, { currentPrice: en.ui.products.noPriceYet, currentPriceMissing: true, margin: { text: en.ui.products.noUnitCost, missing: true, bp: null },
@@ -7760,6 +7761,8 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
         second.enabled = { tone: 'warn', label: en.ui.enabled.inactive('blocked'), detail: en.ui.enabled.inactiveDetail };
         second.health = { tone: 'warn', text: en.ui.products.belowChannelMin, more: [{ tone: 'warn', text: en.ui.products.filters.attentionValues.NO_UNIT_COST }] };
       }
+      // Самая широкая ячейка действий настоящего «QA scenarios» — пилюля «No decisions yet» рядом с «⋯» (решений ещё нет, главного действия нет)
+      if (third) Object.assign(third, { latestDecisionId: null, canEnable: false, canResume: false, attention: [] });
     };
     /** Всё, что требует вариант 2, одним замером: колонки, маржа, Health, название, ASIN (и что скрытый ASIN правда не поместился бы), деньги */
     const WIDE = `(async () => {
@@ -7801,11 +7804,12 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
       if (refs.length > 0 && shown.length === 0) { t.classList.remove('ref-hidden'); wouldFit = fits(); t.classList.add('ref-hidden'); }
       const tips = rows.filter((r) => { const tip = r.querySelector('td.offer .tip'); const ref = r.querySelector('td.offer .offer-line > .product-ref');
         return tip && tip.textContent.includes(r.querySelector('td.offer .unit-title').textContent.trim()) && (!ref || tip.textContent.includes(ref.textContent.trim())); }).length;
-      return { rows: rows.length, frame: Math.round(wrap.clientWidth), table: Math.round(t.getBoundingClientRect().width), fits: fitsNow, holder: heads.some((h) => h.dataset.col === 'bbHolder'),
+      const noDecisions = rows.filter((r) => r.querySelector('td.actions .row-primary .badge')).length;
+      return { rows: rows.length, noDecisions, fade, frame: Math.round(wrap.clientWidth), table: Math.round(t.getBoundingClientRect().width), fits: fitsNow, holder: heads.some((h) => h.dataset.col === 'bbHolder'),
         marginHidden, moneyCut, pills, shortNames: names.filter((x) => x.seen < Math.min(x.len, 20)).map((x) => x.text + ': ' + x.seen + ' of ' + x.len),
         clippedNames: names.filter((x) => x.seen < x.len).length, refs: refs.length, refsShown: shown.length, cutRefs, wouldFit, tips };
     })()`;
-    type Wide = { rows: number; frame: number; table: number; fits: boolean; holder: boolean; marginHidden: string[]; moneyCut: string[]; pills: string[]; shortNames: string[];
+    type Wide = { rows: number; noDecisions: number; fade: number; frame: number; table: number; fits: boolean; holder: boolean; marginHidden: string[]; moneyCut: string[]; pills: string[]; shortNames: string[];
       clippedNames: number; refs: number; refsShown: number; cutRefs: string[]; wouldFit: boolean | null; tips: number };
     // Меню раскрыто, таблица не развёрнута, ширины колонок — по умолчанию: пороги посчитаны для этого вида (прежние тесты могли оставить иное)
     const view = async (width: number, stored: Record<string, unknown> | null) => {
@@ -7823,9 +7827,9 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
       await b.evaluate(`(document.querySelector('details.column-picker').open = true, ${holderBox()}.click(), document.querySelector('details.column-picker')?.removeAttribute('open'), true)`);
     };
     try {
-      for (const width of [1366, 1400, 1440, 1500, 1560, 1920]) {
+      for (const width of [1366, 1400, 1440, 1500, 1540, 1920]) {
         const w = await view(width, null);
-        if (w.rows < 2 || w.clippedNames === 0 || w.refs === 0) found[`${width}: the patched worst rows are there (a long name, channel ids)`] = w;
+        if (w.rows < 3 || w.noDecisions === 0 || w.clippedNames === 0 || w.refs === 0) found[`${width}: the patched worst rows are there (a long name, channel ids)`] = w;
         if (!w.fits) found[`${width} Standard: every column in view without sideways scroll`] = { frame: w.frame, table: w.table };
         if (w.marginHidden.length > 0) found[`${width} Standard: Margin is never under the fade or the pinned group`] = w.marginHidden;
         if (w.pills.length > 0) found[`${width}: no Health pill is cut`] = w.pills;
@@ -7833,10 +7837,35 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
         if (w.cutRefs.length > 0) found[`${width} Standard: the channel id in full or hidden, never cut`] = w.cutRefs;
         if (w.refsShown === 0 && w.wouldFit !== false) found[`${width} Standard: the channel id is hidden only when it would not fit`] = w;
         if (w.tips !== w.rows) found[`${width}: the full name and id in a tooltip on every row`] = w;
-        // Держатель Buy Box по умолчанию — только от 1560 px; ASIN без держателя — от 1480 px (порог обычной строки Amazon, спецификация R5.2)
-        if (w.holder !== (width >= 1560)) found[`${width}: the Buy Box holder by default only from 1560 px`] = w.holder;
+        // Держатель Buy Box по умолчанию — только от 1540 px; ASIN без держателя — от ~1460–1480 px (порог обычной строки Amazon, спецификация R5.2)
+        if (w.holder !== (width >= 1540)) found[`${width}: the Buy Box holder by default only from 1540 px`] = w.holder;
         if ((w.refsShown > 0) !== (width === 1500)) found[`${width}: the ASIN shown when it fits — at 1500 without the holder, not with it`] = { shown: w.refsShown, of: w.refs };
       }
+      // Решение владельца 2026-12-19 (второй разбор, п. 2): классическая полоса прокрутки 17 px (Windows по умолчанию) — при 1366 таблица
+      // в рамке целиком, без затухания на краю. Полосу задаёт стиль страницы (у Chrome смоука своя — 15 px), страница прокручивается всегда
+      await b.evaluate(`(() => { const s = document.createElement('style'); s.id = 'smoke-classic-scrollbar';
+        s.textContent = '::-webkit-scrollbar { width: 17px; height: 17px; } html { overflow-y: scroll; }'; document.head.append(s); return true; })()`);
+      try {
+        const classic = await view(1366, null);
+        const bar = await b.evaluate<number>('window.innerWidth - document.documentElement.clientWidth');
+        if (bar !== 17) found['1366, classic scrollbar: the page scrollbar is 17 px (the emulation works)'] = bar;
+        if (classic.rows < 3 || classic.noDecisions === 0) found['1366, classic scrollbar: the patched worst rows are there'] = classic;
+        if (!classic.fits || classic.fade > 0) found['1366 with a classic 17 px scrollbar: the table fits its frame, no fade at the edge'] = { frame: classic.frame, table: classic.table, fade: classic.fade };
+        if (classic.marginHidden.length > 0 || classic.pills.length > 0 || classic.moneyCut.length > 0) found['1366, classic scrollbar: Margin in view, Health and money not cut'] = classic;
+        if (classic.shortNames.length > 0 || classic.cutRefs.length > 0) found['1366, classic scrollbar: 20 characters of the name, the channel id in full or hidden'] = classic;
+      } finally {
+        await b.evaluate(`(document.getElementById('smoke-classic-scrollbar')?.remove(), true)`);
+      }
+      // Заголовок колонки Buy Box (кнопка сортировки) — на одной линии с соседними: низ текста на той же высоте от верха ячейки
+      const heads = await view(1920, null);
+      if (!heads.holder) found['1920: the holder column is there for the header check'] = heads;
+      const tops = await b.evaluate<Array<[string, number, number]>>(`[...document.querySelectorAll('table.products thead th')].map((h) => {
+        const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.textContent.trim());
+        const r = document.createRange(); if (n) r.selectNodeContents(n); const hb = h.getBoundingClientRect();
+        return [h.dataset.col ?? h.className, n ? Math.round((r.getBoundingClientRect().bottom - hb.top) * 10) / 10 : -1, Math.round(hb.height)]; })`);
+      const plain = tops.find(([c]) => c === 'margin');
+      const sorted = tops.find(([c]) => c === 'bbHolder');
+      if (!plain || !sorted || Math.abs(plain[1] - sorted[1]) > 0.5) found['1920: «Buy Box holder» on the baseline of the other headers'] = tops;
       // Окно сужается ниже порога на открытом экране: держатель скрывается без перечитывания экрана (данные Buy Box уже есть)
       await view(1920, null);
       const asked = `performance.getEntriesByType('resource').filter((e) => /\\/products\\?/.test(e.name)).length`;
@@ -7926,6 +7955,8 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
       lefts.add([g.status[1], g.price[1], g.floor[1], g.margin?.[1] ?? '', g.holder?.[1] ?? ''].join(','));
     }
     if (lefts.size > 1) found['375: the same grid on every card'] = [...lefts];
+    // Решение владельца 2026-12-19 (второй разбор, п. 1): порог 1540 px — только у колонки таблицы; в карточке телефона держатель по умолчанию
+    if (grid.some((g) => !g.holder)) found['375: the Buy Box holder in every card by default (1540 px is only for the table column)'] = grid.filter((g) => !g.holder).map((g) => g.row);
     if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found['375: sideways scroll'] = true;
     const out = await b.evaluate<string[]>(OUT_OF_BOX);
     if (out.length) found['375: sticks out'] = out;
