@@ -82,15 +82,13 @@ export function offerQueryOfPath(part: string | null | undefined): OfferUiQuery 
 /** Шаг 148 (#27): один сигнал конкуренции по умолчанию — держатель Buy Box; остальные колонки Buy Box — за «Columns» */
 const BUYBOX_DEFAULTS: Readonly<Record<(typeof BUYBOX_COLUMNS)[number], boolean>> = { bbHolder: true, bbPrice: false, bbGap: false, bbShare: false };
 /**
- * Включена ли хоть одна колонка Buy Box — по выбору зрителя в браузере, а без выбора — по умолчанию (до первого ответа экрана). Шаг R5.2:
- * держатель без выбора зрителя — тем же правилом ширины, что у таблицы
+ * Нужны ли данные Buy Box — по выбору зрителя, а без выбора — по умолчанию (до первого ответа экрана). Шаг R5.2: держатель без выбора зрителя
+ * запрашивается всегда, как до шага, — ширина окна решает только, показан ли он; смена ширины экран не перечитывает
  */
-export function storedBuyboxColumns(): boolean {
-  const v = storedView();
-  return BUYBOX_COLUMNS.some((k) => k === 'bbHolder' && !v?.chosen.includes('bbHolder')
-    ? holderByDefault(v?.density ?? 'STANDARD', widthAtLeast(BB_HOLDER_FROM_PX))
-    : v?.columns[k] ?? BUYBOX_DEFAULTS[k]);
+function buyboxDataWanted(v: Pick<StoredView, 'columns' | 'chosen'> | null): boolean {
+  return BUYBOX_COLUMNS.some((k) => (k === 'bbHolder' && !v?.chosen.includes('bbHolder') ? BUYBOX_DEFAULTS.bbHolder : v?.columns[k] ?? BUYBOX_DEFAULTS[k]));
 }
+export function storedBuyboxColumns(): boolean { return buyboxDataWanted(storedView()); }
 /** Адрес экрана и запрос выгрузки: пустые поля не передаются */
 export function offerParams(q: OfferUiQuery, bb: boolean): Record<string, string> {
   return exportQuery(null, { storefront: q.storefront, pricing: q.pricing, attention: q.attention, setup: q.setup, money: q.money, holder: q.holder, q: q.q, sort: q.sort?.key, dir: q.sort?.dir, bb: bb ? '1' : undefined });
@@ -316,12 +314,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const update = (next: typeof shown) => {
     setShown(next);
     try { globalThis.localStorage?.setItem(VIEW_KEY, JSON.stringify(next)); } catch { /* без хранилища — до перезагрузки страницы */ }
-    // Зритель сам скрыл все колонки Buy Box — их данные больше не нужны
-    if (bbOn && !BUYBOX_COLUMNS.some((k) => shownColumns(next, wideBb)[k])) onBuyboxColumns?.(false);
+    // Данные Buy Box меняет только выбор зрителя (включил или выключил колонки Buy Box), а не ширина окна и не плотность
+    const wanted = buyboxDataWanted(next);
+    if (wanted !== buyboxDataWanted(shown)) onBuyboxColumns?.(wanted);
   };
-  // Данные Buy Box запрашиваются, как только видна хоть одна его колонка — после выбора зрителя, смены плотности или ширины окна. Скрытие
-  // держателя по ширине окна данных не отменяет: экран не перечитывается на каждом пересечении порога (и при мгновенной смене размера)
-  useEffect(() => { if (bbOn) onBuyboxColumns?.(true); }, [bbOn]);
   // Сортировка по скрытой колонке не остаётся: продавец не видит, по чему упорядочено
   const sortedHidden = offerQuery.sort ? BUYBOX_COLUMNS.some((k) => SORT_OF[k] === offerQuery.sort!.key && !col[k]) : false;
   useEffect(() => { if (sortedHidden) onOfferQuery?.({ ...offerQuery, sort: null }); }, [sortedHidden]);

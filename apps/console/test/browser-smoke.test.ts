@@ -7913,6 +7913,16 @@ test('step R5.2 (track R, Offers): Health pills never cut; Standard (variant 2) 
       await new Promise((r) => setTimeout(r, 800));
       const after = await b.evaluate<number>(asked);
       if (after !== before || !(await b.evaluate<boolean>(`!!document.querySelector('table.products tbody tr') && !document.querySelector('.skeleton')`))) found['1920 → 1366: the holder hides without reloading the offers'] = { before, after };
+      // И обратно: окно шире порога — держатель появляется со своими данными, экран не перечитывается (данные Buy Box запрашиваются по выбору
+      // зрителя, а не по ширине окна — иначе экран уходил в загрузку на каждом пересечении порога; найдено CI на шаге 213.2)
+      await view(1366, null);
+      const before2 = await b.evaluate<number>(asked);
+      await b.setViewport(1920, 900);
+      await waitFor(b, `!!document.querySelector('table.products thead th[data-col=bbHolder]')`, '1366 → 1920: the holder shows');
+      await new Promise((r) => setTimeout(r, 800));
+      const after2 = await b.evaluate<number>(asked);
+      const holderText = await b.evaluate<string>(`document.querySelector('table.products tbody td.bb-holder')?.textContent.trim() ?? ''`);
+      if (after2 !== before2 || holderText === '' || holderText === '–') found['1366 → 1920: the holder shows with its data, without reloading the offers'] = { before: before2, after: after2, holderText };
       // Держатель Buy Box на 1366 — в «Columns» снят; продавец его включает — колонка появляется, выбор помнит браузер; места нет —
       // прокрутка вбок допустима, но Health и деньги не обрезаны
       await view(1366, null);
