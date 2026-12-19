@@ -55,15 +55,18 @@ test('Р-236: тест в лёгком месте — тяжёлый, если �
   assert.ok(catalogTestRefs().has('summary-step109.pg.test.ts'), 'каталог мутаций прочитан');
 });
 
-const green = { status: 'completed', conclusion: 'success' };
-const red = { status: 'completed', conclusion: 'failure' };
+// Шаг 222: ворота знают возраст ночи — у прогонов время создания, у решения — «сейчас» (UTC): ночь 07:51, решение в 14:00 того же дня
+const NOW = Date.parse('2026-12-19T14:00:00Z');
+const green = { status: 'completed', conclusion: 'success', createdAt: '2026-12-19T07:51:52Z' };
+const red = { status: 'completed', conclusion: 'failure', createdAt: '2026-12-19T07:51:52Z' };
 const running = { status: 'in_progress', conclusion: null };
 
 test('Р-236: слияние — лёгкая по зелёному быстрому, тяжёлая по обоим; красная ночь останавливает любой шаг', () => {
   const decide = (lane: 'LIGHT' | 'HEAVY', push: object | null, dispatch: object | null, night: object | null, fastForward = true, nightIssue: object | null = null) =>
-    mergeDecision({ lane, push, dispatch, night, fastForward, nightIssue });
+    mergeDecision({ lane, push, dispatch, night, fastForward, nightIssue, now: NOW });
   assert.deepEqual(decide('LIGHT', green, null, green), { action: 'MERGE', why: 'LIGHT_FAST_GREEN' });
-  assert.deepEqual(decide('LIGHT', green, null, null), { action: 'MERGE', why: 'LIGHT_FAST_GREEN' }, 'ночей ещё не было — лёгкая сливается');
+  // Шаг 222: до шага «ночей ещё не было» пропускало слияние; неизвестная ночь — старше любого срока
+  assert.deepEqual(decide('LIGHT', green, null, null), { action: 'STOP', why: 'NIGHT_STALE' }, 'неизвестная ночь — не свежая');
   assert.deepEqual(decide('HEAVY', green, null, green), { action: 'WAIT', why: 'FULL_NOT_STARTED' }, 'тяжёлая без полного прогона не сливается');
   assert.deepEqual(decide('HEAVY', green, running, green), { action: 'WAIT', why: 'FULL_RUNNING' });
   assert.deepEqual(decide('HEAVY', green, green, green), { action: 'MERGE', why: 'HEAVY_BOTH_GREEN' });
@@ -75,7 +78,7 @@ test('Р-236: слияние — лёгкая по зелёному быстро
   // Уточнение владельца к Р-236: сливается только fast-forward ПРОВЕРЕННОГО SHA. Main ушёл вперёд — слияние стало бы merge-коммитом или
   // rebase, то есть новым коммитом без прогонов: стоп, шаг перебазируют и прогоняют заново по своей полосе
   assert.deepEqual(decide('HEAVY', green, green, green, false), { action: 'STOP', why: 'NOT_FAST_FORWARD' });
-  assert.deepEqual(decide('LIGHT', green, null, null, false), { action: 'STOP', why: 'NOT_FAST_FORWARD' });
+  assert.deepEqual(decide('LIGHT', green, null, green, false), { action: 'STOP', why: 'NOT_FAST_FORWARD' });
   assert.deepEqual(decide('LIGHT', green, null, red, false), { action: 'STOP', why: 'NIGHT_RED' }, 'красная ночь называется первой');
   // Довесок к Р-236: открытый Issue красной ночи (его ведёт сторож ночи) держит слияния вместе с проверкой прогона — и тогда, когда
   // последний прогон main зелёный, но Issue не закрыт (закрывает его только зелёная ночь или человек)
@@ -84,9 +87,9 @@ test('Р-236: слияние — лёгкая по зелёному быстро
   // Шаг 110.1: защита main на стороне GitHub считает ПОСЛЕДНЮЮ проверку с тем же именем на SHA (проба: зелёные проверки c949c3a
   // перекрыл снятый позже прогон — «4 of 4 required status checks are cancelled»). Полный прогон, запущенный на лёгкой ветке, несёт те
   // же fast и guards — ворота его не игнорируют: красный — стоп, идущий — ожидание
-  assert.deepEqual(decide('LIGHT', green, red, null), { action: 'STOP', why: 'FULL_RED' });
-  assert.deepEqual(decide('LIGHT', green, running, null), { action: 'WAIT', why: 'FULL_RUNNING' });
-  assert.deepEqual(decide('LIGHT', green, green, null), { action: 'MERGE', why: 'LIGHT_FAST_GREEN' });
+  assert.deepEqual(decide('LIGHT', green, red, green), { action: 'STOP', why: 'FULL_RED' });
+  assert.deepEqual(decide('LIGHT', green, running, green), { action: 'WAIT', why: 'FULL_RUNNING' });
+  assert.deepEqual(decide('LIGHT', green, green, green), { action: 'MERGE', why: 'LIGHT_FAST_GREEN' });
 });
 
 test('Р-236, шаг 110.1: защита main — обязательные проверки ровно задания каждого push; владелец не обходит; force-push и удаление запрещены', () => {
@@ -164,7 +167,7 @@ test('шаг 194.2: set-checks меняет только список обяза
 
 test('Р-236, шаг 110.3: режим исправления — при красной ночи сливается только исправление открытого Issue и только по обоим зелёным прогонам', () => {
   const decide = (lane: 'LIGHT' | 'HEAVY', push: object | null, dispatch: object | null, night: object | null, nightIssue: object | null, repair: number | null) =>
-    mergeDecision({ lane, push, dispatch, night, fastForward: true, nightIssue, repair });
+    mergeDecision({ lane, push, dispatch, night, fastForward: true, nightIssue, repair, now: NOW });
   const issue = { number: 19 };
   // Красная ночь 2026-10-31: исправление открытого Issue сливается по обоим зелёным прогонам своего SHA — и у лёгкой полосы
   assert.deepEqual(decide('HEAVY', green, green, red, issue, 19), { action: 'MERGE', why: 'REPAIR_BOTH_GREEN' });
@@ -184,11 +187,49 @@ test('Р-236, шаг 110.3: режим исправления — при кра�
   assert.deepEqual(decide('LIGHT', green, null, green, null, 19), { action: 'MERGE', why: 'LIGHT_FAST_GREEN' });
 });
 
+/**
+ * Шаг 222 (решение владельца 2026-12-19): ворота не сливают, если последняя ночь (полный прогон main по расписанию или по запросу на main)
+ * старше 48 часов или красная. Возраст — от создания прогона до «сейчас», оба в UTC. GitHub задерживает запуски по расписанию на 5–22 ч
+ * и иногда их пропускает; без срока ворота сливали бы по ночи любой давности. Режим исправления — как прежде (шаг 110.3)
+ */
+test('шаг 222: ворота — последняя ночь старше 48 часов не пускает слияние; режим исправления — как прежде', async () => {
+  const night = (createdAt: string, conclusion = 'success') => ({ status: 'completed', conclusion, createdAt });
+  const now = Date.parse('2026-12-21T08:00:00Z');
+  const decide = (n: object | null, nightIssue: object | null = null, repair: number | null = null) =>
+    mergeDecision({ lane: 'HEAVY', push: green, dispatch: green, night: n, fastForward: true, nightIssue, repair, now });
+  // Ровно 48 часов — ещё свежая; на секунду старше — стоп
+  assert.deepEqual(decide(night('2026-12-19T08:00:00Z')), { action: 'MERGE', why: 'HEAVY_BOTH_GREEN' });
+  assert.deepEqual(decide(night('2026-12-19T07:59:59Z')), { action: 'STOP', why: 'NIGHT_STALE' });
+  // Ночи нет или время не читается — не свежая
+  assert.deepEqual(decide(null), { action: 'STOP', why: 'NIGHT_STALE' });
+  assert.deepEqual(decide({ status: 'completed', conclusion: 'success' }), { action: 'STOP', why: 'NIGHT_STALE' });
+  assert.deepEqual(decide(night('not a date')), { action: 'STOP', why: 'NIGHT_STALE' });
+  // Красная называется первой — и свежая, и старая
+  assert.deepEqual(decide(night('2026-12-20T08:00:00Z', 'failure')), { action: 'STOP', why: 'NIGHT_RED' });
+  assert.deepEqual(decide(night('2026-12-17T08:00:00Z', 'failure')), { action: 'STOP', why: 'NIGHT_RED' });
+  // Режим исправления — как прежде: исправление открытого Issue сливается и при старой ночи; чинить нечего — обычные правила со сроком
+  assert.deepEqual(decide(night('2026-12-17T08:00:00Z', 'failure'), { number: 19 }, 19), { action: 'MERGE', why: 'REPAIR_BOTH_GREEN' });
+  assert.deepEqual(decide(night('2026-12-17T08:00:00Z'), null, 19), { action: 'STOP', why: 'NIGHT_STALE' });
+  // «Сейчас» обязательно: без него срок не проверить, а молча пропустить проверку нельзя
+  assert.throws(() => mergeDecision({ lane: 'HEAVY', push: green, dispatch: green, night: green, fastForward: true, nightIssue: null }), /now/);
+
+  // Цикл ворот: часы — свои, по умолчанию настоящие; старая ночь — стоп без пуша, в журнале — время ночи (UTC) и возраст
+  const log: Record<string, unknown>[] = [];
+  let pushes = 0;
+  const result = await gate({
+    sha: 'd'.repeat(40), lane: 'HEAVY', now: () => now, sleep: async () => {}, log: (entry: Record<string, unknown>) => log.push(entry),
+    read: { run: () => green, night: () => ({ ...night('2026-12-19T07:00:00Z'), databaseId: 5 }), nightIssue: () => null, fastForward: () => true },
+    push: async () => { pushes++; return true; },
+  });
+  assert.deepEqual([result, pushes], ['NOT_MERGED NIGHT_STALE', 0]);
+  assert.deepEqual(log[0]!.night, { id: 5, conclusion: 'success', createdAt: '2026-12-19T07:00:00Z', ageHours: 49 });
+});
+
 test('Р-236, шаг 110.3: после слияния исправления — полный прогон main (зелёный закроет Issue сторожем); у обычного слияния — нет', async () => {
   const sha = 'e'.repeat(40);
   const repairs: unknown[][] = [];
   const read = (night: object, nightIssue: object | null) => ({ run: () => green, night: () => night, nightIssue: () => nightIssue, fastForward: () => true });
-  const common = { sha, push: async () => true, sleep: async () => {}, log: () => {}, afterRepair: async (...args: unknown[]) => { repairs.push(args); } };
+  const common = { sha, push: async () => true, sleep: async () => {}, log: () => {}, now: () => NOW, afterRepair: async (...args: unknown[]) => { repairs.push(args); } };
   assert.equal(await gate({ ...common, lane: 'LIGHT', repair: 19, read: read(red, { number: 19 }) }), `MERGED REPAIR LIGHT ${sha}`);
   assert.deepEqual(repairs, [[19, sha]]);
   assert.equal(await gate({ ...common, lane: 'HEAVY', repair: null, read: read(green, null) }), `MERGED HEAVY ${sha}`);
@@ -220,7 +261,7 @@ test('Р-236: ворота сливают только fast-forward — пров
     const rebased = git(work, 'rev-parse', 'HEAD');
     assert.notEqual(rebased, step);
     assert.equal(isFastForward(rebased, { cwd: work }), true);
-    assert.deepEqual(mergeDecision({ lane: 'HEAVY', push: null, dispatch: null, night: null, fastForward: true, nightIssue: null }), { action: 'WAIT', why: 'FAST_NOT_STARTED' });
+    assert.deepEqual(mergeDecision({ lane: 'HEAVY', push: null, dispatch: null, night: green, fastForward: true, nightIssue: null, now: NOW }), { action: 'WAIT', why: 'FAST_NOT_STARTED' });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -232,12 +273,12 @@ test('Р-236: сбой чтения GitHub — ожидание, а не кон�
     const read = { nightIssue: () => null, ...partial };
     const log: Record<string, unknown>[] = [];
     let pushed = 0;
-    const result = await gate({ sha, lane: 'HEAVY', read, push: async () => pushes[pushed++] ?? true, sleep: async () => {}, log: (entry: Record<string, unknown>) => log.push(entry), maxPolls });
+    const result = await gate({ sha, lane: 'HEAVY', read, push: async () => pushes[pushed++] ?? true, sleep: async () => {}, log: (entry: Record<string, unknown>) => log.push(entry), maxPolls, now: () => NOW });
     return { result, whys: log.map((l) => l.why), pushed };
   };
   // Шаг 110, первый настоящий запуск ворот: `gh run list` — «TLS handshake timeout», ворота упали, прогоны шли дальше без слияния
   let calls = 0;
-  const flaky = await run({ run: () => { if (++calls <= 2) throw new Error('net/http: TLS handshake timeout'); return green; }, night: () => null, fastForward: () => true });
+  const flaky = await run({ run: () => { if (++calls <= 2) throw new Error('net/http: TLS handshake timeout'); return green; }, night: () => green, fastForward: () => true });
   assert.equal(flaky.result, `MERGED HEAVY ${sha}`);
   assert.deepEqual(flaky.whys, ['READ_FAILED', 'HEAVY_BOTH_GREEN']);
   assert.equal(flaky.pushed, 1);
@@ -245,13 +286,13 @@ test('Р-236: сбой чтения GitHub — ожидание, а не кон�
   const down = await run({ run: () => green, night: () => { throw new Error('TLS handshake timeout'); }, fastForward: () => true });
   assert.deepEqual([down.result, down.pushed], ['NOT_MERGED TIMEOUT', 0]);
   // git fetch для проверки fast-forward не прошёл — тоже ожидание, не слияние
-  const noFetch = await run({ run: () => green, night: () => null, fastForward: () => { throw new Error('fetch failed'); } });
+  const noFetch = await run({ run: () => green, night: () => green, fastForward: () => { throw new Error('fetch failed'); } });
   assert.deepEqual([noFetch.result, noFetch.pushed], ['NOT_MERGED TIMEOUT', 0]);
   // Пуш не прошёл — следующий опрос пробует снова
-  const retried = await run({ run: () => green, night: () => null, fastForward: () => true }, [false, true]);
+  const retried = await run({ run: () => green, night: () => green, fastForward: () => true }, [false, true]);
   assert.deepEqual([retried.result, retried.pushed], [`MERGED HEAVY ${sha}`, 2]);
   // Main ушёл вперёд во время ожидания — стоп, а не пуш
-  const moved = await run({ run: () => green, night: () => null, fastForward: () => false });
+  const moved = await run({ run: () => green, night: () => green, fastForward: () => false });
   assert.deepEqual([moved.result, moved.pushed], ['NOT_MERGED NOT_FAST_FORWARD', 0]);
   // Открытый Issue красной ночи — стоп; не прочитался — ожидание, а не «Issue нет»
   const issue = await run({ run: () => green, night: () => green, fastForward: () => true, nightIssue: () => ({ number: 7 }) });
@@ -334,8 +375,18 @@ function workflowFindings(ci: string): string[] {
     if (!/^ {6}issues: write$/m.test(watch)) findings.push('night-watch: нет права issues: write');
     if (!/run: node scripts\/night-watch\.mjs$/m.test(watch)) findings.push('night-watch: не запускает scripts/night-watch.mjs');
   }
+  // Шаг 222: ночь проверяет суточный скан безопасности — на main по расписанию и по запросу (иначе сторож ночи считал бы его пропущенным)
+  const security = jobs.get('security-watch');
+  if (!security) findings.push('нет задания security-watch');
+  else {
+    if (security.split('\n').find((line) => /^ {4}if:/.test(line))?.trim() !== SECURITY_WATCH_CONDITION) findings.push('security-watch: не ночью на main');
+    if (!/^ {6}actions: read$/m.test(security)) findings.push('security-watch: нет права actions: read');
+    if (!/^ {6}issues: write$/m.test(security)) findings.push('security-watch: нет права issues: write');
+    if (!/run: node scripts\/schedule-watch\.mjs security$/m.test(security)) findings.push('security-watch: не запускает scripts/schedule-watch.mjs security');
+  }
   return findings;
 }
+const SECURITY_WATCH_CONDITION = "if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
 const WATCH_CONDITION = "if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')";
 
 test('Р-236: ночной полный прогон main по расписанию; полные задания — ночью и по запросу, быстрые — на каждый push', () => {
@@ -356,6 +407,12 @@ test('Р-236: ночной полный прогон main по расписан�
   assert.notEqual(critical, ci);
   assert.deepEqual(workflowFindings(critical), ['mutations: не проверяет каталог мутаций целиком']);
   assert.deepEqual(workflowFindings(ci.replace(/^ {6}issues: write\n/m, '')), ['night-watch: нет права issues: write']);
+  // Зубы шага 222: ночь не проверяет скан безопасности, проверяет на каждом push или не ту сторону
+  const security = /^ {2}security-watch:\n(?: {4}.*\n|\n)*/m.exec(ci)?.[0] ?? '';
+  assert.ok(security.length > 0, 'задание security-watch в ci.yml');
+  assert.deepEqual(workflowFindings(ci.replace(security, '').replace(', security-watch', '')), ['нет задания security-watch']);
+  assert.deepEqual(workflowFindings(ci.replace(security, security.replace(/^ {4}if: .*\n/m, ''))), ['security-watch: не ночью на main']);
+  assert.deepEqual(workflowFindings(ci.replace('schedule-watch.mjs security', 'schedule-watch.mjs night')), ['security-watch: не запускает scripts/schedule-watch.mjs security']);
 });
 
 /**

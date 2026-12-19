@@ -486,7 +486,7 @@ jobs:
   # комментарий в открытый, зелёная — комментарий и закрытие. Ворота слияния не сливают, пока такой Issue открыт. Только этому заданию —
   # право на Issues; npm ci не нужен — скрипт на встроенных модулях Node
   night-watch:
-    needs: [fast, guards, clickhouse-compression, full, mutations, demo-day, shadow-day, chaos, scale]
+    needs: [fast, guards, clickhouse-compression, full, mutations, demo-day, shadow-day, chaos, security-watch, scale]
     if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -503,3 +503,25 @@ jobs:
         with:
           node-version: '22.24.0'
       - run: node scripts/night-watch.mjs
+
+  # Шаг 222 (решение владельца 2026-12-19): ночь проверяет суточный скан безопасности — последний запуск security.yml по расписанию
+  # старше 30 часов (или его нет) — Issue «Security scan missing» (scripts/schedule-watch.mjs), свежий — Issue закрывается. Скан
+  # безопасности так же проверяет ночь: сторож ночи работает внутри ночного прогона и о пропущенной ночи не скажет. Идёт и по запросу на
+  # main — иначе сторож ночи считал бы его пропущенным заданием, а ночь неполной
+  security-watch:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (шаг 53, закреплено по SHA, OWASP A08)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.24.0'
+      - run: node scripts/schedule-watch.mjs security

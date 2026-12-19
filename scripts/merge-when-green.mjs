@@ -8,12 +8,24 @@
 // Исключение — режим исправления (шаг 110.3, решение владельца): `--repair <Issue>` сливает при красной ночи только исправление открытого
 // Issue этой ночи и только по ОБОИМ зелёным прогонам своего SHA (полный обязателен и лёгкой полосе); после слияния — полный прогон main,
 // зелёный закрывает Issue сторожем ночи.
+// Шаг 222 (решение владельца 2026-12-19): ночь старше 48 часов (от создания прогона, UTC) — тоже стоп, `NIGHT_STALE`: GitHub задерживает
+// запуски по расписанию и может их пропускать, а сторож ночи работает внутри ночного прогона и о пропущенной ночи молчит. Неизвестная
+// ночь (нет ни одной или время не читается) — не свежая. Режим исправления — как прежде: срок его не держит.
 // Скрипт вне CI: он отправляет коммит в main тем же путём, что человек (git push), и печатает, почему слил или не слил.
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { changedPaths, laneOf } from './ci-lane.mjs';
 import { NIGHT_LABEL } from './night-watch.mjs';
+
+/** Шаг 222: последняя ночь старше этого — шаги не сливаются */
+export const NIGHT_MAX_AGE_HOURS = 48;
+
+/** Часы от создания прогона ночи до `nowMs`; ночи нет или время не читается — бесконечность */
+export function nightAgeHours(night, nowMs) {
+  const t = Date.parse(night?.createdAt ?? '');
+  return Number.isFinite(t) ? (nowMs - t) / 3_600_000 : Infinity;
+}
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -22,9 +34,11 @@ const repoRoot = fileURLToPath(new URL('../', import.meta.url));
  * прогон main или null (ночей ещё не было); `fastForward` — перематывается ли main на этот коммит. Сливается только fast-forward
  * проверенного SHA (уточнение владельца к Р-236): merge-коммит или rebase — новый коммит без прогонов. `nightIssue` — открытый Issue
  * красной ночи (его ведёт scripts/night-watch.mjs) или null: держит слияния вместе с проверкой прогона. `repair` — номер Issue, который
- * шаг исправляет (режим исправления, шаг 110.3), или null. Возвращает `{ action: 'MERGE' | 'WAIT' | 'STOP', why }`
+ * шаг исправляет (режим исправления, шаг 110.3), или null. `now` — «сейчас» в мс (шаг 222: возраст ночи). Возвращает
+ * `{ action: 'MERGE' | 'WAIT' | 'STOP', why }`
  */
-export function mergeDecision({ lane, push, dispatch, night, fastForward, nightIssue, repair = null }) {
+export function mergeDecision({ lane, push, dispatch, night, fastForward, nightIssue, repair = null, now }) {
+  if (!Number.isFinite(now)) throw new Error('mergeDecision: now (ms since epoch) is required — the night age cannot be checked without it');
   const done = (r) => r !== null && r.status === 'completed';
   const nightRed = night !== null && night.conclusion !== 'success';
   // Режим исправления: только пока есть что чинить; исправляет ровно открытый Issue этой ночи — Issue и есть ручка исправления
@@ -32,6 +46,7 @@ export function mergeDecision({ lane, push, dispatch, night, fastForward, nightI
   if (repairing && nightIssue?.number !== repair) return { action: 'STOP', why: 'REPAIR_ISSUE_NOT_OPEN' };
   if (!repairing && nightRed) return { action: 'STOP', why: 'NIGHT_RED' };
   if (!repairing && nightIssue !== null) return { action: 'STOP', why: 'NIGHT_ISSUE_OPEN' };
+  if (!repairing && !(nightAgeHours(night, now) <= NIGHT_MAX_AGE_HOURS)) return { action: 'STOP', why: 'NIGHT_STALE' };
   if (fastForward !== true) return { action: 'STOP', why: 'NOT_FAST_FORWARD' };
   // Полный прогон обязателен тяжёлой полосе и любому исправлению красной ночи; у лёгкой, если его запустили, тоже не игнорируется:
   // защита main (шаг 110.1) считает последнюю проверку с тем же именем на SHA, а он несёт те же fast и guards
@@ -62,23 +77,25 @@ export function isFastForward(sha, { cwd = repoRoot, remote = 'origin' } = {}) {
  * `repair` — номер исправляемого Issue или null; `afterRepair(issue, sha)` — после слияния исправления: полный прогон main и комментарий.
  * Возвращает строку итога: `MERGED [REPAIR] <полоса> <sha>` или `NOT_MERGED <причина>`
  */
-export async function gate({ sha, lane, read, push, sleep, log, repair = null, afterRepair = async () => {}, maxPolls = 480, pollMs = 60_000 }) {
+export async function gate({ sha, lane, read, push, sleep, log, repair = null, afterRepair = async () => {}, maxPolls = 480, pollMs = 60_000, now = () => Date.now() }) {
   let last = '';
   for (let i = 0; i < maxPolls; i++) {
     let decision;
     let night = null;
     let error;
+    const at = now();
     try {
       night = await read.night();
       const nightIssue = await read.nightIssue();
       const fastForward = await read.fastForward();
-      decision = mergeDecision({ lane, push: await read.run('push'), dispatch: await read.run('workflow_dispatch'), night, fastForward, nightIssue, repair });
+      decision = mergeDecision({ lane, push: await read.run('push'), dispatch: await read.run('workflow_dispatch'), night, fastForward, nightIssue, repair, now: at });
     } catch (failure) {
       decision = { action: 'WAIT', why: 'READ_FAILED' };
       error = String(failure?.stderr || failure?.message || failure).split('\n').find(Boolean)?.slice(0, 200);
     }
     if (decision.why !== last) {
-      log({ at: new Date().toISOString(), ...decision, ...(error ? { error } : { night: night && { id: night.databaseId, conclusion: night.conclusion } }) });
+      const ageHours = Number(nightAgeHours(night, at).toFixed(1));
+      log({ at: new Date(at).toISOString(), ...decision, ...(error ? { error } : { night: night && { id: night.databaseId, conclusion: night.conclusion, createdAt: night.createdAt, ageHours } }) });
       last = decision.why;
     }
     if (decision.action === 'STOP') return `NOT_MERGED ${decision.why}`;

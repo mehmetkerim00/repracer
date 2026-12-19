@@ -73,6 +73,28 @@ jobs:
           --exclude-rule ajinabraham.njsscan.generic.hardcoded_secrets.node_username
           --exclude-rule ajinabraham.njsscan.generic.logic_bypass.node_logic_bypass
 
+  # Шаг 222 (решение владельца 2026-12-19): суточный скан проверяет ночной CI — последний запуск ci.yml по расписанию на main старше
+  # 30 часов (или его нет) — Issue «Night missing» (scripts/schedule-watch.mjs), свежий — Issue закрывается. Сторож ночи работает внутри
+  # ночного прогона и о пропущенной ночи не скажет; ночной CI так же проверяет этот скан (задание security-watch в ci.yml)
+  night-missing:
+    name: night CI present (schedule)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.24.0'
+      - run: node scripts/schedule-watch.mjs night
+
   # Шаг 217.1: зависимости и образы — разными заданиями, чтобы красные образы не прятали состояние зависимостей (и наоборот)
   trivy:
     name: dependencies (trivy)
