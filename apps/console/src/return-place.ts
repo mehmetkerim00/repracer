@@ -18,7 +18,7 @@ let pressed: Element | null = null;
 let cancel: (() => void) | null = null;
 if (typeof document !== 'undefined') document.addEventListener('click', (e) => { pressed = e.target instanceof Element ? e.target : null; }, true);
 
-const linksTo = (hash: string) => [...document.querySelectorAll<HTMLAnchorElement>('.world-content a[href]')].filter((a) => a.getAttribute('href') === hash);
+const linksTo = (href: string) => [...document.querySelectorAll<HTMLAnchorElement>('.world-content a[href]')].filter((a) => a.getAttribute('href') === href);
 const rowOf = (a: Element | null | undefined) => a?.closest('tr') ?? null;
 const frameOf = (row: Element) => row.closest('.table-wrap');
 
