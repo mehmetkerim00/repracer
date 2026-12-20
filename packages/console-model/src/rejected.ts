@@ -2,6 +2,7 @@ import { classifyBoundIntervention } from '@repracer/pricing-model';
 import type { InterventionSlice } from '@repracer/pricing-pipeline';
 import { describe, type HumanReason } from './explain.ts';
 import type { Messages } from './i18n/index.ts';
+import type { ReasonEffectCode } from './i18n/shape.ts';
 import type { ExportRef } from './export-ref.ts';
 import { explanationOf } from './trace.ts';
 import type { PriceStatus } from './statuses.ts';
@@ -15,6 +16,13 @@ import { gap, scopeById, unitOf, type Gap, type StandWorld, type Tone, type Unit
  */
 
 export type RejectedKind = 'GATE' | 'STRATEGY_CAP' | 'WRITE_RECHECK' | 'STOP' | 'INPUT' | 'HALT';
+
+export interface ReasonEffect { text: string; action: 'COST' | null }
+
+/** Действие продавца по причине: нет себестоимости — добавить её; опоздавшие данные — ничего */
+const EFFECT_ACTION: Readonly<Record<ReasonEffectCode, ReasonEffect['action']>> = { OUT_OF_ORDER: null, NO_PLAUSIBILITY_ANCHOR: 'COST' };
+const effectOf = (code: string, m: Messages): ReasonEffect | null =>
+  (Object.hasOwn(EFFECT_ACTION, code) ? { text: m.reasonEffects[code as ReasonEffectCode], action: EFFECT_ACTION[code as ReasonEffectCode] } : null);
 
 export interface RejectedItem {
   kind: RejectedKind;
@@ -37,6 +45,11 @@ export interface RejectedItem {
   /** Р-73: отказ Gate больше 10 % за границей — опасное изменение (только у REJECTED) */
   dangerous: boolean;
   reason: HumanReason;
+  /**
+   * Шаг R7 (решение владельца): что случилось с ценой и нужно ли действие — строкой под причиной; `COST` — действие «добавьте себестоимость»,
+   * ссылкой на страницу предложения. У причин без такой строки — null
+   */
+  effect: ReasonEffect | null;
   decisionId: string | null;
   /** Шаг 102 [Р-227]: пол (безубыточность или пол маржи) выше потолка — цены предложения заморожены; своя категория счётчиков */
   floorAboveCeiling?: boolean;
@@ -88,7 +101,7 @@ export function rejectedView(world: StandWorld, slice: InterventionSlice, m: Mes
         proposed: money(target), current: money(e!.strategy.currentMinor), change: target === null ? null : m.change(e!.strategy.currentMinor, target),
         limit: step.code === 'CAPPED_AT_MIN_PRICE' ? r.limitMin(money(bound)) : step.code === 'CAPPED_AT_MARGIN_FLOOR' ? r.limitFloor(money(bound))
           : step.code === 'CAPPED_AT_CLEARANCE_FLOOR' ? r.limitClearance(money(bound)) : r.limitMax(money(bound)),
-        set: money(bound), deviation: null, status: 'ADJUSTED_TO_LIMIT', dangerous: false, reason: describe(step, m), decisionId: d.decisionId,
+        set: money(bound), deviation: null, status: 'ADJUSTED_TO_LIMIT', dangerous: false, reason: describe(step, m), effect: null, decisionId: d.decisionId,
         ...ref({ at: d.decidedAt, currency: d.currency, was: e!.strategy.currentMinor, wanted: target, set: bound, bound, deviationBp: null }),
       });
     }
@@ -115,7 +128,7 @@ export function rejectedView(world: StandWorld, slice: InterventionSlice, m: Mes
       deviation: d.boundDeviationBp === null ? null : m.percentBp(d.boundDeviationBp),
       // Ревью шага 68, находка 1: причина Gate — из строки решения (полные параметры, 30 суток), а не из слепка без сумм
       status: d.outcome === 'HELD' ? 'BLOCKED' : 'REJECTED', dangerous,
-      reason: describe(!e || e.gate.reason.code === d.reason.code ? d.reason : e.gate.reason, m), decisionId: d.decisionId,
+      reason: describe(!e || e.gate.reason.code === d.reason.code ? d.reason : e.gate.reason, m), effect: null, decisionId: d.decisionId,
       ...ref({ at: d.decidedAt, currency: d.currency, was: e ? e.strategy.currentMinor : null, wanted: proposed, set: e ? e.strategy.currentMinor : null,
         bound: Number.isSafeInteger(code === 'BELOW_MIN_PRICE' ? params.minMinor : code === 'BELOW_MARGIN_FLOOR' ? params.floorMinor : code === 'ABOVE_MAX_PRICE' ? params.maxMinor : null)
           ? Number(code === 'BELOW_MIN_PRICE' ? params.minMinor : code === 'BELOW_MARGIN_FLOOR' ? params.floorMinor : params.maxMinor) : null,
@@ -130,7 +143,7 @@ export function rejectedView(world: StandWorld, slice: InterventionSlice, m: Mes
       unit: scope ? unitOf(world, scope, m) : null, productRef: null, proposed: m.money(w.amountMinor, w.currency),
       current: scope ? m.money(scope.currentPriceMinor, scope.currency) : null, change: scope ? m.change(scope.currentPriceMinor, w.amountMinor) : null,
       limit: null, set: scope ? m.money(scope.currentPriceMinor, scope.currency) : null, deviation: null, status: 'BLOCKED', dangerous: false,
-      reason: describe({ code: w.endReason!, params: w.endParams }, m), decisionId: w.decisionId,
+      reason: describe({ code: w.endReason!, params: w.endParams }, m), effect: null, decisionId: w.decisionId,
       ...ref({ at: w.createdAt, currency: w.currency, was: scope ? scope.currentPriceMinor : null, wanted: w.amountMinor, set: scope ? scope.currentPriceMinor : null, bound: null, deviationBp: null }),
     });
   }
@@ -145,7 +158,7 @@ export function rejectedView(world: StandWorld, slice: InterventionSlice, m: Mes
       kind: s.verdict === 'HALT_CHANNEL' ? 'HALT' : 'INPUT', tone: 'stop', at: m.when(s.receivedAt), sortAt: s.receivedAt,
       unit: scope ? unitOf(world, scope, m) : null, productRef: r.productRef(s.key.marketplace, s.key.channelProductRef),
       proposed: null, current: null, change: null, limit: null, set: null, deviation: null, status: 'BLOCKED', dangerous: false,
-      reason: describe({ code: s.reasonCode, params: s.details }, m), decisionId: null,
+      reason: describe({ code: s.reasonCode, params: s.details }, m), effect: effectOf(s.reasonCode, m), decisionId: null,
       ...ref({ at: s.receivedAt, currency: null, was: null, wanted: null, set: null, bound: null, deviationBp: null }),
     });
   }

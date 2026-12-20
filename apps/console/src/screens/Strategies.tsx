@@ -409,7 +409,7 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
       {review ? (
         <>
           <h4>{m.ui.selection.reviewTitle}</h4>
-          <BoundsIndexView worldId={worldId} items={summary?.review?.items ?? []} embedded heading={false} filtered
+          <BoundsIndexView worldId={worldId} items={summary?.review?.items ?? []} filtered
             pick={{ picked: (id) => !selection.except.includes(id), onToggle: (id, on) => onSelection(toggleOffer(selection, id, on, true)), canPick: canPickMore(selection), disabled: busy }} />
           {summary?.review ? <Pager page={summary.review.page} query={review} onQuery={setReview} /> : null}
         </>

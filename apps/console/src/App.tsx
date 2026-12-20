@@ -246,7 +246,8 @@ function WorldRow({ world: w, nf }: { world: WorldSummary; nf: Intl.NumberFormat
       <td className="world-name-cell">
         {/* Шаг 76: демо в тени открывается экраном тени — с него начинается показ; экран входа выбирает сервер */}
         <h3><a href={href(w.id, w.landing)}>{w.title}</a></h3>
-        {w.description ? <p className="small muted">{w.description}</p> : null}
+        {/* Шаг R7 (решение владельца): не больше двух строк с «…», полное описание — подсказкой; на телефоне подсказок нет — текст целиком */}
+        {w.description ? <p className="small muted world-description" title={w.description}>{w.description}</p> : null}
         <div className="world-pills">
           {w.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}
           {w.awaitingAccess > 0 ? <Badge tone="warn">{m.ui.onboarding.channels.status.AWAITING_ACCESS}: {w.awaitingAccess}</Badge> : null}

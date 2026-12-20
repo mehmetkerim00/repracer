@@ -1,7 +1,7 @@
 import type { AnyReasonCode, FloorRaiseReason, SanityNoteCode } from '@repracer/pricing-model';
 import type { LimitCode } from '../explain.ts';
 import type { GapCode } from '../world.ts';
-import { numberFormat, type AlertNumbers, type ValueKey } from './shape.ts';
+import { numberFormat, type AlertNumbers, type ReasonEffectCode, type ValueKey } from './shape.ts';
 import type { Fmt, Locale, Template } from './types.ts';
 
 const noValue = 'no value';
@@ -9,11 +9,11 @@ const opt = (f: Fmt, key: string, render: () => string): string => (f.has(key) ?
 
 const titles: Record<AnyReasonCode, string> = {
   INVALID_AMOUNT: 'Invalid amount in snapshot', CURRENCY_MISMATCH: 'Foreign currency in snapshot', PRICE_BASIS_MISMATCH: 'Gross and net mixed up',
-  INCONSISTENT_SNAPSHOT: 'Inconsistent snapshot', SNAPSHOT_FROM_FUTURE: 'Snapshot from the future', SNAPSHOT_TOO_OLD: 'Stale snapshot', OUT_OF_ORDER: 'Snapshot out of order',
+  INCONSISTENT_SNAPSHOT: 'Inconsistent snapshot', SNAPSHOT_FROM_FUTURE: 'Snapshot from the future', SNAPSHOT_TOO_OLD: 'Stale snapshot', OUT_OF_ORDER: 'Older competitor data skipped',
   CHANNEL_HALTED: 'Competitor-derived prices halted', CHANNEL_MASS_SHIFT: 'Mass price shift — storefront halted', UNIT_SCALE_X100: 'Price exactly ×100',
   UNIT_SCALE_X0_01: 'Price exactly ×0.01', PRICE_BELOW_COST_ANCHOR: 'Competitor price below cost', PRICE_ABOVE_COST_ANCHOR: 'Competitor price far above cost',
   SNAPSHOT_INTERNAL_OUTLIER: 'Outlier within snapshot', CROSS_CHANNEL_MISMATCH: 'Mismatch with another channel', OUTSIDE_HISTORY_BAND: 'Outside price history',
-  NO_PLAUSIBILITY_ANCHOR: 'Nothing to check against', OWN_PRICE_DEVIATION: 'Far from our price', SELF_OFFER_DIVERGENCE: 'Our price differs in the channel',
+  NO_PLAUSIBILITY_ANCHOR: 'Competitor data could not be checked', OWN_PRICE_DEVIATION: 'Far from our price', SELF_OFFER_DIVERGENCE: 'Our price differs in the channel',
   INTERNAL_OUTLIER_IGNORED: 'Outlier not used', MARKET_SHIFT_DISPERSED: 'Market price shift', MARKET_SHIFT_SINGLE_SELLER: 'One seller shifted prices',
   CROSS_CHANNEL_FX_UNAVAILABLE: 'No exchange rate for cross-channel check',
   FIXED_PRICE: 'Fixed price', MARGIN_TARGET: 'Target margin price', BUYBOX_MATCH: 'Match the Buy Box', BUYBOX_UNDERCUT: 'Undercut the Buy Box',
@@ -91,7 +91,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   },
   SNAPSHOT_FROM_FUTURE: (f) => `Snapshot rejected: observed ${f.seconds('skewSeconds')} in the future (allowed ${f.seconds('maxSkewSeconds')}).`,
   SNAPSHOT_TOO_OLD: (f) => `Snapshot rejected: the data is ${f.seconds('ageSeconds')} old (limit ${f.seconds('maxAgeSeconds')}).`,
-  OUT_OF_ORDER: (f) => `Snapshot skipped: a newer snapshot from ${f.when('lastAcceptedAt')} is already in use.`,
+  OUT_OF_ORDER: (f) => `Older competitor data arrived late and was skipped: newer data from ${f.when('lastAcceptedAt')} is already in use. Your price is not affected — nothing to do.`,
   CHANNEL_HALTED: (f) => {
     const since = opt(f, 'haltedAt', () => ` since ${f.when('haltedAt')}`);
     const why = opt(f, 'haltReason', () => ` (${f.value('haltReason')})`);
@@ -110,7 +110,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   SNAPSHOT_INTERNAL_OUTLIER: (f) => `Snapshot rejected: an offer at ${f.money('valueMinor')} is more than ${f.ratio('outlierFactor')} away from the median ${f.money('medianMinor')} of ${f.count('offers')} offers.`,
   CROSS_CHANNEL_MISMATCH: (f) => `Snapshot rejected: ${f.value('field')} ${f.money('valueMinor')} is ${f.ratio('ratio')} away from the same EAN on ${f.list('referenceStorefronts')} (${f.money('referenceMinor')}, limit ${f.ratio('limit')})${opt(f, 'fxRateDate', () => `, converted at the ECB rate of ${f.date('fxRateDate')}`)}.`,
   OUTSIDE_HISTORY_BAND: (f) => `Snapshot rejected: ${f.value('field')} ${f.money('valueMinor')} is outside ${f.money('bandLowMinor')}–${f.money('bandHighMinor')} seen over ${f.count('days')} days.`,
-  NO_PLAUSIBILITY_ANCHOR: (f) => `Snapshot not used: nothing to check it against (${f.count('competitorOffers')} competitor offers, ${f.count('historyDays')} days of history, unit cost ${f.get('costDeclared') ? 'declared' : 'missing'}). Declare the unit cost — it is the primary anchor.`,
+  NO_PLAUSIBILITY_ANCHOR: (f) => `Competitor data not used: we had nothing to compare it with (${f.count('competitorOffers')} competitor offers, ${f.count('historyDays')} days of price history, unit cost ${f.get('costDeclared') ? 'declared' : 'missing'}). Your price stays as it is. Add the unit cost — then competitor prices can be checked.`,
   OWN_PRICE_DEVIATION: (f) => `Warning: ${f.value('field')} ${f.money('valueMinor')} differs from our price ${f.money('ourPriceMinor')} by ${f.ratio('ratio')}; the snapshot was accepted.`,
   SELF_OFFER_DIVERGENCE: (f) => `Our offer shows ${f.money('valueMinor')} in the channel, but our price is ${f.money('ourPriceMinor')} — a divergence case was opened.`,
   INTERNAL_OUTLIER_IGNORED: (f) => `Warning: an offer at ${f.money('valueMinor')} is far from the median ${f.money('medianMinor')}, but the strategy does not use it.`,
@@ -316,7 +316,7 @@ const reasonsWithoutChannel: Partial<Record<AnyReasonCode | SanityNoteCode, Temp
   SINGLE_SELLER_MARKET_EVENT: () => 'one seller moved — market event',
   DISPERSED_MARKET_EVENT: (f) => `different factors (spread above ${f.ratio('maxSpread')}) — market event`,
   SHIFT_BELOW_SHARE: (f) => `fewer products moved than a halt needs (${f.count('minProducts')} and ${f.ratio('share')} of them)`,
-  NO_PLAUSIBILITY_ANCHOR: (f) => `Snapshot not used: nothing to check it against (unit cost ${f.get('costDeclared') ? 'declared' : 'missing'}). Declare the unit cost — it is the primary anchor.`,
+  NO_PLAUSIBILITY_ANCHOR: (f) => `Competitor data not used: we had nothing to compare it with (unit cost ${f.get('costDeclared') ? 'declared' : 'missing'}). Your price stayed as it was. Add the unit cost — then competitor prices can be checked.`,
   OWN_PRICE_DEVIATION: (f) => `Warning: ${f.value('field')} differed from our price ${f.money('ourPriceMinor')} by more than ${f.ratio('limit')}; the snapshot was accepted.`,
   SELF_OFFER_DIVERGENCE: (f) => `Our offer showed a different price in the channel than our price ${f.money('ourPriceMinor')} — a divergence case was opened.`,
   INTERNAL_OUTLIER_IGNORED: () => 'Warning: one offer was far from the median of the snapshot, but the strategy does not use it.',
@@ -431,6 +431,12 @@ const gaps: Record<GapCode, { what: string; why: string }> = {
   DANGEROUS_THRESHOLD: { what: 'Why “dangerous”', why: 'A proposal the safety checks rejected that is more than 10% beyond the bound it broke. A smaller rejection is “Rejected”; a strategy target set to a bound is “Adjusted to limit”.' },
 };
 
+/** Шаг R7 (решение владельца): что случилось с ценой и нужно ли действие — короткой строкой под причиной на Protections */
+const reasonEffects: Readonly<Record<ReasonEffectCode, string>> = {
+  OUT_OF_ORDER: 'Price not affected — nothing to do',
+  NO_PLAUSIBILITY_ANCHOR: 'Price unchanged — add the unit cost',
+};
+
 export const en = {
   locale: 'en' as Locale,
   /** Шаг 98 [Р-223]: разделитель подписи и значения («Source: …»); во французском — неразрывный пробел перед двоеточием */
@@ -438,6 +444,7 @@ export const en = {
   ...numberFormat('en', noValue),
   titles,
   reasons,
+  reasonEffects,
   notes,
   noteTitles,
   reasonsWithoutChannel,
@@ -508,7 +515,6 @@ export const en = {
         feed: 'Every price sent to a channel or held, and every decision behind it — open one to see why the price is what it is.',
         rejected: 'Changes your bounds rejected, blocked or adjusted to a limit — dangerous ones are shown separately.',
         dangerous: 'What your floor and your bounds prevented over a period.',
-        bounds: 'Minimum and maximum price of every offer; open an offer to see where its floor comes from.',
         boundsDetail: 'Where the floor of this offer comes from, to the cent.',
         'cost-import': 'Import unit costs from your export file: a preview first, then everything at once.',
         jobs: 'Bulk operations of this workspace: progress, result and files to download.',
@@ -797,6 +803,8 @@ export const en = {
     },
     stock: {
       title: 'Inventory',
+      /** Шаг R7: источника остатков нет — вместо чисел превью и сравнения с каналом */
+      noData: 'No stock data yet',
       intro: 'Every channel gets your shared stock minus its buffer; we never own the stock. It comes from your source: the figures below are per product, and what was sent to each channel and what the channel confirmed are shown side by side.',
       summary: (s: { products: number; withStock: number; synced: number; pendingWrites: number; diverged: number; openReservations: number }) =>
         `Products ${s.products}: with stock ${s.withStock}; offers in sync ${s.synced}; updates being sent now ${s.pendingWrites}; our number differs from the store’s ${s.diverged}; open reservations ${s.openReservations}.`,
@@ -2127,7 +2135,7 @@ export const en = {
       },
     },
     /** Шаг 95 [Р-217]: Costs & floors — границы сверху, импорт себестоимости — разделом того же экрана */
-    costs: { bulkEditAction: 'Bulk edit minimum & maximum prices ↓', boundsTitle: 'Bounds', importAction: 'Import unit costs ↓', importBoundsAction: 'Import minimum & maximum prices ↓' },
+    costs: { bulkEditAction: 'Bulk edit minimum & maximum prices ↓', importAction: 'Import unit costs ↓', importBoundsAction: 'Import minimum & maximum prices ↓' },
     /** Шаг 95 [Р-217]: Protections — два вида защиты одной страницей */
     protections: {
       people: 'Stopped by people', rules: 'Prevented by rules',

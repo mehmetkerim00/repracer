@@ -18,7 +18,7 @@ import { EMPTY_WORLD_ID, emptyWorld, emptyWorldConnect } from './empty-world.ts'
 import { prepareStep107, SELLER107, type Step107World } from './step107-world.ts';
 import { prepareStep109, SCOPE109_US, SELLER109_US } from './step109-world.ts';
 import { chipProblems } from './chip-quiet.ts';
-import { colorsWorld } from './colors-world.ts';
+import { colorsWorld, TWO_AMAZON_NAMES } from './colors-world.ts';
 import { HOLDER_FROM_PX, OFFERS_DENSITIES, type OffersDensity } from '../src/offers-layout.ts';
 
 /**
@@ -106,6 +106,9 @@ let inventoryApi: ReturnType<typeof createStandApi>;
 /** Шаг R6f: свой стенд списка пространств — смоук-мир (только чтение) и копия «цветов» в тени (остановку витрины ставит тест) */
 let workspacesApi: ReturnType<typeof createStandApi>;
 let workspacesColors: LiveWorld;
+/** Шаг R7: мир цветов с двумя аккаунтами Amazon и товарами в хранилище остатков; источник остатков заводит тест */
+let twoAccountsApi: ReturnType<typeof createStandApi>;
+let twoAccounts: LiveWorld;
 /** Шаг 177 (#39): мир цветов — 16 предложений на трёх витринах США; на нём выбор переживает смену фильтра */
 let colorsLive: LiveWorld;
 let step109Us: { writeScopeId: string };
@@ -307,19 +310,7 @@ before(async () => {
     simulator: identity.simulator,
   }, { defaultLocale: 'en', market: 'eu', people: STAND_PEOPLE });
   let named223: Promise<void> | null = null;
-  const nameFigure = async () => {
-    const token = await api223({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } });
-    const auth = { authorization: `Bearer ${(token.body as { accessToken: string }).accessToken}`, cookie: 'repracer_locale=en' };
-    const stock = `/api/worlds/${encodeURIComponent(stock223[0]!.id)}/stock`;
-    const view = (await api223({ method: 'GET', url: stock, body: undefined, ...auth })).body as { rows: Array<{ sku: string }> };
-    const source = await api223({ method: 'POST', url: `${stock}/sources`, body: { mode: 'INTERNAL_POOL', name: 'Warehouse' }, ...auth });
-    assert.equal(source.status, 200, JSON.stringify(source.body));
-    const live = stock223[0]!;
-    const actor = { userId: STAND_USERS[0]!.membershipId, membershipId: STAND_USERS[0]!.membershipId, mfa: true };
-    const named = await live.stock.importStock(live.tenantId, (source.body as { stockSourceId: string }).stockSourceId, [{ sku: view.rows[0]!.sku, quantity: 59 }], actor);
-    assert.deepEqual((named as { unmatched: unknown[] }).unmatched, [], JSON.stringify(named));
-  };
-  step223 = { api: api223, nameFigure: () => (named223 ??= nameFigure()) };
+  step223 = { api: api223, nameFigure: () => (named223 ??= nameFigure(api223, stock223[0]!, 59)) };
   // Шаг 109: последняя сводка конкурентов — у предложения «рамки шире наших» (его страницу Competition шаг 107 не смотрит)
   step109 = await prepareStep109(amazon107[0]!, step107.insideScopeId);
   // Шаг 109.1: профиль us — единица amazon.com в долларах; в сводке ещё предложение в евро, которое блок не печатает
@@ -351,6 +342,12 @@ before(async () => {
     authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([w0, workspacesColors]) }),
     simulator: identity.simulator,
   }, { defaultLocale: 'en', market: 'global', connect, people: STAND_PEOPLE });
+  const colorsStand = (world: LiveWorld) => createStandApi([world], {
+    authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([world]) }),
+    simulator: identity.simulator,
+  }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE });
+  twoAccounts = colorsWorld(w0.clock, 'r7-colors-tenant', { secondAmazon: true });
+  twoAccountsApi = colorsStand(twoAccounts);
   currentApi = euApi;
   // Шаг 96 (Б12): страницы и «×N» вкладки «Prevented by rules» проверяются на синтетическом отчёте о поле — в мире смоука удержаний нет
   // Шаг 219: обёртка смоука передаёт проверку большого тела текущего API — сервер смоука выбирает предел, как в продукте
@@ -408,6 +405,22 @@ after(async () => {
 });
 
 /** Экран готов: «Loading…» ушло; сообщение об ошибке экрана — провал с его текстом */
+/**
+ * Источник остатков — маршрутом консоли от имени владельца, как форма «Add a stock source»; число первого товара экрана — импортом в хранилище
+ * мира. Источник без единого числа — «no stock figure» (шаг 223), поэтому числам превью нужны оба
+ */
+async function nameFigure(api: ReturnType<typeof createStandApi>, live: LiveWorld, quantity: number): Promise<void> {
+  const token = await api({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } });
+  const auth = { authorization: `Bearer ${(token.body as { accessToken: string }).accessToken}`, cookie: 'repracer_locale=en' };
+  const stock = `/api/worlds/${encodeURIComponent(live.id)}/stock`;
+  const view = (await api({ method: 'GET', url: stock, body: undefined, ...auth })).body as { rows: Array<{ sku: string }> };
+  const source = await api({ method: 'POST', url: `${stock}/sources`, body: { mode: 'INTERNAL_POOL', name: 'Synthetic warehouse' }, ...auth });
+  assert.equal(source.status, 200, `a stock source — ${JSON.stringify(source.body)}`);
+  const actor = { userId: STAND_USERS[0]!.membershipId, membershipId: STAND_USERS[0]!.membershipId, mfa: true };
+  const named = await live.stock.importStock(live.tenantId, (source.body as { stockSourceId: string }).stockSourceId, [{ sku: view.rows[0]!.sku, quantity }], actor);
+  assert.deepEqual((named as { unmatched: unknown[] }).unmatched, [], JSON.stringify(named));
+}
+
 async function settled(b: Browser, what: string): Promise<void> {
   await b.waitText(/./);
   for (let i = 0; i < 600; i++) {
@@ -4832,33 +4845,28 @@ test('step 223: without a stock source «Enable synchronization» is off and say
   assert.deepEqual([without.disabled, without.title], [true, e.noSource], 'no source — the button is off, the reason is its hint');
   assert.ok(without.text.includes(e.noSource), 'the reason stands next to the button');
   assert.deepEqual([...new Set(without.figures)], ['—'], 'no figures without a source');
-  assert.ok(without.lines.length > 0 && without.lines.every((l) => l.endsWith(en.ui.stock.channel.noFigure)), `the preview sends nothing: ${JSON.stringify(without.lines)}`);
-  assert.ok(without.summary.endsWith(e.previewWithoutFigure(without.lines.length)), without.summary);
+  // Шаг R7 (решение владельца): без источника вместо строк превью — одна фраза «No stock data yet»
+  assert.deepEqual([without.lines, without.summary], [[], en.ui.stock.noData], 'the preview sends nothing and says there is no stock data');
   await step223.nameFigure();
   const named = await read();
   assert.equal(named.disabled, false, `a source that named a figure — the button works: ${named.title}`);
   assert.ok(!named.text.includes(e.noSource));
   assert.equal(named.figures[0], '59', `the figure of the source: ${named.figures.join(' ')}`);
+  // Товар, о котором источник молчит, — «no stock figure» и в строке превью, и в итоге (D-09, вариант Б)
+  const silent = named.figures.slice(0, 5).filter((f) => f === '—').length;
+  assert.equal(named.lines.filter((l) => l.endsWith(en.ui.stock.channel.noFigure)).length, silent, JSON.stringify(named.lines));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
 test('step 160 (#26): before enabling, Inventory previews what a channel would get with the entered buffer — the calculation of the rows; no preview for a wrong value', async () => {
   const b = browser!;
   const before = b.errors().length;
-  // Шаг 223: предпросмотр считает то, что назвал источник остатков, — мир с источником и числом 59
+  // Шаг 223: предпросмотр считает то, что назвал источник остатков, — мир с источником и числом 59 (у смоук-мира источника нет, шаг R7)
   currentApi = step223.api;
   await step223.nameFigure();
   const e = en.ui.stock.enable;
-  await b.setViewport(1440, 900);
-  await b.open(pageUrl);
-  await b.waitText(en.ui.app.login.roleCan.OWNER);
-  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
-  // Одно пространство — после входа сразу в него (шаг 100)
-  await waitFor(b, `location.hash.startsWith('#/w/')`, 'the only workspace opens');
-  await settled(b, 'first screen');
-  const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
-  await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/inventory`)}, true)`);
-  await settled(b, 'inventory');
+  const world = await enterWorkspace(b, 1440);
+  await goTo(b, world, 'inventory');
   await waitFor(b, `!!document.querySelector('.stock-sync')`, 'the synchronization section');
   const buffer = `[...document.querySelectorAll('.stock-sync .field')].find((x) => x.querySelector('.field-label, label')?.textContent.trim() === ${JSON.stringify(e.buffer)}).querySelector('input')`;
   const type = async (value: string) => {
@@ -4881,6 +4889,7 @@ test('step 160 (#26): before enabling, Inventory previews what a channel would g
     await b.setViewport(width, 900);
     assert.ok(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'), `${width}: no sideways scroll`);
   }
+  currentApi = euApi;
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
@@ -4935,7 +4944,7 @@ test('step 159 (#26): Inventory filters by offer channel and «needs attention»
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
-test('step 158 (#26): Inventory — the stock table, then divergences, then synchronization; sources, the stock file and returns fold below; empty divergences say «agree»', async () => {
+test('step 158 (#26): Inventory — the stock table, then divergences, then synchronization; sources, the stock file and returns fold below; empty divergences say «agree» — without a stock source, «No stock data yet»', async () => {
   const b = browser!;
   const before = b.errors().length;
   currentApi = euApi;
@@ -4968,7 +4977,8 @@ test('step 158 (#26): Inventory — the stock table, then divergences, then sync
           returns: { open: el('details.stock-returns').open, pending: (el('details.stock-returns .badge')?.textContent ?? '') !== '' && !!el('details.stock-returns .return-decision') } }; })()`);
       const expected = ['table', 'divergences', 'sync', 'sources', 'import', 'returns'].filter((x) => x !== 'table' || seen.order.includes('table'));
       assert.deepEqual(seen.order, expected, `${width}: order — ${seen.order.join(' → ')}`);
-      if (seen.divergences === 0) assert.ok(seen.empty.startsWith(t.divergences.agree), `${width}: empty divergences say the figures agree — ${seen.empty}`);
+      // Шаг R7 (решение владельца 2026-12-20): сравнение — только с источником остатков; без него — «No stock data yet» (с источником проверяет и тест R7)
+      if (seen.divergences === 0) assert.ok(seen.empty.startsWith(seen.sources.has ? t.divergences.agree : t.noData), `${width}: empty divergences say the figures agree, or that there is no stock data — ${seen.empty}`);
       assert.equal(seen.sources.open, !seen.sources.has, `${width}: sources open only while there is none`);
       assert.deepEqual([seen.importOpen, seen.importInDom], [false, true], `${width}: the stock file folded, its panel on the page`);
       assert.equal(seen.returns.open, seen.returns.pending, `${width}: returns open only with a decision waiting`);
@@ -8610,5 +8620,383 @@ test('step R6f (track R, All workspaces): a row per workspace — prices, stops,
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(found, {}, 'All workspaces: each row is its own status line');
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/** Шаг R7: вход в мир текущего стенда на ширине окна; у стенда одно пространство — сразу в него, иначе — первое из списка */
+async function enterWorkspace(b: Browser, width: number): Promise<string> {
+  await b.setViewport(width, 900);
+  await b.open(pageUrl);
+  await b.waitText(en.ui.app.login.roleCan.OWNER);
+  await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+  await waitFor(b, `location.hash.startsWith('#/w/') || document.querySelector('h3 a') !== null`, 'the workspace or the list of workspaces');
+  const hash = await b.evaluate<string>(`location.hash.startsWith('#/w/') ? location.hash : document.querySelector('h3 a').getAttribute('href')`);
+  return hash.split('/')[2]!;
+}
+async function goTo(b: Browser, world: string, route: string, what = route): Promise<void> {
+  await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/${route}`)}, true)`);
+  await settled(b, what);
+}
+
+test('step R7 (track R, Inventory): every account has its own card — a different title and its own confirmation; without a stock source — «No stock data yet», no «0 available» and no «agree»; with a source — the figures and the comparison', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = twoAccountsApi;
+  type Seen = { cards: Array<{ title: string; checked: boolean | null; enabled: boolean }>; preview: string; divergences: string; rows: number };
+  const SEE = `(() => ({
+    cards: [...document.querySelectorAll('.stock-sync .banner')].map((c) => ({ title: c.querySelector('.banner-title').textContent.trim(),
+      checked: c.querySelector('input[type=checkbox]')?.checked ?? null, enabled: !c.querySelector('.form-actions button').disabled })),
+    preview: document.querySelector('.sync-preview')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+    divergences: document.querySelector('.stock-divergences')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+    rows: document.querySelectorAll('table.stock-table tbody tr').length }))()`;
+  try {
+    const world = await enterWorkspace(b, 1440);
+    await goTo(b, world, 'inventory');
+    await waitFor(b, `document.querySelectorAll('.stock-sync .banner').length >= 4 && !!document.querySelector('.stock-divergences')`, 'the account cards and the divergences card');
+    const without = await b.evaluate<Seen>(SEE);
+    assert.ok(without.rows >= 16, `the table has products — ${without.rows}`);
+    const amazon = without.cards.filter((c) => c.title.startsWith(en.values.AMAZON));
+    if (amazon.length !== 2 || amazon[0]!.title === amazon[1]!.title) found['two Amazon accounts — two different titles'] = without.cards.map((c) => c.title);
+    for (const name of Object.values(TWO_AMAZON_NAMES)) if (!amazon.some((c) => c.title.includes(name))) found[`a card names ${name}`] = without.cards.map((c) => c.title);
+    if (new Set(without.cards.map((c) => c.title)).size !== without.cards.length) found['every card has its own title'] = without.cards.map((c) => c.title);
+    // Без источника: ни чисел, ни сравнения — одна честная строка в обоих местах
+    const t = en.ui.stock;
+    for (const [where, text] of [['the preview', without.preview], ['the divergences card', without.divergences]] as const) {
+      if (!text.includes('No stock data yet')) found[`no source: ${where} says «No stock data yet»`] = text;
+      if (/\d/.test(text.replace('Divergences: ours vs channel', ''))) found[`no source: ${where} shows no figures`] = text;
+      if (text.includes(t.divergences.agree) || /available/.test(text)) found[`no source: ${where} compares nothing`] = text;
+    }
+    // Шаг 223: без источника отправлять нечего — кнопки включения неактивны у всех карточек
+    if (without.cards.some((c) => c.enabled)) found['no source: nothing can be switched on'] = without.cards;
+    // Контроль: источник есть — превью с числами и сравнение с каналом на месте
+    await nameFigure(twoAccountsApi, twoAccounts, 59);
+    await goTo(b, world, 'products');
+    await goTo(b, world, 'inventory', 'inventory with a source');
+    await waitFor(b, `!!document.querySelector('.stock-divergences')`, 'the divergences card with a source');
+    const withSource = await b.evaluate<Seen>(SEE);
+    if (!/59 available/.test(withSource.preview) || withSource.preview.includes('No stock data yet')) found['with a source: the preview counts'] = withSource.preview;
+    if (!withSource.divergences.includes(t.divergences.agree) || withSource.divergences.includes('No stock data yet')) found['with a source: the comparison is back'] = withSource.divergences;
+    // Подтверждение — у каждого аккаунта своё: галочка первой карточки не подтверждает вторую
+    await b.evaluate(`([...document.querySelectorAll('.stock-sync .banner input[type=checkbox]')][0].click(), true)`);
+    await waitFor(b, `[...document.querySelectorAll('.stock-sync .banner input[type=checkbox]')][0].checked`, 'the first account is confirmed');
+    const ticked = (await b.evaluate<Seen>(SEE)).cards.filter((c) => c.checked !== null);
+    if (JSON.stringify(ticked.map((c) => [c.checked, c.enabled])) !== JSON.stringify([[true, true], [false, false]])) found['confirming one account confirms only it'] = ticked;
+  } finally {
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R7 (спека 1.2: янтарный — «нужно твоё действие») [Р-146]: янтарная подложка БЛОКА (не пилюли) — только там, где в блоке есть действие: галочка,
+ * кнопка или ссылка («Learn more» действием не считается). Справочный блок — нейтральный. Блоки с действием словами — поимённо
+ */
+const AMBER_WITHOUT_ACTION = `(() => {
+  const probe = document.createElement('div'); probe.style.background = 'var(--warning-soft)'; document.body.append(probe);
+  const amber = getComputedStyle(probe).backgroundColor; probe.remove();
+  return [...document.querySelectorAll('.world-content *')].filter((el) => el.checkVisibility() && getComputedStyle(el).backgroundColor === amber
+    && !getComputedStyle(el).display.startsWith('inline') && !el.closest('.badge, .status-counters')
+    && !el.querySelector('input, select, a[href], button:not([aria-expanded])'))
+    .map((el) => el.tagName.toLowerCase() + '.' + String(el.className).replace(/ /g, '.') + ' «' + el.textContent.trim().slice(0, 60) + '»');
+})()`;
+
+test('step R7 (track R): reference blocks are neutral on every screen — «Good to know about this screen», channel notes that ask for nothing; amber only where the block asks you to act', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  const good: string[] = [];
+  try {
+    // У мира двух аккаунтов нет синтетической тени — его Shadow mode в памяти не отвечает; остальные экраны — все
+    for (const [name, api, screens] of [['eu', () => euApi, SCREENS], ['two accounts', () => twoAccountsApi, SCREENS.filter((x) => x !== 'shadow')]] as const) {
+      currentApi = api();
+      const world = await enterWorkspace(b, 1440);
+      for (const scheme of ['light', 'dark'] as const) {
+        await b.setColorScheme(scheme);
+        for (const screen of screens) {
+          await goTo(b, world, screen, `${name} ${scheme} ${screen}`);
+          const amber = await b.evaluate<string[]>(AMBER_WITHOUT_ACTION);
+          if (amber.length) found[`${name} ${scheme} ${screen}: an amber block asks for nothing`] = amber;
+          const gaps = await b.evaluate<string[]>(`(() => { const probe = document.createElement('div'); probe.style.cssText = 'background: var(--surface-muted); border: 1px solid var(--border)'; document.body.append(probe);
+            const want = getComputedStyle(probe); const bg = want.backgroundColor, line = want.borderTopColor;
+            const out = [...document.querySelectorAll('.gaps')].map((g) => { const s = getComputedStyle(g); return s.backgroundColor === bg && s.borderTopColor === line ? 'neutral' : s.backgroundColor + ' / ' + s.borderTopColor; });
+            probe.remove(); return out; })()`);
+          good.push(...gaps);
+          if (gaps.some((g) => g !== 'neutral')) found[`${name} ${scheme} ${screen}: «${en.ui.app.gapsTitle}» is neutral`] = gaps;
+          // Плашка канала на Inventory: янтарная — ровно та, что ждёт подтверждения (галочка), иначе это справка
+          if (name === 'two accounts' && screen === 'inventory') {
+            const cards = await b.evaluate<Array<{ title: string; asks: boolean; amber: boolean }>>(`(() => { const probe = document.createElement('div'); probe.style.background = 'var(--warning-soft)'; document.body.append(probe);
+              const amber = getComputedStyle(probe).backgroundColor; probe.remove();
+              return [...document.querySelectorAll('.stock-sync .banner')].map((c) => ({ title: c.querySelector('.banner-title').textContent.trim(), asks: !!c.querySelector('input[type=checkbox]'), amber: getComputedStyle(c).backgroundColor === amber })); })()`);
+            if (cards.filter((c) => c.asks).length !== 2 || cards.filter((c) => !c.asks).length !== 2) found[`${scheme}: cards that ask for a confirmation and cards that do not`] = cards;
+            if (cards.some((c) => c.asks !== c.amber)) found[`${scheme} inventory: an account card is amber only when it waits for a confirmation`] = cards.filter((c) => c.asks !== c.amber);
+          }
+        }
+      }
+    }
+    if (good.length < 8) found['«Good to know…» met on several screens (else the check is empty)'] = good.length;
+    // Контроль: правило видит справочный янтарный блок
+    await b.evaluate(`(document.querySelector('.world-content').insertAdjacentHTML('beforeend', '<div id="amber-control" style="background: var(--warning-soft)">Only a note</div>'), true)`);
+    const control = await b.evaluate<string[]>(AMBER_WITHOUT_ACTION);
+    assert.ok(control.some((x) => x.includes('Only a note')), `control: an amber note without an action is caught — ${JSON.stringify(control)}`);
+  } finally {
+    await b.setColorScheme(null);
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, Protections): category counters are neutral — a number above zero in the text colour, a zero dimmed, never green; the row says what happened to the price and links the unit cost', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = euApi;
+  const LATE = 'Older competitor data skipped';
+  const UNCHECKED = 'Competitor data could not be checked';
+  const rejected = (world: string, uniform: boolean) => {
+    const base = demoLikeRejected(world);
+    const input = (i: number, code: string, title: string, effect: { text: string; action: 'COST' | null }) => ({ ...base.items[i]!, kind: 'INPUT', tone: 'stop', status: 'BLOCKED', proposed: null, current: null, change: null, limit: null, set: null,
+      reason: { code, title, text: title, problems: [], limit: null, withheld: [] }, effect });
+    const cost = { text: 'Price unchanged — add the unit cost', action: 'COST' as const };
+    const items = uniform ? [0, 1, 2].map((i) => input(i, 'NO_PLAUSIBILITY_ANCHOR', UNCHECKED, cost))
+      : [input(0, 'NO_PLAUSIBILITY_ANCHOR', UNCHECKED, cost), input(1, 'OUT_OF_ORDER', LATE, { text: 'Price not affected — nothing to do', action: null }), ...base.items.slice(2, 20)];
+    return { ...base, items, summary: { ...base.summary, inputRejects: 253 }, groups: [{ code: 'NO_PLAUSIBILITY_ANCHOR', title: UNCHECKED, count: 168 }, { code: 'OUT_OF_ORDER', title: LATE, count: 85 }] };
+  };
+  try {
+    const world = await enterWorkspace(b, 1440);
+    // Мир в ответе — как отдаёт сервер, а в адресе страницы он закодирован
+    const worldId = decodeURIComponent(world);
+    syntheticRejected = rejected(worldId, false);
+    for (const scheme of ['light', 'dark'] as const) {
+      await b.setColorScheme(scheme);
+      await goTo(b, world, 'shadow', `${scheme} shadow`);
+      await goTo(b, world, 'protections', `${scheme} protections`);
+      await waitFor(b, `document.querySelectorAll('.protections .stat-chip').length >= 9`, `${scheme}: the counters`);
+      const chips = await b.evaluate<Array<{ text: string; value: number; color: string; bg: string }>>(`[...document.querySelectorAll('.protections .stat-chip')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' ').trim(),
+        value: Number(c.querySelector('strong').textContent), color: getComputedStyle(c).color, bg: getComputedStyle(c).backgroundColor }))`);
+      const token = (name: string, prop: string) => b.evaluate<string>(`(() => { const p = document.createElement('div'); p.style.cssText = ${JSON.stringify(`${prop}: var(${name})`)}; document.body.append(p);
+        const v = getComputedStyle(p)[${JSON.stringify(prop === 'background' ? 'backgroundColor' : 'color')}]; p.remove(); return v; })()`);
+      const [text, weak, neutral] = [await token('--text', 'color'), await token('--text-3', 'color'), await token('--neutral-soft', 'background')];
+      const above = chips.filter((c) => c.value > 0);
+      const zero = chips.filter((c) => c.value === 0);
+      assert.ok(above.length >= 2 && zero.length >= 5, `counters above zero and zeros — ${JSON.stringify(chips.map((c) => c.text))}`);
+      if (above.some((c) => c.color !== text || c.bg !== neutral)) found[`${scheme}: above zero — the text colour on neutral`] = { want: [text, neutral], got: above };
+      if (zero.some((c) => c.color !== weak)) found[`${scheme}: zeros dimmed`] = { want: weak, got: zero };
+    }
+    await b.setColorScheme(null);
+    // Строка: причина, под ней — что с ценой; «добавьте себестоимость» — ссылка на страницу предложения
+    const rows = await b.evaluate<Array<{ reason: string; effect: string; href: string | null; below: boolean }>>(`[...document.querySelectorAll('table.also-stopped tbody tr')].map((tr) => {
+      const cell = tr.querySelector('td.reason-cell'); const cat = cell?.querySelector('.reason-category'); const eff = cell?.querySelector('.reason-effect');
+      return { reason: cat?.textContent.trim() ?? '', effect: eff?.textContent.trim() ?? '', href: eff?.querySelector('a')?.getAttribute('href') ?? eff?.getAttribute('href') ?? null,
+        below: !!eff && !!cat && eff.getBoundingClientRect().top >= cat.getBoundingClientRect().bottom - 1 }; })`);
+    const row = (reason: string) => rows.find((r) => r.reason === reason);
+    if (JSON.stringify(row(UNCHECKED)) !== JSON.stringify({ reason: UNCHECKED, effect: 'Price unchanged — add the unit cost', href: `#/w/${world}/bounds/smoke-like-0`, below: true })) found['not checked: the price and the link to add the cost'] = row(UNCHECKED) ?? rows.slice(0, 3);
+    if (JSON.stringify(row(LATE)) !== JSON.stringify({ reason: LATE, effect: 'Price not affected — nothing to do', href: null, below: true })) found['late data: the price is not affected, nothing to do'] = row(LATE) ?? rows.slice(0, 3);
+    if (rows.some((r) => r.reason.startsWith('Target capped') && r.effect !== '')) found['a reason without an effect has no line'] = rows.filter((r) => r.effect !== '');
+    // Одна причина у всей страницы — она в подписи таблицы, и что с ценой — там же, один раз
+    syntheticRejected = rejected(worldId, true);
+    await goTo(b, world, 'shadow', 'shadow again');
+    await goTo(b, world, 'protections', 'protections, one reason');
+    await waitFor(b, `document.querySelectorAll('table.also-stopped tbody tr').length === 3`, 'three rows of one reason');
+    const caption = await b.evaluate<string>(`document.querySelector('.also-caption')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
+    if (!caption.includes(UNCHECKED) || !caption.includes('Price unchanged — add the unit cost')) found['one reason for the page: the caption says the price and the action'] = caption;
+    for (const width of [1440, 375]) {
+      await b.setViewport(width, 900);
+      if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found[`${width}: sideways scroll`] = true;
+    }
+  } finally {
+    syntheticRejected = null;
+    await b.setColorScheme(null);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, All workspaces): a description takes two lines at most, ends with «…» and is whole in the tooltip; the list uses the width of the workspace screens; on a phone the text is whole', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = workspacesApi;
+  const LONG = 'Synthetic American seller on the channel simulator: offers on amazon.com, ebay.com and walmart.com, a warehouse in Newark, Delaware, one week of shadow mode and a second account that a person stopped by hand.';
+  const SHORT = 'Synthetic seller';
+  worldsPatch = (list) => { list.forEach((w, i) => { w.description = i === 0 ? LONG : SHORT; }); };
+  try {
+    for (const width of [1440, 1920, 375]) {
+      await b.setViewport(width, 900);
+      await b.open(pageUrl);
+      await b.waitText(en.ui.app.login.roleCan.OWNER);
+      await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+      await waitFor(b, `!!document.querySelector('.worlds-page table.worlds-table') && !document.querySelector('.worlds-page table.worlds-table [aria-busy="true"]')`, `${width}: the list`, 30_000);
+      const m = await b.evaluate<{ rows: Array<{ lines: number; cut: boolean; title: string | null; text: string; ellipsis: string }>; frame: number; table: number; wide: boolean }>(`(() => {
+        const w = document.querySelector('.worlds-page table.worlds-table').closest('.table-wrap');
+        const rows = [...document.querySelectorAll('.worlds-table .world-name-cell p')].map((p) => { const s = getComputedStyle(p);
+          return { lines: Math.round(p.getBoundingClientRect().height / parseFloat(s.lineHeight)), cut: p.scrollHeight > p.clientHeight + 1, title: p.getAttribute('title'), text: p.textContent, ellipsis: s.webkitLineClamp }; });
+        return { rows, frame: Math.round(w.getBoundingClientRect().width), table: w.scrollWidth, wide: document.documentElement.scrollWidth > window.innerWidth }; })()`);
+      const long = m.rows.find((r) => r.text === LONG);
+      const short = m.rows.find((r) => r.text === SHORT);
+      if (!long || !short) { found[`${width}: the descriptions`] = m.rows; continue; }
+      if (width === 375) {
+        if (long.cut) found['375: the whole text — there are no tooltips by touch'] = long;
+      } else {
+        if (long.lines > 2 || !long.cut || long.ellipsis !== '2') found[`${width}: two lines at most, «…» at the end`] = long;
+        if (long.title !== LONG) found[`${width}: the whole text in the tooltip`] = long.title;
+        if (short.cut || short.lines !== 1) found[`${width}: a short description is not cut`] = short;
+        if (m.frame < 1280) found[`${width}: the list is as wide as the workspace screens (1344 px less the page margins)`] = m.frame;
+      }
+      if (m.table > m.frame + 1 && width !== 375) found[`${width}: the list fits its frame`] = m;
+      if (m.wide) found[`${width}: sideways scroll`] = true;
+    }
+  } finally {
+    worldsPatch = null;
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, Costs & floors): no «Bounds» heading that repeats the page subtitle; the explanation of the floor is one line while the table has room', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = colorsApi;
+  // Пояснения настоящего «QA scenarios»; самое длинное («себестоимость есть, оценки комиссии нет») — не больше двух строк
+  const PARTS = ['from your minimum price', 'from the clearance floor — below break-even on purpose', 'from minimum margin 12% (your minimum price $14.00)'];
+  const LONGEST = 'Your minimum price $14.00; minimum-margin floor unavailable: the channel fee estimate is missing';
+  // Найдено снимком: вся свободная ширина ушла полу, и короткое имя переносилось при пустоте посреди строки
+  const NAME = 'Laptop sleeve, small II';
+  boundsPatch = (body) => { body.items.forEach((r, i) => { r.floor = { amount: '$14.00', parts: i === 0 ? LONGEST : PARTS[i % PARTS.length], missing: false }; Object.assign(r, { name: i === 1 ? NAME : 'Desk lamp, small II', color: null, swatch: null, channelProductRef: 'B0DEMOUS08', channel: 'AMAZON' }); }); };
+  try {
+    const world = await enterWorkspace(b, 1440);
+    for (const width of [1440, 1920, 1280, 375]) {
+      await b.setViewport(width, 900);
+      await goTo(b, world, 'products', `${width} offers`);
+      await goTo(b, world, 'costs', `${width} costs`);
+      await waitFor(b, `document.querySelectorAll('table.bounds-index tbody tr').length >= 16`, `${width}: the rows`);
+      const m = await b.evaluate<{ heads: string[]; repeats: string[]; names: Array<{ text: string; lines: number }>; parts: Array<{ text: string; lines: number }>; fits: boolean; wide: boolean }>(`(() => {
+        const sub = document.querySelector('.costs > p.subtitle').textContent.trim();
+        const tail = sub.split(';').at(-1).trim();
+        const parts = [...document.querySelectorAll('table.bounds-index .floor-parts')].map((p) => ({ text: p.textContent.trim(), lines: Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)) }));
+        const wrap = document.querySelector('table.bounds-index').closest('.table-wrap');
+        return { heads: [...document.querySelectorAll('.costs h3')].map((h) => h.textContent.trim()), repeats: [...document.querySelectorAll('.costs p')].filter((p) => p.checkVisibility() && !p.classList.contains('subtitle') && p.textContent.includes(tail)).map((p) => p.textContent.trim()),
+          names: [...document.querySelectorAll('table.bounds-index .unit-title')].filter((t) => t.textContent.trim() === ${JSON.stringify(NAME)}).map((t) => ({ text: t.textContent.trim(), lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)) })),
+          parts, fits: wrap.scrollWidth <= wrap.clientWidth + 1, wide: document.documentElement.scrollWidth > window.innerWidth }; })()`);
+      if (m.heads.includes('Bounds')) found[`${width}: no «Bounds» heading under the page title`] = m.heads;
+      if (m.repeats.length) found[`${width}: the page subtitle is said once`] = m.repeats;
+      if (width >= 1440) {
+        const wrapped = m.parts.filter((p) => p.lines > (p.text === LONGEST ? 2 : 1));
+        if (wrapped.length) found[`${width}: the explanation of the floor on one line (the longest — two)`] = wrapped.slice(0, 4);
+      }
+      if (width >= 1280 && (m.names.length !== 1 || m.names[0]!.lines !== 1)) found[`${width}: a short offer name stays on one line`] = m.names;
+      if (width >= 1280 && !m.fits) found[`${width}: the table fits its frame`] = m.fits;
+      if (m.wide) found[`${width}: sideways scroll`] = true;
+    }
+  } finally {
+    boundsPatch = null;
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R7 [Р-146]: в одном ряду панели фильтров подписи полей — на одной линии, контролы и кнопки — тоже; пояснение под одним полем не поднимает
+ * его подпись над соседними. Ряд — поля, перекрывающиеся по вертикали больше чем на 8 px
+ */
+const FILTER_ROWS = `(() => {
+  const vis = (el) => el && el.checkVisibility() && el.getBoundingClientRect().width > 0;
+  const bad = [];
+  for (const bar of document.querySelectorAll('.field-toolbar')) {
+    if (!vis(bar)) continue;
+    const fields = [...bar.querySelectorAll('.field')].filter((f) => vis(f) && f.parentElement.closest('.field') === null).map((f) => { const label = f.querySelector(':scope > .field-label'); return { name: label?.textContent.trim() ?? '?', box: f.getBoundingClientRect(),
+      label: label?.getBoundingClientRect(), control: label?.nextElementSibling?.getBoundingClientRect() }; }).filter((f) => f.label && f.control);
+    const sameRow = (a, c) => Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 8 && (a.right <= c.left + 1 || c.right <= a.left + 1);
+    for (let i = 0; i < fields.length; i += 1) for (let k = i + 1; k < fields.length; k += 1) {
+      const a = fields[i], c = fields[k];
+      if (sameRow(a.box, c.box) && Math.abs(a.label.top - c.label.top) > 1) bad.push('«' + a.name + '» / «' + c.name + '»: labels ' + Math.round(c.label.top - a.label.top) + 'px apart');
+    }
+    for (const button of bar.querySelectorAll(':scope button')) {
+      if (!vis(button) || button.closest('.field, .export-progress, .check-field, .field-caption, .menu') || button.matches('.link')) continue;
+      const r = button.getBoundingClientRect();
+      for (const f of fields) if (sameRow(f.box, r) && Math.abs((f.control.top + Math.min(f.control.bottom, f.control.top + 32)) / 2 - (r.top + r.bottom) / 2) > 2) { bad.push('button «' + button.textContent.trim() + '» is off the line of «' + f.name + '» by ' + Math.round((r.top + r.bottom) / 2 - f.control.top - 16) + 'px'); break; }
+    }
+  }
+  return bad;
+})()`;
+
+/**
+ * Шаг R7 (найдено снимком): текст кнопки периода — одной строкой при любых датах (проверка ставит самый широкий диапазон: «Dec 13 – Dec 20» не
+ * помещалось, «Dec 12 – Dec 19» помещалось — скрытый вход «дата»); между панелью и тем, что под ней, — зазор
+ */
+const PANEL_FIT = `(() => {
+  const vis = (el) => el && el.checkVisibility() && el.getBoundingClientRect().width > 0;
+  const bad = [];
+  for (const bar of document.querySelectorAll('.field-toolbar')) {
+    if (!vis(bar)) continue;
+    const trigger = bar.querySelector('.drp-trigger');
+    if (trigger) {
+      const dates = trigger.lastElementChild, was = dates.textContent; dates.textContent = 'Nov 28 – Dec 28, 2026';
+      const h = trigger.getBoundingClientRect().height; dates.textContent = was;
+      if (h > 40) bad.push('the period button takes ' + Math.round(h) + 'px');
+    }
+    const r = bar.getBoundingClientRect();
+    const below = [...document.querySelectorAll('.world-content :is(.table-wrap, .card, .notice, .empty)')].filter((x) => vis(x) && !bar.contains(x) && !x.contains(bar) && x.getBoundingClientRect().top >= r.bottom - 2).map((x) => x.getBoundingClientRect().top - r.bottom);
+    if (below.length && Math.min(...below) < 8) bad.push('the next block is ' + Math.round(Math.min(...below)) + 'px under the filters');
+  }
+  return bad;
+})()`;
+
+test('step R7 (track R): filter panels — labels of one row on one line on every screen, buttons on the line of the fields; Inventory — search, channel, order and Export in one row, the checkboxes below', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  let panels = 0;
+  try {
+    for (const [name, api, screens] of [['eu', () => euApi, [...SCREENS, 'competition']], ['two accounts', () => twoAccountsApi, ['inventory']]] as const) {
+      currentApi = api();
+      const world = await enterWorkspace(b, 1440);
+      for (const width of [1440, 1920, 1280]) {
+        await b.setViewport(width, 900);
+        for (const screen of screens) {
+          if (screen === 'competition') {
+            await goTo(b, world, 'products', `${name} ${width} products`);
+            const href = await b.evaluate<string>(`document.querySelector('.world-content a[href*="/competition/"]').getAttribute('href')`);
+            await b.evaluate(`(location.hash = ${JSON.stringify(href)}, true)`);
+            await settled(b, `${name} ${width} competition`);
+          } else await goTo(b, world, screen, `${name} ${width} ${screen}`);
+          panels += await b.evaluate<number>(`document.querySelectorAll('.field-toolbar').length`);
+          const bad = [...await b.evaluate<string[]>(FILTER_ROWS), ...await b.evaluate<string[]>(PANEL_FIT)];
+          if (bad.length) found[`${name} ${width} ${screen}`] = bad.slice(0, 4);
+        }
+        if (name === 'two accounts') {
+          const t = en.ui.stock.filter;
+          const row = await b.evaluate<Record<string, { top: number; left: number } | null>>(`(() => {
+            const bar = document.querySelector('.stock .field-toolbar'); const at = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round((r.top + r.bottom) / 2), left: Math.round(r.left) }; };
+            const field = (label) => [...bar.querySelectorAll('.field')].find((f) => f.querySelector('.field-label').textContent.trim() === label)?.querySelector('.field-label').nextElementSibling;
+            return { find: at(field(${JSON.stringify(t.searchLabel)})), search: at([...bar.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(t.apply)})),
+              channel: at(field(${JSON.stringify(t.channelLabel)})), sort: at(field(${JSON.stringify(t.sortLabel)})), exporting: at(field(${JSON.stringify(en.ui.export.button)})), check: at(bar.querySelector('.check-field')) }; })()`);
+          const tops = [row.find, row.search, row.channel, row.sort, row.exporting].map((x) => x?.top ?? null);
+          if (tops.some((x) => x === null || Math.abs(x - tops[0]!) > 2)) found[`two accounts ${width}: search, its button, channel, order and Export in one row`] = row;
+          if (!row.check || row.check.top <= tops[0]! + 16) found[`two accounts ${width}: the checkboxes on their own row below`] = row;
+        }
+      }
+    }
+    if (panels < 12) found['filter panels met on several screens (else the check is empty)'] = panels;
+    // Контроль: прежнее выравнивание ряда по низу — правило краснеет на Inventory (подпись под «Sort by» поднимала его)
+    await b.evaluate(`(document.head.insertAdjacentHTML('beforeend', '<style id="row-control">.toolbar.field-toolbar, .toolbar.field-toolbar .filter-fields { align-items: flex-end !important; }</style>'), true)`);
+    const control = await b.evaluate<string[]>(FILTER_ROWS);
+    await b.evaluate(`(document.getElementById('row-control').remove(), true)`);
+    assert.ok(control.length > 0, 'control: a row aligned by the bottom is caught');
+  } finally {
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

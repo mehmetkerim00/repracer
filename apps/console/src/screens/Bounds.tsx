@@ -84,7 +84,7 @@ function ClearanceSection({ view, onChanged }: { view: BoundsView; onChanged: ()
         */
         <div className="clearance-unavailable">
           {/* Шаг 175.1: то, чего сделать нельзя, — заметка внимания (янтарная), а не плашка статуса (зелёный тон успеха) */}
-          <p className="notice" role="note">{t.causes.BREAK_EVEN_UNKNOWN}</p>
+          <p className="notice warn" role="note">{t.causes.BREAK_EVEN_UNKNOWN}</p>
           {c.canManage ? <p><a className="break-even-fill" href={href(view.worldId, 'cost-import')}>{t.addCosts}</a></p> : null}
         </div>
       ) : c.canManage ? (
@@ -358,8 +358,9 @@ export interface BoundsPick {
   waits?: (id: string) => boolean;
 }
 
-export function BoundsIndexView({ worldId, items, embedded = false, pick, heading = true, filtered = false, frame }: {
-  worldId: string; items: readonly BoundsIndexItem[]; embedded?: boolean; pick?: BoundsPick; heading?: boolean; filtered?: boolean;
+/** Список границ — таблица без своего заголовка: заголовок и подзаголовок — у экрана, где она стоит (шаг R7) */
+export function BoundsIndexView({ worldId, items, pick, filtered = false, frame }: {
+  worldId: string; items: readonly BoundsIndexItem[]; pick?: BoundsPick; filtered?: boolean;
   /** Шаг 182 (#38): экран, чья таблица разворачивается («Maximize the table»); без него — только закреплённая шапка */
   frame?: TableScreen;
 }) {
@@ -368,9 +369,6 @@ export function BoundsIndexView({ worldId, items, embedded = false, pick, headin
   const t = m.ui.selection;
   return (
     <section>
-      {/* Шаг 86: заголовок страницы — тот же текст, что пункт меню; шаг 95 [Р-217] — список границ разделом Costs & floors */}
-      {heading ? (embedded ? <h3>{m.ui.costs.boundsTitle}</h3> : <h2>{m.ui.app.screens.bounds}</h2>) : null}
-      {heading ? <p className={embedded ? 'section-sub' : 'subtitle'}>{m.ui.app.subtitles.bounds}</p> : null}
       {/* Задача D шага 34: пустой тенант видит, почему пусто и куда идти; пустой фильтр говорит своё число строкой над таблицей */}
       {items.length === 0 && !filtered ? <p className="notice">{m.ui.onboarding.empty.bounds} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : null}
       {/* Шаг 79 (ревью): список границ — таблицей с шапкой и зеброй; суммы — вправо, ссылка на разбивку пола — в своей колонке */}
@@ -399,7 +397,7 @@ export function BoundsIndexView({ worldId, items, embedded = false, pick, headin
                     <td className={i.minPriceMissing ? 'num muted empty-value' : 'num money cur'} data-label={c.min}>{i.minPrice}</td>
                     <td className={i.maxPriceMissing ? 'num muted empty-value' : 'num money cur'} data-label={c.max}>{i.maxPrice}</td>
                     {/* Шаг 188 (§3): незаданный пол — одно «Not set»: что минимум не задан, уже говорит колонка минимума рядом */}
-                    <td className={i.floor.missing ? 'num muted empty-value' : 'num money cur'} data-label={m.ui.products.columns.floor}>
+                    <td className={i.floor.missing ? 'num muted empty-value floor-cell' : 'num money cur floor-cell'} data-label={m.ui.products.columns.floor}>
                       {i.floor.missing ? i.floor.amount : <><strong>{i.floor.amount}</strong><div className="muted small floor-parts">{i.floor.parts}</div></>}
                     </td>
                     <td className="num card-action"><a className="row-link" href={href(worldId, 'bounds', i.writeScopeId)}>{c.floor}</a></td>
@@ -473,8 +471,7 @@ function BoundsSelection({ worldId, view, query, onQuery, offerQuery, onOfferQue
   const matching = view.matched ?? view.page.total;
   return (
     <>
-      <h3>{m.ui.costs.boundsTitle}</h3>
-      <p className="section-sub">{m.ui.app.subtitles.bounds}</p>
+      {/* Шаг R7 (решение владельца): заголовка «Bounds» с подзаголовком здесь нет — он повторял подзаголовок страницы Costs & floors */}
       {view.page.total > 0 || filtered ? (
         <form className="filters toolbar field-toolbar" onSubmit={(e) => { e.preventDefault(); onOfferQuery({ ...offerQuery, q: search.trim() }); }}>
           <OfferFilterFields storefronts={view.filters.storefronts} query={offerQuery} onQuery={onOfferQuery} search={search} onSearch={onSearch} holder={false} />
@@ -485,7 +482,7 @@ function BoundsSelection({ worldId, view, query, onQuery, offerQuery, onOfferQue
         const rows = (
           <>
             {review ? <h4>{m.ui.selection.reviewTitle}</h4> : null}
-            <BoundsIndexView worldId={worldId} items={items} embedded heading={false} filtered={filtered || review !== null} frame="costs" {...(pick ? { pick } : {})} />
+            <BoundsIndexView worldId={worldId} items={items} filtered={filtered || review !== null} frame="costs" {...(pick ? { pick } : {})} />
             {review ? (summary?.review ? <Pager page={summary.review.page} query={review} onQuery={onReview} /> : null) : <Pager page={view.page} query={query} onQuery={onQuery} />}
           </>
         );

@@ -27,7 +27,7 @@ function TargetCardView({ card, onStop, onResume }: { card: TargetCard; onStop?:
       <p className="small consequence card-consequence">{card.impact.text}</p>
       {own ? <p className="small">{s.stoppedAt(own.since)} · {s.by(own.by)}</p>
         : card.coveredBy ? <p className="small">{s.coveredBy(card.coveredBy.scopeLabel, card.coveredBy.since)}</p> : null}
-      {card.stillStoppedBy ? <p className="small notice still-stopped" role="note">{card.stillStoppedBy}</p> : null}
+      {card.stillStoppedBy ? <p className="small notice warn still-stopped" role="note">{card.stillStoppedBy}</p> : null}
     </div>
   );
 }

@@ -26,17 +26,25 @@ export function uniformOf<T>(rows: readonly T[], key: (row: T) => string): strin
  * колонки нет
  */
 export interface ReasonPlan { column: boolean; category: boolean; caption: string | null }
-export function reasonPlan(rows: ReadonlyArray<{ title: string; count: number }>, period: Period, m: Messages): ReasonPlan {
+export function reasonPlan(rows: ReadonlyArray<{ title: string; count: number; effect?: string | null }>, period: Period, m: Messages): ReasonPlan {
   const chip = (n: number) => (n > 1 ? m.ui.rejected.repeat(n, periodShort(period, m)) : '');
   const category = uniformOf(rows, (r) => r.title);
   const chips = uniformOf(rows, (r) => chip(r.count));
   if (category === null) return { column: true, category: true, caption: null };
   const each = chips !== null && chips !== '' ? ` — ${m.ui.rejected.eachRepeat(chips)}` : '';
-  return { column: chips === null, category: false, caption: `${m.ui.rejected.uniformReason(category)}${chips !== null ? each : ''}` };
+  // Шаг R7: одна причина у страницы — и что с ценой говорит подпись, один раз
+  const effect = rows[0]?.effect ? `. ${rows[0].effect}` : '';
+  return { column: chips === null, category: false, caption: `${m.ui.rejected.uniformReason(category)}${chips !== null ? each : ''}${effect}` };
 }
-export function ShortReason({ title, count, period, category = true }: { title: string; count: number; period: Period; category?: boolean }) {
+/** Шаг R7 (решение владельца): под категорией — что случилось с ценой и нужно ли действие; действие — ссылкой (`href`) */
+export function ShortReason({ title, count, period, category = true, effect = null, actionHref = null }: { title: string; count: number; period: Period; category?: boolean; effect?: string | null; actionHref?: string | null }) {
   const m = useMessages();
-  return <>{category ? <span className="reason-category">{title}</span> : null}{count > 1 ? <span className="repeat-chip">{m.ui.rejected.repeat(count, periodShort(period, m))}</span> : null}</>;
+  return (
+    <>
+      {category ? <span className="reason-category">{title}</span> : null}{count > 1 ? <span className="repeat-chip">{m.ui.rejected.repeat(count, periodShort(period, m))}</span> : null}
+      {category && effect ? <span className="reason-effect">{actionHref ? <a href={actionHref}>{effect}</a> : effect}</span> : null}
+    </>
+  );
 }
 
 /**
@@ -53,7 +61,7 @@ function PriceHistory({ item }: { item: RejectedItem }) {
   return <>{parts.flatMap((x, i) => (i === 0 ? [x] : [' → ', x]))}</>;
 }
 
-/** Шаг 96.2 (E): счётчики периода — по чипу на категорию; ненулевые — акцентом, нулевые — приглушённо, но видны все */
+/** Шаг 96.2 (E): счётчики периода — по чипу на категорию, нулевые видны приглушённо. Шаг R7 (решение владельца): ненулевые — нейтральные, а не зелёные: «Rejected snapshots 253» — не успех */
 const STAT_KEYS = ['adjusted', 'rejected', 'dangerous', 'unresolvable', 'floorAboveCeiling', 'limiterHolds', 'stops', 'inputRejects', 'halts'] as const;
 
 /**
@@ -94,7 +102,7 @@ export function RejectedScreenView({ view, only = null, period = { preset: '7d' 
   // решение по G2: одно состояние у всей страницы — пилюлей в подписи; одна причина — фразой в подписи
   const oneState = uniformOf(shown, (g) => state(g.item)[1]);
   const stateOf = oneState === null ? null : state(shown[0]!.item);
-  const reasons = reasonPlan(shown.map((g) => ({ title: g.item.reason.title, count: g.count })), period, m);
+  const reasons = reasonPlan(shown.map((g) => ({ title: g.item.reason.title, count: g.count, effect: g.item.effect?.text ?? null })), period, m);
   return (
     <section>
       {only === null ? <><h2>{r.pageTitle}</h2><p className="subtitle">{m.ui.app.subtitles.rejected}</p></> : only === 'RULES' ? <h3>{p.otherTitle(phrase)}</h3> : null}
@@ -153,7 +161,8 @@ export function RejectedScreenView({ view, only = null, period = { preset: '7d' 
                     {stateOf ? null : <td className="state card-status"><Badge tone={tone}>{text}</Badge></td>}
                     <td className="num money cur history" data-label={`${r.historyColumn} · ${r.historyLegend}`}><PriceHistory item={item} /></td>
                     {beyond ? <td className="num" data-label={c.deviation}>{item.deviation ?? '–'}</td> : null}
-                    {reasons.column ? <td className="reason-cell" data-label={c.reason} title={item.reason.text}><ShortReason title={item.reason.title} count={count} period={period} category={reasons.category} /></td> : null}
+                    {reasons.column ? <td className="reason-cell" data-label={c.reason} title={item.reason.text}><ShortReason title={item.reason.title} count={count} period={period} category={reasons.category} effect={item.effect?.text ?? null}
+                      actionHref={item.effect?.action === 'COST' && item.unit ? href(view.worldId, 'bounds', item.unit.writeScopeId) : null} /></td> : null}
                     <td className="nowrap card-action">{item.decisionId ? <a className="row-link" href={href(view.worldId, 'decisions', item.decisionId)}>{r.path}</a> : null}</td>
                   </tr>
                 );

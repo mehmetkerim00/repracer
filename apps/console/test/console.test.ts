@@ -1566,8 +1566,9 @@ test('step 175.1: without break-even the clearance cause is an attention note, n
   const m = messagesFor('en');
   const view = await get<BoundsView>(await login('OWNER', 'en'), api('kaufland/pipeline/enable-margin-without-cost', 'bounds', 'ws-price-de-4702'));
   const markup = await html('/src/screens/Bounds.tsx', 'BoundsScreenView', { view }, 'en');
-  const cause = new RegExp(`<p class="notice" role="([a-z]+)">${m.ui.bounds.clearance.causes.BREAK_EVEN_UNKNOWN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(markup);
-  assert.equal(cause?.[1], 'note', `the cause is a note (amber), not a status (green): ${cause?.[0] ?? 'not found'}`);
+  const cause = new RegExp(`<p class="([a-z ]+)" role="([a-z]+)">${m.ui.bounds.clearance.causes.BREAK_EVEN_UNKNOWN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(markup);
+  // Шаг R7: янтарь даёт класс `warn` («нужно твоё действие» — добавить себестоимость), а не роль заметки: роль `note` есть и у справки
+  assert.deepEqual([cause?.[1], cause?.[2]], ['notice warn', 'note'], `the cause is an amber note, not a status (green): ${cause?.[0] ?? 'not found'}`);
 });
 
 /**

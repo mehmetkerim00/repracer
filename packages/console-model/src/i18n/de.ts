@@ -2,7 +2,7 @@ import type { AnyReasonCode, FloorRaiseReason, SanityNoteCode } from '@repracer/
 import type { LimitCode } from '../explain.ts';
 import type { GapCode } from '../world.ts';
 import type { Messages } from './index.ts';
-import { numberFormat, type AlertNumbers, type ValueKey } from './shape.ts';
+import { numberFormat, type AlertNumbers, type ReasonEffectCode, type ValueKey } from './shape.ts';
 import type { Fmt, Locale, Template } from './types.ts';
 
 const noValue = 'kein Wert';
@@ -10,11 +10,11 @@ const opt = (f: Fmt, key: string, render: () => string): string => (f.has(key) ?
 
 const titles: Record<AnyReasonCode, string> = {
   INVALID_AMOUNT: 'Ungültiger Betrag in den Wettbewerbsdaten', CURRENCY_MISMATCH: 'Fremdwährung in den Wettbewerbsdaten', PRICE_BASIS_MISMATCH: 'Brutto und netto verwechselt',
-  INCONSISTENT_SNAPSHOT: 'Widersprüchliche Wettbewerbsdaten', SNAPSHOT_FROM_FUTURE: 'Wettbewerbsdaten aus der Zukunft', SNAPSHOT_TOO_OLD: 'Veraltete Wettbewerbsdaten', OUT_OF_ORDER: 'Wettbewerbsdaten außer der Reihe',
+  INCONSISTENT_SNAPSHOT: 'Widersprüchliche Wettbewerbsdaten', SNAPSHOT_FROM_FUTURE: 'Wettbewerbsdaten aus der Zukunft', SNAPSHOT_TOO_OLD: 'Veraltete Wettbewerbsdaten', OUT_OF_ORDER: 'Ältere Wettbewerbsdaten übersprungen',
   CHANNEL_HALTED: 'Preise aus Wettbewerbsdaten angehalten', CHANNEL_MASS_SHIFT: 'Massenhafte Preisverschiebung — Storefront angehalten', UNIT_SCALE_X100: 'Preis genau ×100',
   UNIT_SCALE_X0_01: 'Preis genau ×0,01', PRICE_BELOW_COST_ANCHOR: 'Wettbewerbspreis unter Stückkosten', PRICE_ABOVE_COST_ANCHOR: 'Wettbewerbspreis weit über Stückkosten',
   SNAPSHOT_INTERNAL_OUTLIER: 'Ausreißer in den Wettbewerbsdaten', CROSS_CHANNEL_MISMATCH: 'Abweichung zu anderem Kanal', OUTSIDE_HISTORY_BAND: 'Außerhalb der Preishistorie',
-  NO_PLAUSIBILITY_ANCHOR: 'Keine Vergleichsbasis', OWN_PRICE_DEVIATION: 'Weit von unserem Preis', SELF_OFFER_DIVERGENCE: 'Unser Preis im Kanal weicht ab',
+  NO_PLAUSIBILITY_ANCHOR: 'Wettbewerbsdaten nicht prüfbar', OWN_PRICE_DEVIATION: 'Weit von unserem Preis', SELF_OFFER_DIVERGENCE: 'Unser Preis im Kanal weicht ab',
   INTERNAL_OUTLIER_IGNORED: 'Ausreißer nicht verwendet', MARKET_SHIFT_DISPERSED: 'Marktweite Preisbewegung', MARKET_SHIFT_SINGLE_SELLER: 'Ein Verkäufer hat Preise verschoben',
   CROSS_CHANNEL_FX_UNAVAILABLE: 'Kein Wechselkurs für Kanalvergleich',
   FIXED_PRICE: 'Festpreis', MARGIN_TARGET: 'Preis für Zielmarge', BUYBOX_MATCH: 'Buy Box angleichen', BUYBOX_UNDERCUT: 'Buy Box unterbieten',
@@ -92,7 +92,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   },
   SNAPSHOT_FROM_FUTURE: (f) => `Wettbewerbsdaten abgelehnt: ${f.seconds('skewSeconds')} in der Zukunft beobachtet (erlaubt ${f.seconds('maxSkewSeconds')}).`,
   SNAPSHOT_TOO_OLD: (f) => `Wettbewerbsdaten abgelehnt: die Daten sind ${f.seconds('ageSeconds')} alt (Grenze ${f.seconds('maxAgeSeconds')}).`,
-  OUT_OF_ORDER: (f) => `Wettbewerbsdaten übersprungen: neuere Wettbewerbsdaten vom ${f.when('lastAcceptedAt')} werden bereits verwendet.`,
+  OUT_OF_ORDER: (f) => `Ältere Wettbewerbsdaten kamen verspätet an und wurden übersprungen: Neuere Daten vom ${f.when('lastAcceptedAt')} werden bereits verwendet. Ihr Preis ist nicht betroffen — nichts zu tun.`,
   CHANNEL_HALTED: (f) => {
     const since = opt(f, 'haltedAt', () => ` seit ${f.when('haltedAt')}`);
     const why = opt(f, 'haltReason', () => ` (${f.value('haltReason')})`);
@@ -111,7 +111,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   SNAPSHOT_INTERNAL_OUTLIER: (f) => `Wettbewerbsdaten abgelehnt: ein Angebot zu ${f.money('valueMinor')} liegt mehr als ${f.ratio('outlierFactor')} vom Median ${f.money('medianMinor')} aus ${f.count('offers')} Angeboten entfernt.`,
   CROSS_CHANNEL_MISMATCH: (f) => `Wettbewerbsdaten abgelehnt: ${f.value('field')} ${f.money('valueMinor')} weicht um ${f.ratio('ratio')} von derselben EAN auf ${f.list('referenceStorefronts')} ab (${f.money('referenceMinor')}, Grenze ${f.ratio('limit')})${opt(f, 'fxRateDate', () => `, umgerechnet zum EZB-Kurs vom ${f.date('fxRateDate')}`)}.`,
   OUTSIDE_HISTORY_BAND: (f) => `Wettbewerbsdaten abgelehnt: ${f.value('field')} ${f.money('valueMinor')} liegt außerhalb von ${f.money('bandLowMinor')}–${f.money('bandHighMinor')} der letzten ${f.count('days')} Tage.`,
-  NO_PLAUSIBILITY_ANCHOR: (f) => `Wettbewerbsdaten nicht verwendet: keine Vergleichsbasis (${f.count('competitorOffers')} Wettbewerbsangebote, ${f.count('historyDays')} Tage Historie, Stückkosten ${f.get('costDeclared') ? 'hinterlegt' : 'fehlen'}). Hinterlegen Sie die Stückkosten — sie sind der wichtigste Anker.`,
+  NO_PLAUSIBILITY_ANCHOR: (f) => `Wettbewerbsdaten nicht verwendet: Wir konnten sie mit nichts abgleichen (${f.count('competitorOffers')} Wettbewerbsangebote, ${f.count('historyDays')} Tage Preishistorie, Stückkosten ${f.get('costDeclared') ? 'hinterlegt' : 'fehlen'}). Ihr Preis bleibt, wie er ist. Hinterlegen Sie die Stückkosten — dann lassen sich Wettbewerbspreise prüfen.`,
   OWN_PRICE_DEVIATION: (f) => `Hinweis: ${f.value('field')} ${f.money('valueMinor')} weicht um ${f.ratio('ratio')} von unserem Preis ${f.money('ourPriceMinor')} ab; die Wettbewerbsdaten wurden angenommen.`,
   SELF_OFFER_DIVERGENCE: (f) => `Unser Angebot zeigt im Kanal ${f.money('valueMinor')}, unser Preis ist ${f.money('ourPriceMinor')} — ein Abweichungsfall wurde eröffnet.`,
   INTERNAL_OUTLIER_IGNORED: (f) => `Hinweis: ein Angebot zu ${f.money('valueMinor')} liegt weit vom Median ${f.money('medianMinor')}, die Strategie verwendet es aber nicht.`,
@@ -302,7 +302,7 @@ const reasonsWithoutChannel: Partial<Record<AnyReasonCode | SanityNoteCode, Temp
   SINGLE_SELLER_MARKET_EVENT: () => 'ein Verkäufer hat sich bewegt — Marktereignis',
   DISPERSED_MARKET_EVENT: (f) => `unterschiedliche Faktoren (Streuung über ${f.ratio('maxSpread')}) — Marktereignis`,
   SHIFT_BELOW_SHARE: (f) => `weniger Produkte bewegt, als ein Anhalten braucht (${f.count('minProducts')} und Anteil ${f.ratio('share')})`,
-  NO_PLAUSIBILITY_ANCHOR: (f) => `Wettbewerbsdaten nicht verwendet: keine Vergleichsbasis (Stückkosten ${f.get('costDeclared') ? 'hinterlegt' : 'fehlen'}). Hinterlegen Sie die Stückkosten — sie sind der wichtigste Anker.`,
+  NO_PLAUSIBILITY_ANCHOR: (f) => `Wettbewerbsdaten nicht verwendet: Wir konnten sie mit nichts abgleichen (Stückkosten ${f.get('costDeclared') ? 'hinterlegt' : 'fehlen'}). Ihr Preis blieb, wie er war. Hinterlegen Sie die Stückkosten — dann lassen sich Wettbewerbspreise prüfen.`,
   OWN_PRICE_DEVIATION: (f) => `Hinweis: ${f.value('field')} wich um mehr als ${f.ratio('limit')} von unserem Preis ${f.money('ourPriceMinor')} ab; die Wettbewerbsdaten wurden angenommen.`,
   SELF_OFFER_DIVERGENCE: (f) => `Unser Angebot zeigte im Kanal einen anderen Preis als unseren Preis ${f.money('ourPriceMinor')} — ein Abweichungsfall wurde eröffnet.`,
   INTERNAL_OUTLIER_IGNORED: () => 'Hinweis: ein Angebot lag weit vom Median der Wettbewerbsdaten, die Strategie verwendet es aber nicht.',
@@ -416,6 +416,12 @@ const gaps: Record<GapCode, { what: string; why: string }> = {
   DANGEROUS_THRESHOLD: { what: 'Warum „gefährlich“', why: 'Ein von der Sicherheitsprüfung abgelehnter Vorschlag, der mehr als 10 % jenseits der verletzten Grenze liegt. Eine kleinere Ablehnung heißt „Abgelehnt“; ein Strategieziel, das auf eine Grenze gesetzt wurde, heißt „An die Grenze angepasst“.' },
 };
 
+/** Шаг R7 (решение владельца): что случилось с ценой и нужно ли действие — короткой строкой под причиной на Protections */
+const reasonEffects: Readonly<Record<ReasonEffectCode, string>> = {
+  OUT_OF_ORDER: 'Preis nicht betroffen — nichts zu tun',
+  NO_PLAUSIBILITY_ANCHOR: 'Preis unverändert — Stückkosten hinterlegen',
+};
+
 export const de: Messages = {
   locale: 'de' as Locale,
   /** Шаг 98 [Р-223]: разделитель подписи и значения («Source: …»); во французском — неразрывный пробел перед двоеточием */
@@ -423,6 +429,7 @@ export const de: Messages = {
   ...numberFormat('de', noValue),
   titles,
   reasons,
+  reasonEffects,
   notes,
   noteTitles,
   reasonsWithoutChannel,
@@ -484,7 +491,6 @@ export const de: Messages = {
         feed: 'Jeder Preis, der an einen Kanal ging oder zurückgehalten wurde, und jede Entscheidung dahinter — öffnen Sie eine, um zu sehen, warum der Preis so ist.',
         rejected: 'Änderungen, die Ihre Grenzen abgelehnt, blockiert oder an eine Grenze angepasst haben — gefährliche getrennt.',
         dangerous: 'Was Ihre Untergrenze und Ihre Grenzen in einem Zeitraum verhindert haben.',
-        bounds: 'Mindest- und Höchstpreis jedes Angebots; öffnen Sie ein Angebot, um zu sehen, woher seine Untergrenze kommt.',
         boundsDetail: 'Woher die Untergrenze dieses Angebots kommt — auf den Cent.',
         'cost-import': 'Stückkosten aus Ihrer Exportdatei importieren: erst die Vorschau, dann alles auf einmal.',
         jobs: 'Massenvorgänge dieses Arbeitsbereichs: Fortschritt, Ergebnis und Dateien zum Herunterladen.',
@@ -761,6 +767,8 @@ export const de: Messages = {
     },
     stock: {
       title: 'Lagerbestand',
+      /** Шаг R7: источника остатков нет — вместо чисел превью и сравнения с каналом */
+      noData: 'Noch keine Bestandsdaten',
       intro: 'Jeder Kanal erhält Ihren gemeinsamen Bestand minus seinen Puffer; der Bestand gehört nie uns. Er kommt aus Ihrer Quelle: die Werte unten gelten je Produkt, und was an jeden Kanal gesendet und was der Kanal bestätigt hat, steht nebeneinander.',
       summary: (s: { products: number; withStock: number; synced: number; pendingWrites: number; diverged: number; openReservations: number }) =>
         `Produkte ${s.products}: mit Bestand ${s.withStock}; Angebote im Abgleich ${s.synced}; gerade gesendete Aktualisierungen ${s.pendingWrites}; unsere Zahl weicht vom Shop ab ${s.diverged}; offene Reservierungen ${s.openReservations}.`,
@@ -2045,7 +2053,7 @@ export const de: Messages = {
         SCOPE_NOT_FOUND: 'ein Angebot ist nicht mehr in Ihrem Katalog — laden Sie die Seite neu und wählen Sie erneut', BAD_EDIT: 'die Änderung ist unvollständig — zeigen Sie die Vorschau erneut an',
       },
     },
-    costs: { bulkEditAction: 'Mindest- und Höchstpreise gesammelt ändern ↓', boundsTitle: 'Grenzen', importAction: 'Stückkosten importieren ↓', importBoundsAction: 'Mindest- und Höchstpreise importieren ↓' },
+    costs: { bulkEditAction: 'Mindest- und Höchstpreise gesammelt ändern ↓', importAction: 'Stückkosten importieren ↓', importBoundsAction: 'Mindest- und Höchstpreise importieren ↓' },
     protections: {
       people: 'Von Menschen gestoppt', rules: 'Durch Regeln verhindert',
       peopleHeadline: (n: number, phrase: string) => n === 0 ? `${phrase[0]!.toUpperCase()}${phrase.slice(1)} hat kein Mensch eine Preisänderung gestoppt` : `Menschen haben ${phrase} ${n} ${n === 1 ? 'Preisänderung' : 'Preisänderungen'} gestoppt`,

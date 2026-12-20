@@ -105,7 +105,7 @@ export function SelectionBar({ summary, selection, onSelection, filter, matching
           ))}
         </ul>
       ) : null}
-      {!canPickMore(selection) ? <p className="notice" role="note">{t.limit(MAX_PICKED)}</p> : null}
+      {!canPickMore(selection) ? <p className="notice warn" role="note">{t.limit(MAX_PICKED)}</p> : null}
     </div>
   );
 }

@@ -349,16 +349,31 @@ label { color: var(--text); }
 .banner-details { font-size: var(--font-size-sm); color: var(--text-2); }
 .banner > button.link { margin-top: var(--space-1); }
 .banner > .check-field { margin-top: var(--space-3); }
-/* шаг 94: ряд фильтров — поля стандарта в строку: подписи над полями, низ полей на одной линии, кнопки — в конце ряда */
-.field-toolbar { align-items: flex-end; }
+/*
+ * Шаг 94: ряд фильтров — поля стандарта в строку, подписи над полями. Шаг R7 (решение владельца): ряд выравнивается по ВЕРХУ — подписи на одной
+ * линии, поля под ними тоже; пояснение под одним полем («Choose a channel to sort by…», точный интервал периода) больше не поднимает его
+ * подпись над соседними. То, у чего подписи нет (кнопки, галочка, счётчик), опущено на высоту подписи — на линию полей
+ */
+.field-toolbar { align-items: flex-start; }
+@media (width >= 48rem) {
+  .field-toolbar > :is(.form-actions-row, .check-field, .filters-count, button) { margin-top: calc(var(--font-size) * var(--line-height-tight) + var(--space-1)); }
+  /* поиск Inventory уже, чтобы ряд «поиск, канал, порядок, Export» помещался и при 1280; на телефоне ряд — столбик, и основа стала бы высотой (шаг 97) */
+  .stock .field-toolbar > .field:has(> input[type='search']) { flex-basis: 14rem; }
+  /* период — по ширине своего текста: 18rem не хватало на один пиксель у части дат, и кнопка становилась двухстрочной */
+  .field-toolbar > .field:has(> .drp) { flex: 0 0 auto; }
+}
+/* шаг R7: журнал Price changes — с зазором под панелью фильтров, как таблицы других экранов */
+.field-toolbar + .journal-table { margin-top: var(--space-3); }
+/* шаг R7: галочки фильтра — своим рядом под полями */
+.filter-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); flex-basis: 100%; }
 .field-toolbar > .field { flex: 0 1 18rem; min-width: 14rem; }
 /* короткий выбор (статус, период) — уже поля поиска: ряд фильтров ленты помещается в одну строку при 1440;
    шаг 197 (#18): ширина — по самому длинному пункту, не уже 10rem и не шире 20rem: выбранное значение не обрезается («Amazon price limits unknown») */
 .field-toolbar > .field:has(> select) { flex: 0 1 auto; min-width: 10rem; max-width: 20rem; }
 /* галочка в ряду фильтров — на линии полей: блок высотой поля, строка галочки — по его середине */
-.field-toolbar > .check-field { align-self: flex-end; min-height: var(--control-h); align-content: center; }
+.field-toolbar > .check-field { min-height: var(--control-h); align-content: center; }
 /* шаг 104 [Р-229]: выгрузка — поле ряда фильтров (CSV и XLSX рядом); подпись о заголовках и ход задания — своими строками во всю ширину панели */
-.field-toolbar > .field:has(> .export-formats) { flex: 0 0 auto; min-width: 0; }
+.field-toolbar > .field:has(> .export-menu) { flex: 0 0 auto; min-width: 0; }
 .export-formats { margin: 0; flex-wrap: nowrap; }
 .toolbar > .export-note, .toolbar > .export-progress { flex-basis: 100%; }
 .export-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-2); }
@@ -385,7 +400,7 @@ th.num > .sort-head { justify-content: flex-end; }
 .offer-picker.inline input[type='search'] { min-width: 0; width: 15rem; }
 .offer-picker.inline select { width: 15rem; }
 /* счётчик найденного — в конце ряда, на линии полей: высота строки равна высоте поля */
-.filters-count { margin-left: auto; font-size: var(--font-size-sm); color: var(--text-2); align-self: flex-end; line-height: var(--control-h); }
+.filters-count { margin-left: auto; font-size: var(--font-size-sm); color: var(--text-2); line-height: var(--control-h); }
 
 /* ---------- таблицы ---------- */
 .table-wrap { overflow-x: auto; background: var(--surface); border: var(--border-width) solid var(--card-edge); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
@@ -472,8 +487,6 @@ td .basis { color: var(--text); }
 :is(.cards, .worlds, .stats, .choices, .overview-kpis, .overview-panels) > :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list),
 :is(.cards, .worlds, .stats, .choices, .overview-kpis, .overview-panels) > :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) + :is(.card, .toolbar, .table-wrap, .notice, p.empty, .error, .cards, ul.link-list) { margin-top: 0; }
 .toolbar.filters { align-items: flex-start; }
-/* шаг 94: ряд полей стандарта — низ полей и кнопки на одной линии (сильнее правила фильтров выше) */
-.toolbar.field-toolbar { align-items: flex-end; }
 .toolbar .toolbar-end { margin-left: auto; align-self: flex-end; }
 .toolbar.stock-summary { flex-direction: column; gap: var(--space-1); }
 .stock-summary .stock-legend { margin: 0; }
@@ -520,7 +533,6 @@ table.sticky-end tbody tr.attention > td:last-child { background: var(--attentio
 td.pills { min-width: 170px; }
 td.pills .badge { margin: 0 var(--space-1) var(--space-1) 0; }
 table.dense th { white-space: normal; }
-p.notice[role='note'] { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-border); }
 td.actions > * { display: block; width: fit-content; }
 td.actions > * + * { margin-top: var(--space-1); }
 /* Шаг 169 (#36): длинная ссылка колонки действий переносится — колонка не шире «Why this price →», таблица Offers помещается в 1440 */
@@ -689,6 +701,13 @@ table.products.compact td { padding-top: var(--base-size-6); padding-bottom: var
 /* шаг 188 (§3): Costs & floors — суммы колонками по содержимому, рядом; ширина остаётся у предложения; строки компактные */
 table.bounds-index th.num, table.bounds-index td.num { width: 1%; white-space: nowrap; }
 table.bounds-index td .floor-parts { white-space: normal; min-width: 140px; max-width: 220px; }
+/* шаг R7 (решение владельца): от 768 px колонке пола ширину даёт содержимое — пояснение одной строкой, пока в таблице есть место */
+@media (width >= 48rem) {
+  table.bounds-index :is(th[data-col='floor'], td.floor-cell) { width: auto; }
+  table.bounds-index td .floor-parts { max-width: none; }
+  /* но не за счёт имени: предложению — место на короткое название одной строкой */
+  table.bounds-index td.offer { min-width: 16rem; }
+}
 table.bounds-index td { padding-top: var(--base-size-6); padding-bottom: var(--base-size-6); }
 /* Шаг 175 (QA-A Testing 2.0, этап 4): компактные строки — стандарт; идентификатор, цвет, состав пола и ссылки строки видны всегда */
 .product-ref .badge { margin-left: var(--space-1); }
@@ -861,7 +880,8 @@ p.notice[role='status'] { background: var(--surface-muted); color: var(--text); 
 .sk-trace { display: grid; gap: var(--space-3); }
 .sk-step { display: flex; gap: var(--space-3); align-items: flex-start; }
 .sk-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); flex: none; }
-.gaps { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--warning-border); background: var(--warning-soft); border-radius: var(--radius); }
+/* «Good to know about this screen» — справка. Шаг R7 (спека 1.2, решение владельца): нейтральная; янтарный — «нужно твоё действие» */
+.gaps { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--border); background: var(--surface-muted); border-radius: var(--radius); }
 .gaps h3 { margin-top: 0; font-size: var(--font-size); }
 .gap-note { color: var(--warning); }
 
@@ -1007,6 +1027,12 @@ button.role-row:hover { background: var(--surface-muted); }
 /* имя — заголовок карточки шкалы R1a (14/600), а не раздела: строка списка, а не карточка */
 table.worlds-table h3 { margin: 0; font-size: var(--font-size); line-height: var(--line-height-tight); }
 table.worlds-table .world-name-cell p { margin: var(--space-1) 0 0; }
+/* шаг R7 (решение владельца): страница списка — ширины экранов пространства; описание — две строки с «…», полное — подсказкой. На телефоне
+   подсказок нет — описание целиком */
+main.page:has(> .worlds-page) { max-width: 1344px; }
+@media (width >= 48rem) {
+  table.worlds-table .world-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
 table.worlds-table .world-part { text-decoration: none; }
 table.worlds-table .world-data-text { display: block; margin-top: var(--space-1); }
 .world-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0 var(--space-1); }
@@ -1544,7 +1570,8 @@ th .legend { display: block; color: var(--text-3); font-size: var(--font-size-xs
   border: var(--border-width) solid var(--border); color: var(--text-3); font-size: var(--font-size-xs); white-space: nowrap;
 }
 .stat-chip strong { font-variant-numeric: tabular-nums; font-weight: var(--weight-heading); }
-.stat-chip.on { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-border); }
+/* шаг R7 (решение владельца): ненулевой счётчик — нейтральный; зелёный — только успех и бой, а «Rejected snapshots 253» — не успех */
+.stat-chip.on { color: var(--text); background: var(--neutral-soft); }
 /* Шаг 163 (#27): полоса сводки — первым ребёнком своего раздела; липнет под шапкой страницы, пока раздел на экране, строки листаются под ней */
 .sticky-summary {
   position: sticky; top: var(--topbar-h); z-index: 10; margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3);
@@ -1557,6 +1584,8 @@ th .legend { display: block; color: var(--text-3); font-size: var(--font-size-xs
 .reason-filter.on { background: var(--accent-soft); border-color: var(--accent-emphasis); color: var(--accent-text); }
 .clear-filter { border-radius: var(--radius-pill); box-shadow: none; color: var(--text-2); }
 .floor-caption { margin-top: 0; }
+/* шаг R7: что случилось с ценой и нужно ли действие — строкой под причиной */
+.reason-effect { display: block; margin-top: var(--base-size-2); font-size: var(--font-size-sm); color: var(--text-2); }
 /* чип без категории (категория — в подписи) стоит первым — без отступа слева */
 .repeat-chip:first-child { margin-left: 0; }
 /* решение владельца по G2: одно значение у всей страницы — фразой подписи над таблицей */

@@ -239,3 +239,6 @@ export function zonedTimeFormat(locale: Locale, noValue: string, timeZone: strin
     },
   };
 }
+
+/** Шаг R7: причины, у которых под категорией на Protections — что случилось с ценой и нужно ли действие */
+export type ReasonEffectCode = 'OUT_OF_ORDER' | 'NO_PLAUSIBILITY_ANCHOR';

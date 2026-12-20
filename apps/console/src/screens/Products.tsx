@@ -705,7 +705,7 @@ function OffersWithSelection(props: Parameters<typeof ProductsView>[0] & { world
   const reviewList = review ? (
     <>
       <h4>{t.reviewTitle}</h4>
-      <BoundsIndexView worldId={worldId} items={summary?.review?.items ?? []} embedded heading={false} filtered frame="products"
+      <BoundsIndexView worldId={worldId} items={summary?.review?.items ?? []} filtered frame="products"
         pick={{ picked: (id) => !selection.except.includes(id), onToggle: (id, on) => onSelection(toggleOffer(selection, id, on, true)), canPick: canPickMore(selection) }} />
       {summary?.review ? <Pager page={summary.review.page} query={review} onQuery={onReview} /> : null}
     </>

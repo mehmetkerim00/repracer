@@ -4,7 +4,7 @@ import type { OrderReturnRow, StockChannelRow, StockDivergenceRow, StockPage, St
 import { belowMinimumToList, publishedQuantity, stockNeedsAttention } from '@repracer/stock-sync/published';
 import type { Messages } from './i18n/index.ts';
 import { pageInfo, type ListQuery, type PageInfo } from './page.ts';
-import { gap, storefrontChip, storefrontName, type Gap, type StandWorld, type StorefrontChip } from './world.ts';
+import { accountNameIfAmbiguous, gap, storefrontChip, storefrontName, type Gap, type StandWorld, type StorefrontChip } from './world.ts';
 
 /**
  * Р-153 (шаг 35): экран остатков. По товару — физический остаток, резервации, доступно; по каждому каналу — что мы
@@ -72,7 +72,10 @@ export interface StockRowView {
 export interface StockTrap {
   channel: string;
   channelAccountId: string;
-  /** Шаг 94: плашка канала — заголовок (канал и витрины словами), суть в одну-две строки, подробности (`text`) — по раскрытию */
+  /**
+   * Шаг 94: плашка канала — заголовок (канал и витрины словами), суть в одну-две строки, подробности (`text`) — по раскрытию. Шаг R7: у пространства
+   * два аккаунта канала — заголовок называет аккаунт, тем же правилом, что строка состояния (`accountNameIfAmbiguous`)
+   */
   title: string;
   summary: string;
   text: string;
@@ -105,6 +108,8 @@ export interface StockView {
   /** Шаг 215 (D-09): у пространства нет источника остатков — чисел в таблице нет («—»), экран говорит это пустым состоянием `emptyText` */
   noSource: boolean;
   emptyText: string | null;
+  /** Шаг R7 (решение владельца): источника нет — вместо чисел превью синхронизации и сравнения с каналом одна строка; с источником — null */
+  noDataText: string | null;
   /** Ловушки каналов аккаунтов мира — до включения синхронизации */
   traps: StockTrap[];
   canManage: boolean;
@@ -126,7 +131,7 @@ export function stockTraps(world: StandWorld, m: Messages): StockTrap[] {
   const name = (channel: string) => (m.values as Record<string, string | undefined>)[channel] ?? channel;
   return world.accounts.map((a) => ({
     channel: a.channel, channelAccountId: a.channelAccountId,
-    title: `${name(a.channel)} · ${storefronts(a.channel, a.marketplaces, m)}`,
+    title: [name(a.channel), storefronts(a.channel, a.marketplaces, m), accountNameIfAmbiguous(world, a.channelAccountId)].filter(Boolean).join(' · '),
     summary: a.channel === 'AMAZON' ? (a.marketplaces.includes('ATVPDKIKX0DER') ? t.summary.AMAZON_NA : t.summary.AMAZON) : a.channel === 'KAUFLAND' ? t.summary.KAUFLAND
       : a.channel === 'WALMART' ? t.summary.WALMART : t.summary.generic,
     // Шаг 64: у amazon.com — регион Северная Америка, а не ЕС: продавцу из США нельзя называть amazon.fr, .it, .es
@@ -258,7 +263,7 @@ export function stockView(world: StandWorld, page: StockPage, query: ListQuery, 
     rows,
     page: pageInfo(query, page.total, m),
     sources: sources.map((s) => ({ ...s, modeText: t.sources.modes[s.mode], productsText: t.sources.products(s.products) })),
-    noSource, emptyText: noSource ? m.ui.onboarding.empty.stock : null,
+    noSource, emptyText: noSource ? m.ui.onboarding.empty.stock : null, noDataText: noSource ? t.noData : null,
     traps: stockTraps(world, m),
     canManage: can(world.viewer.role, 'MANAGE_CATALOG'),
     cannot: t.divergences.cannot,

@@ -37,7 +37,11 @@ export function StockScreen({ worldId }: { worldId: string }) {
   const [buffer, setBuffer] = useState('0');
   const [maxQuantity, setMaxQuantity] = useState('');
   const [minToList, setMinToList] = useState('0');
-  const [ack, setAck] = useState(false);
+  /**
+   * Шаг R7: подтверждение побочного эффекта — у каждого аккаунта своё (ключ — аккаунт). Прежде галочка была одна на все карточки: подтверждение одного
+   * аккаунта Amazon открывало кнопку второго
+   */
+  const [acks, setAcks] = useState<Readonly<Record<string, boolean>>>({});
   /** Шаг 60 [Р-202]: запись количества не подтверждена владельцем — отказ ведёт на экран подключений */
   const [toConnections, setToConnections] = useState(false);
   // Шаг R6c: следующий шаг пути остатков экран знает сам — карточка «Next step» и прежняя строка «No stock yet…» не стоят друг под другом
@@ -52,7 +56,7 @@ export function StockScreen({ worldId }: { worldId: string }) {
     .catch((e: unknown) => setError(errorText(e, m)));
   // Р-139: включение — задание; ход виден, итог приходит с заданием
   const enable = (channelAccountId: string) => void post<{ jobId: string; job?: BulkJobView; message: string }>('enable', {
-    channelAccountId, bufferUnits: Number(buffer), maxQuantity: maxQuantity === '' ? null : Number(maxQuantity), minQuantityToList: Number(minToList), acknowledgeSideEffects: ack,
+    channelAccountId, bufferUnits: Number(buffer), maxQuantity: maxQuantity === '' ? null : Number(maxQuantity), minQuantityToList: Number(minToList), acknowledgeSideEffects: acks[channelAccountId] === true,
   }).then((r) => { setError(null); setToConnections(false); setMessage(r.message); if (r.job) setJob(r.job); }).catch((e: unknown) => {
     setToConnections(e instanceof ApiError && e.failure.kind === 'SERVER' && e.failure.code === 'QUANTITY_WRITES_NOT_CONFIRMED');
     setError(errorText(e, m));
@@ -64,7 +68,7 @@ export function StockScreen({ worldId }: { worldId: string }) {
         <>
           <StockScreenView view={v} worldId={worldId} query={query} next={next} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
           {/* Шаг 158 (#26, Р-254): сразу под таблицей — расхождения «у нас / в канале»; пусто — «сходятся» и момент чтения канала */}
-          <Load shape="table" resource={divergences} retry={retryDivergences}>{(d) => <StockDivergences view={d} asOf={v.asOfText} />}</Load>
+          <Load shape="table" resource={divergences} retry={retryDivergences}>{(d) => <StockDivergences view={d} asOf={v.asOfText} noData={v.noDataText} />}</Load>
           {v.canManage ? (
             <>
               <FieldGroup title={m.ui.stock.enable.title} className="stock-sync">
@@ -74,7 +78,9 @@ export function StockScreen({ worldId }: { worldId: string }) {
                   <Field label={m.ui.stock.enable.minToList} caption={m.ui.stock.enable.minToListCaption}><input inputMode="numeric" value={minToList} onChange={(e) => setMinToList(e.currentTarget.value)} /></Field>
                 </FieldGrid>
                 {/* Шаг 160 (#26): до включения — что получит канал при введённых значениях, той же фразой расчёта, что строка таблицы */}
+                {/* Шаг R7 (решение владельца): источника остатков нет — считать не из чего: вместо «0 to publish = 0 available» — «No stock data yet» */}
                 {(() => {
+                  if (v.noDataText !== null) return <div className="sync-preview"><p className="field-caption"><strong>{m.ui.stock.enable.previewTitle}</strong></p><p className="small muted">{v.noDataText}</p></div>;
                   const preview = syncPreview(v.rows, { buffer, maxQuantity, minToList }, m);
                   return preview ? (
                     <div className="sync-preview" aria-live="polite">
@@ -84,13 +90,15 @@ export function StockScreen({ worldId }: { worldId: string }) {
                     </div>
                   ) : null;
                 })()}
-                {/* Ловушки каналов — плашкой: канал и пилюля, суть в одну-две строки, подробности — по раскрытию [Р-153] */}
+                {/* Ловушки каналов — плашкой: канал и пилюля, суть в одну-две строки, подробности — по раскрытию [Р-153]. Шаг R7 (спека 1.2): янтарная —
+                    только та, что ждёт подтверждения; у остальных каналов это справка — нейтральная */}
                 {v.traps.map((t) => {
+                  const ack = acks[t.channelAccountId] === true;
                   // Шаг 223: без источника остатков отправлять нечего — кнопка неактивна и говорит почему
                   const why = v.noSource ? m.ui.stock.enable.noSource : t.requiresAck && !ack ? m.ui.forms.why.confirmSideEffect : job !== null ? m.ui.forms.why.jobRunning : null;
                   return (
-                    <Banner key={t.channelAccountId} title={t.title} badge={<Badge tone="warn">{m.ui.stock.traps.title}</Badge>} summary={t.summary} details={t.text}>
-                      {t.requiresAck ? <CheckField label={t.acknowledgeLabel} caption={m.ui.stock.enable.acknowledgeCaption} checked={ack} onChange={setAck} /> : null}
+                    <Banner key={t.channelAccountId} tone={t.requiresAck ? 'warn' : 'info'} title={t.title} badge={<Badge tone={t.requiresAck ? 'warn' : 'off'}>{m.ui.stock.traps.title}</Badge>} summary={t.summary} details={t.text}>
+                      {t.requiresAck ? <CheckField label={t.acknowledgeLabel} caption={m.ui.stock.enable.acknowledgeCaption} checked={ack} onChange={(on) => setAcks((a) => ({ ...a, [t.channelAccountId]: on }))} /> : null}
                       <FormActions hint={why}>
                         <button type="button" onClick={() => enable(t.channelAccountId)} disabled={why !== null} title={why ?? undefined}>{m.ui.stock.enable.submit}</button>
                       </FormActions>
@@ -196,6 +204,11 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
         // Шаг 94: фильтр — поле стандарта с подписью над ним, галочка — своей ячейкой, кнопки — в конце ряда
         <form className="filters toolbar field-toolbar" onSubmit={(e) => { e.preventDefault(); onFilter(current()); }}>
           <Field label={t.filter.searchLabel}><input type="search" value={search} placeholder={t.filter.search} onChange={(e) => setSearch(e.currentTarget.value)} /></Field>
+          {/* Шаг R7 (решение владельца): кнопка — рядом со своим полем; поиск, канал, порядок и выгрузка — одним рядом, галочки — вторым */}
+          <div className="form-actions-row">
+            <button type="submit">{t.filter.apply}</button>
+            {v.filter.matchedText ? <button type="button" onClick={() => { setSearch(''); setWithReservations(false); onFilter(NO_FILTER); }}>{t.filter.reset}</button> : null}
+          </div>
           {/* Шаг 159 (#26): канал предложения и порядок — по всему каталогу запросом базы */}
           <Field label={t.filter.channelLabel}>
             {/* Шаг 166: без канала порядка «по публикуемому» нет — снятый канал возвращает порядок по доступному */}
@@ -214,15 +227,13 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
               <option value="TO_PUBLISH" disabled={v.filter.channel === null}>{t.filter.sorts.TO_PUBLISH}</option>
             </select>
           </Field>
-          <CheckField label={t.filter.withReservations} checked={withReservations} onChange={(on) => { setWithReservations(on); onFilter(current({ withReservations: on })); }} />
-          <CheckField label={t.filter.attention} caption={t.filter.attentionCaption} checked={v.filter.attention} onChange={(on) => onFilter(current({ attention: on }))} />
-          <div className="form-actions-row">
-            <button type="submit">{t.filter.apply}</button>
-            {v.filter.matchedText ? <button type="button" onClick={() => { setSearch(''); setWithReservations(false); onFilter(NO_FILTER); }}>{t.filter.reset}</button> : null}
-          </div>
           {/* Шаг 104 [Р-229]: выгрузка — по ПРИМЕНЁННОМУ фильтру: тем товарам, что в таблице; шаг 159 — и по каналу, вниманию, порядку */}
           <ExportControl worldId={worldId} screen="inventory" query={exportQuery(null, { q: v.filter.search, reserved: v.filter.withReservations ? '1' : undefined,
             channel: v.filter.channel ?? undefined, attention: v.filter.attention ? '1' : undefined, sort: v.filter.sort === 'RESERVED' ? 'reserved' : v.filter.sort === 'TO_PUBLISH' ? 'to_publish' : undefined })} empty={v.rows.length === 0} />
+          <div className="filter-checks">
+            <CheckField label={t.filter.withReservations} checked={withReservations} onChange={(on) => { setWithReservations(on); onFilter(current({ withReservations: on })); }} />
+            <CheckField label={t.filter.attention} caption={t.filter.attentionCaption} checked={v.filter.attention} onChange={(on) => onFilter(current({ attention: on }))} />
+          </div>
         </form>
       ) : null}
       {v.filter.matchedText ? <Help className="section-sub" text={v.filter.matchedText} /> : null}
@@ -269,13 +280,14 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
   );
 }
 
-export function StockDivergences({ view, asOf = null }: { view: StockDivergencesView; asOf?: string | null }) {
+/** Шаг R7: `noData` — источника остатков нет, сравнивать нечего: вместо «сходятся» — «No stock data yet» */
+export function StockDivergences({ view, asOf = null, noData = null }: { view: StockDivergencesView; asOf?: string | null; noData?: string | null }) {
   const m = useMessages();
   return (
     <section className="card stock-divergences">
       <h3>{m.ui.stock.divergences.title}</h3>
       {/* Шаг 158 (#26): пусто — «наши цифры и канал сходятся» и на какой момент канал прочитан */}
-      {view.items.length === 0 ? <p className="muted empty">{m.ui.stock.divergences.agree}{asOf ? ` ${asOf}` : ''}</p> : (
+      {view.items.length === 0 ? <p className="muted empty">{noData ?? <>{m.ui.stock.divergences.agree}{asOf ? ` ${asOf}` : ''}</>}</p> : (
         <ul className="small">{view.items.map((d) => <li key={d.writeScopeId}><strong>{d.sku}</strong> · {(m.values as Record<string, string | undefined>)[d.channel] ?? d.channel} · {d.storefrontsText}: {d.text}</li>)}</ul>
       )}
     </section>

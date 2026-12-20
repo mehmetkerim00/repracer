@@ -2,7 +2,7 @@ import type { AnyReasonCode, FloorRaiseReason, SanityNoteCode } from '@repracer/
 import type { LimitCode } from '../explain.ts';
 import type { GapCode } from '../world.ts';
 import type { Messages } from './index.ts';
-import { numberFormat, type AlertNumbers, type ValueKey } from './shape.ts';
+import { numberFormat, type AlertNumbers, type ReasonEffectCode, type ValueKey } from './shape.ts';
 import type { Fmt, Locale, Template } from './types.ts';
 
 const noValue = 'sin valor';
@@ -10,11 +10,11 @@ const opt = (f: Fmt, key: string, render: () => string): string => (f.has(key) ?
 
 const titles: Record<AnyReasonCode, string> = {
   INVALID_AMOUNT: 'Importe no válido en los datos de la competencia', CURRENCY_MISMATCH: 'Otra moneda en los datos de la competencia', PRICE_BASIS_MISMATCH: 'Bruto y neto confundidos',
-  INCONSISTENT_SNAPSHOT: 'Datos de la competencia incoherentes', SNAPSHOT_FROM_FUTURE: 'Datos de la competencia con fecha futura', SNAPSHOT_TOO_OLD: 'Datos de la competencia desactualizados', OUT_OF_ORDER: 'Datos de la competencia fuera de orden',
+  INCONSISTENT_SNAPSHOT: 'Datos de la competencia incoherentes', SNAPSHOT_FROM_FUTURE: 'Datos de la competencia con fecha futura', SNAPSHOT_TOO_OLD: 'Datos de la competencia desactualizados', OUT_OF_ORDER: 'Datos antiguos de la competencia omitidos',
   CHANNEL_HALTED: 'Precios basados en la competencia suspendidos', CHANNEL_MASS_SHIFT: 'Cambio masivo de precios — sitio suspendido', UNIT_SCALE_X100: 'Precio exactamente ×100',
   UNIT_SCALE_X0_01: 'Precio exactamente ×0.01', PRICE_BELOW_COST_ANCHOR: 'Precio de la competencia por debajo del costo', PRICE_ABOVE_COST_ANCHOR: 'Precio de la competencia muy por encima del costo',
   SNAPSHOT_INTERNAL_OUTLIER: 'Valor atípico en los datos de la competencia', CROSS_CHANNEL_MISMATCH: 'No coincide con otro canal', OUTSIDE_HISTORY_BAND: 'Fuera del historial de precios',
-  NO_PLAUSIBILITY_ANCHOR: 'Nada con qué comparar', OWN_PRICE_DEVIATION: 'Muy lejos de nuestro precio', SELF_OFFER_DIVERGENCE: 'Nuestro precio es otro en el canal',
+  NO_PLAUSIBILITY_ANCHOR: 'No se pudieron verificar los datos de la competencia', OWN_PRICE_DEVIATION: 'Muy lejos de nuestro precio', SELF_OFFER_DIVERGENCE: 'Nuestro precio es otro en el canal',
   INTERNAL_OUTLIER_IGNORED: 'Valor atípico no utilizado', MARKET_SHIFT_DISPERSED: 'Movimiento de precios del mercado', MARKET_SHIFT_SINGLE_SELLER: 'Un vendedor cambió sus precios',
   CROSS_CHANNEL_FX_UNAVAILABLE: 'Sin tipo de cambio para comparar canales',
   FIXED_PRICE: 'Precio fijo', MARGIN_TARGET: 'Precio para el margen objetivo', BUYBOX_MATCH: 'Igualar la Buy Box', BUYBOX_UNDERCUT: 'Quedar por debajo de la Buy Box',
@@ -92,7 +92,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   },
   SNAPSHOT_FROM_FUTURE: (f) => `Datos de la competencia rechazados: observados ${f.seconds('skewSeconds')} en el futuro (se permite ${f.seconds('maxSkewSeconds')}).`,
   SNAPSHOT_TOO_OLD: (f) => `Datos de la competencia rechazados: tienen ${f.seconds('ageSeconds')} de antigüedad (límite ${f.seconds('maxAgeSeconds')}).`,
-  OUT_OF_ORDER: (f) => `Datos de la competencia omitidos: ya se usan datos más recientes (${f.when('lastAcceptedAt')}).`,
+  OUT_OF_ORDER: (f) => `Llegaron tarde datos antiguos de la competencia y se omitieron: ya se usan datos más recientes (${f.when('lastAcceptedAt')}). Su precio no se ve afectado: no hay nada que hacer.`,
   CHANNEL_HALTED: (f) => {
     const since = opt(f, 'haltedAt', () => ` desde ${f.when('haltedAt')}`);
     const why = opt(f, 'haltReason', () => ` (${f.value('haltReason')})`);
@@ -111,7 +111,7 @@ const reasons: Record<AnyReasonCode, Template> = {
   SNAPSHOT_INTERNAL_OUTLIER: (f) => `Datos de la competencia rechazados: una oferta de ${f.money('valueMinor')} se aleja más de ${f.ratio('outlierFactor')} de la mediana ${f.money('medianMinor')} de ${f.count('offers')} ofertas.`,
   CROSS_CHANNEL_MISMATCH: (f) => `Datos de la competencia rechazados: ${f.value('field')} ${f.money('valueMinor')} difiere ${f.ratio('ratio')} del mismo EAN en ${f.list('referenceStorefronts')} (${f.money('referenceMinor')}, límite ${f.ratio('limit')})${opt(f, 'fxRateDate', () => `, convertido al tipo de cambio del BCE (${f.date('fxRateDate')})`)}.`,
   OUTSIDE_HISTORY_BAND: (f) => `Datos de la competencia rechazados: ${f.value('field')} ${f.money('valueMinor')} está fuera del rango ${f.money('bandLowMinor')}–${f.money('bandHighMinor')} observado en ${f.count('days')} días.`,
-  NO_PLAUSIBILITY_ANCHOR: (f) => `Datos de la competencia no usados: no hay con qué compararlos (${f.count('competitorOffers')} ofertas de la competencia, ${f.count('historyDays')} días de historial, costo unitario ${f.get('costDeclared') ? 'declarado' : 'sin declarar'}). Declare el costo unitario: es la referencia principal.`,
+  NO_PLAUSIBILITY_ANCHOR: (f) => `Datos de la competencia no usados: no teníamos datos con los que verificarlos (${f.count('competitorOffers')} ofertas de la competencia, ${f.count('historyDays')} días de historial de precios, costo unitario ${f.get('costDeclared') ? 'declarado' : 'sin declarar'}). Su precio sigue igual. Declare el costo unitario: así se pueden verificar los precios de la competencia.`,
   OWN_PRICE_DEVIATION: (f) => `Advertencia: ${f.value('field')} ${f.money('valueMinor')} difiere ${f.ratio('ratio')} de nuestro precio ${f.money('ourPriceMinor')}; los datos de la competencia se aceptaron.`,
   SELF_OFFER_DIVERGENCE: (f) => `Nuestra oferta muestra ${f.money('valueMinor')} en el canal, pero nuestro precio es ${f.money('ourPriceMinor')}; se abrió un caso de discrepancia.`,
   INTERNAL_OUTLIER_IGNORED: (f) => `Advertencia: una oferta de ${f.money('valueMinor')} está lejos de la mediana ${f.money('medianMinor')}, pero la estrategia no la usa.`,
@@ -316,7 +316,7 @@ const reasonsWithoutChannel: Partial<Record<AnyReasonCode | SanityNoteCode, Temp
   SINGLE_SELLER_MARKET_EVENT: () => 'un vendedor cambió sus precios — movimiento del mercado',
   DISPERSED_MARKET_EVENT: (f) => `factores distintos (dispersión mayor que ${f.ratio('maxSpread')}) — movimiento del mercado`,
   SHIFT_BELOW_SHARE: (f) => `se movieron menos productos de los que requiere una suspensión (${f.count('minProducts')} y ${f.ratio('share')} de ellos)`,
-  NO_PLAUSIBILITY_ANCHOR: (f) => `Datos de la competencia no usados: no hay con qué compararlos (costo unitario ${f.get('costDeclared') ? 'declarado' : 'sin declarar'}). Declare el costo unitario: es la referencia principal.`,
+  NO_PLAUSIBILITY_ANCHOR: (f) => `Datos de la competencia no usados: no teníamos datos con los que verificarlos (costo unitario ${f.get('costDeclared') ? 'declarado' : 'sin declarar'}). Su precio siguió igual. Declare el costo unitario: así se pueden verificar los precios de la competencia.`,
   OWN_PRICE_DEVIATION: (f) => `Advertencia: ${f.value('field')} difería de nuestro precio ${f.money('ourPriceMinor')} en más de ${f.ratio('limit')}; los datos de la competencia se aceptaron.`,
   SELF_OFFER_DIVERGENCE: (f) => `Nuestra oferta mostraba en el canal un precio distinto de nuestro precio ${f.money('ourPriceMinor')}; se abrió un caso de discrepancia.`,
   INTERNAL_OUTLIER_IGNORED: () => 'Advertencia: una oferta estaba lejos de la mediana de los datos de la competencia, pero la estrategia no la usa.',
@@ -431,6 +431,12 @@ const gaps: Record<GapCode, { what: string; why: string }> = {
   DANGEROUS_THRESHOLD: { what: 'Por qué “peligroso”', why: 'Una propuesta rechazada por los controles de seguridad que supera en más de un 10% el límite que infringió. Un rechazo menor es “Rechazado”; un objetivo de la estrategia llevado a un límite es “Ajustado al límite”.' },
 };
 
+/** Шаг R7 (решение владельца): что случилось с ценой и нужно ли действие — короткой строкой под причиной на Protections */
+const reasonEffects: Readonly<Record<ReasonEffectCode, string>> = {
+  OUT_OF_ORDER: 'El precio no cambia: no hay nada que hacer',
+  NO_PLAUSIBILITY_ANCHOR: 'El precio no cambia: declare el costo unitario',
+};
+
 export const es: Messages = {
   locale: 'es' as Locale,
   /** Шаг 98 [Р-223]: разделитель подписи и значения («Source: …»); во французском — неразрывный пробел перед двоеточием */
@@ -438,6 +444,7 @@ export const es: Messages = {
   ...numberFormat('es', noValue),
   titles,
   reasons,
+  reasonEffects,
   notes,
   noteTitles,
   reasonsWithoutChannel,
@@ -507,7 +514,6 @@ export const es: Messages = {
         feed: 'Cada precio enviado a un canal o retenido, y cada decisión detrás de él: abra uno para ver por qué el precio es el que es.',
         rejected: 'Cambios que sus límites rechazaron, bloquearon o ajustaron a un límite; los peligrosos se muestran aparte.',
         dangerous: 'Lo que su piso y sus límites evitaron durante un período.',
-        bounds: 'Precio mínimo y máximo de cada oferta; abra una oferta para ver de dónde sale su piso.',
         boundsDetail: 'De dónde sale el piso de esta oferta, al centavo.',
         'cost-import': 'Importe los costos unitarios desde su archivo de exportación: primero una vista previa y luego todo a la vez.',
         jobs: 'Operaciones masivas de este espacio de trabajo: avance, resultado y archivos para descargar.',
@@ -791,6 +797,8 @@ export const es: Messages = {
     },
     stock: {
       title: 'Inventario',
+      /** Шаг R7: источника остатков нет — вместо чисел превью и сравнения с каналом */
+      noData: 'Aún no hay datos de inventario',
       intro: 'Cada canal recibe su inventario común menos su colchón; el inventario nunca es nuestro. Viene de su fuente: las cifras de abajo son por producto, y lo enviado a cada canal y lo que el canal confirmó se muestran lado a lado.',
       summary: (s: { products: number; withStock: number; synced: number; pendingWrites: number; diverged: number; openReservations: number }) =>
         `Productos ${s.products}: con inventario ${s.withStock}; ofertas sincronizadas ${s.synced}; actualizaciones enviándose ahora ${s.pendingWrites}; nuestra cifra difiere de la de la tienda ${s.diverged}; reservas abiertas ${s.openReservations}.`,
@@ -2102,7 +2110,7 @@ export const es: Messages = {
       },
     },
     /** Шаг 95 [Р-217]: Costs & floors — границы сверху, импорт себестоимости — разделом того же экрана */
-    costs: { bulkEditAction: 'Editar en bloque precios mínimos y máximos ↓', boundsTitle: 'Límites', importAction: 'Importar costos unitarios ↓', importBoundsAction: 'Importar precios mínimos y máximos ↓' },
+    costs: { bulkEditAction: 'Editar en bloque precios mínimos y máximos ↓', importAction: 'Importar costos unitarios ↓', importBoundsAction: 'Importar precios mínimos y máximos ↓' },
     /** Шаг 95 [Р-217]: Protections — два вида защиты одной страницей */
     protections: {
       people: 'Detenido por personas', rules: 'Evitado por reglas',
