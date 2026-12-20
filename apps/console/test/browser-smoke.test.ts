@@ -8281,3 +8281,85 @@ test('step R6c (track R, Inventory): no stock source — one plaque, the next-st
   assert.deepEqual(found, {}, 'Inventory without a stock source shows one plaque');
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
+
+test('step R6e (track R, Offers 1366–1920, Standard): the table fits its frame — no inner scroll, no row cut by the frame; the page scrolls, the header holds under the top bar, the last row is reachable whole', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  // Мир «цвета» — 16 предложений: таблица выше окна 900 px, страница листается. Строки — худшие из настоящего «QA scenarios», те же, что у
+  // смоука R5.2 (длинное название с ASIN, «On, but blocked», длинный держатель Buy Box): на коротких строках таблица помещалась и до R5.2
+  currentApi = colorsApi;
+  const found: Record<string, unknown> = {};
+  try {
+    productsPatch = (body) => {
+      body.rows.forEach((r, i) => {
+        r.unit = { ...(r.unit as Record<string, unknown>), channel: 'AMAZON', channelProductRef: `B0DEMOUS${String(i).padStart(2, '0')}`, color: null, condition: null, gtin: null };
+        r.margin = { text: '−98.79%', missing: false, bp: -9879 };
+        r.buybox = { holder: { kind: 'OTHER', text: 'North Ridge Supply' }, seller: 'North Ridge Supply', sellerUrl: null, currency: 'USD', price: '$18.75', priceMinor: 1875,
+          priceLanded: true, priceNote: null, gap: '-$0.25', gapMinor: -25, share: '40%', shareBp: 4000, observedAt: null, title: 'Buy Box snapshot' };
+      });
+      const [first, second, third] = body.rows;
+      if (first) {
+        first.unit = { ...(first.unit as Record<string, unknown>), name: 'Stainless steel kitchen scale with timer, small II' };
+        Object.assign(first, { currentPrice: en.ui.products.noPriceYet, currentPriceMissing: true, margin: { text: en.ui.products.noUnitCost, missing: true, bp: null },
+          health: { tone: 'stop', text: en.ui.channelNotes.notBuyable, more: [] } });
+        (first.buybox as Record<string, unknown>).holder = { kind: 'OTHER', text: 'Northern Ridge Supply Company GmbH' };
+      }
+      if (second) {
+        second.enabled = { tone: 'warn', label: en.ui.enabled.inactive('blocked'), detail: en.ui.enabled.inactiveDetail };
+        second.health = { tone: 'warn', text: en.ui.products.belowChannelMin, more: [{ tone: 'warn', text: en.ui.products.filters.attentionValues.NO_UNIT_COST }] };
+      }
+      // Самая широкая ячейка действий настоящего «QA scenarios» — пилюля «No decisions yet» рядом с «⋯» (решений ещё нет, главного действия нет)
+      if (third) Object.assign(third, { latestDecisionId: null, canEnable: false, canResume: false, attention: [] });
+    };
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    for (const width of [1366, 1440, 1920]) {
+      // Плотность по умолчанию — Standard (вариант 2 R5.2): дефект владелец видел в ней. Compact и Comfortable с держателем Buy Box по
+      // умолчанию шире рамки и при 1920 (1270–1318 px при рамке 1030–1263) — их раскладка — вопрос владельцу (R6e), не этот тест
+      for (const density of ['STANDARD'] as const) {
+        const tag = `${width} ${density.toLowerCase()}`;
+        await b.setViewport(width, 900);
+        await b.evaluate(`(localStorage.setItem('repracer.products.view', ${JSON.stringify(JSON.stringify({ density }))}), true)`);
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/costs`)}, true)`);
+        await settled(b, `${tag}: costs`);
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, window.scrollTo(0, 0), true)`);
+        await settled(b, `${tag}: offers`);
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length >= 16 && !!document.querySelector('table.products.density-${density.toLowerCase()}')`, `${tag}: 16 rows`);
+        // Замер рамки — после того, как ResizeObserver рамки отработал
+        await new Promise((r) => setTimeout(r, 300));
+        const m = await b.evaluate<{ fits: boolean; inner: number; pageTaller: boolean; lastTop: number; lastBottom: number; vh: number; bar: number; under: number; tableTop: number; headTop: number; tableW: number; frameW: number; holder: boolean }>(`(() => {
+          const wrap = document.querySelector('table.products').closest('.table-wrap');
+          const inner = wrap.scrollHeight - wrap.clientHeight;
+          const pageTaller = document.documentElement.scrollHeight > window.innerHeight + 1;
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const rows = [...wrap.querySelectorAll('table.products tbody tr')];
+          const last = rows[rows.length - 1].getBoundingClientRect();
+          const bar = document.querySelector('.topbar').getBoundingClientRect().bottom;
+          // Шаг 189: на Offers шапка таблицы держится под липкой строкой выбора, а та — под верхней панелью
+          const sticky = wrap.closest('.selection-scope')?.querySelector(':scope > .selection-sticky');
+          const under = sticky ? sticky.getBoundingClientRect().bottom : bar;
+          const tableTop = wrap.querySelector('table.products').getBoundingClientRect().top;
+          const headTop = wrap.querySelector('table.products thead th').getBoundingClientRect().top;
+          return { fits: wrap.classList.contains('fits'), inner, pageTaller, lastTop: Math.round(last.top), lastBottom: Math.round(last.bottom), vh: window.innerHeight,
+            tableW: Math.round(wrap.querySelector('table.products').getBoundingClientRect().width), frameW: wrap.clientWidth,
+            holder: !!wrap.querySelector('table.products thead th[data-col="bbHolder"]'),
+            bar: Math.round(bar), under: Math.round(under), tableTop: Math.round(tableTop), headTop: Math.round(headTop) };
+        })()`);
+        if (!m.pageTaller) found[`${tag}: the page is taller than the window (else the check is empty)`] = m;
+        if (!m.fits || m.inner > 1) found[`${tag}: the table fits its frame, no inner scroll`] = m;
+        if (m.lastBottom > m.vh || m.lastTop < m.under) found[`${tag}: the last row whole on screen at the bottom of the page`] = m;
+        if (m.tableTop < m.under && Math.abs(m.headTop - m.under) > 1) found[`${tag}: the header holds under the top bar and the selection line`] = m;
+      }
+    }
+  } finally {
+    productsPatch = null;
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), window.scrollTo(0, 0), true)`);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, 'Offers from 1366 px: page scroll with a pinned header, no inner table scroll');
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
