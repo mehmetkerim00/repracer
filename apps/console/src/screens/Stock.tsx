@@ -4,12 +4,13 @@ import type { BulkJobView, NextStep, OnboardingView, StockDivergencesView, Stock
 import type { ListQuery } from '@repracer/console-model';
 import { syncPreview } from '@repracer/console-model';
 import { ApiError, requestJson, useResource, worldPath } from '../api.ts';
-import { Badge, ErrorBox, errorText, Gaps, Help, href, Intro, Load, MarketContext, Pager, StorefrontTag, useMessages, useOpenBlocks } from '../components.tsx';
+import { Badge, ErrorBox, errorText, Gaps, Help, href, Intro, Load, MarketContext, Pager, StorefrontTag, useMessages, useOpenBlocks, jumpTo } from '../components.tsx';
 import { JobProgress } from './Jobs.tsx';
 import { NextStepView } from './Onboarding.tsx';
 import { ImportPanel } from './Imports.tsx';
 import { Banner, CheckField, Field, FieldGrid, FieldGroup, FormActions } from '../forms.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Р-153 (шаг 35): экран остатков. По товару — физический остаток, резервации, доступно; по каналу — что посчитано,
@@ -45,7 +46,7 @@ export function StockScreen({ worldId }: { worldId: string }) {
   /** Шаг 60 [Р-202]: запись количества не подтверждена владельцем — отказ ведёт на экран подключений */
   const [toConnections, setToConnections] = useState(false);
   // Шаг R6c: следующий шаг пути остатков экран знает сам — карточка «Next step» и прежняя строка «No stock yet…» не стоят друг под другом
-  const [onboarding, retryOnboarding] = useResource<OnboardingView>(worldPath(worldId, 'onboarding'), m.locale, { keepPrevious: true });
+  const [onboarding, retryOnboarding] = useResource<OnboardingView>(worldPath(worldId, 'onboarding'), m.locale);
   const next: StockNext = onboarding.state === 'ready' ? onboarding.data.next.stock : onboarding.state === 'loading' ? 'loading' : null;
   const refresh = () => { retry(); retryDivergences(); retryOnboarding(); };
   const blocks = useOpenBlocks('inventory');
@@ -66,7 +67,7 @@ export function StockScreen({ worldId }: { worldId: string }) {
     <Load shape="table" resource={view} retry={retry}>
       {(v) => (
         <>
-          <StockScreenView view={v} worldId={worldId} query={query} next={next} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
+          <StockScreenView view={v} worldId={worldId} query={query} next={next} filter={filter} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
           {/* Шаг 158 (#26, Р-254): сразу под таблицей — расхождения «у нас / в канале»; пусто — «сходятся» и момент чтения канала */}
           <Load shape="table" resource={divergences} retry={retryDivergences}>{(d) => <StockDivergences view={d} asOf={v.asOfText} noData={v.noDataText} />}</Load>
           {v.canManage ? (
@@ -160,9 +161,11 @@ function stockFilterParams(f: StockFilter): string {
  */
 export type StockNext = NextStep | null | 'loading';
 
-export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, next }: {
+export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, next, filter: chosen = v.filter }: {
   view: StockView; worldId: string; query: ListQuery; onQuery: (q: ListQuery) => void;
   onFilter?: (f: StockFilter) => void; next?: StockNext;
+  /** Шаг R7: нынешний выбор фильтров; `view.filter` — фильтр показанных строк, пока идёт обновление — прежний */
+  filter?: Omit<StockFilter, 'search' | 'withReservations'>;
 }) {
   const m = useMessages();
   const t = m.ui.stock;
@@ -175,13 +178,13 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
     const sources = document.querySelector('details.stock-sources');
     if (!(sources instanceof HTMLDetailsElement)) return;
     sources.open = true;
-    sources.scrollIntoView({ block: 'start' });
+    jumpTo(sources);
   };
-  const current = (over: Partial<StockFilter> = {}): StockFilter => ({ search: search.trim(), withReservations, channel: v.filter.channel, attention: v.filter.attention, sort: v.filter.sort, ...over });
+  const current = (over: Partial<StockFilter> = {}): StockFilter => ({ search: search.trim(), withReservations, channel: chosen.channel, attention: chosen.attention, sort: chosen.sort, ...over });
   return (
     <section className="stock">
       {/* Шаг 96 (В19): страница остатков — Inventory; заголовок — тот же текст, что пункт меню */}
-      <h2>{m.ui.app.screens.inventory}</h2>
+      <ScreenTitle>{m.ui.app.screens.inventory}</ScreenTitle>
       {/* Шаг 77: пометку демо даёт полоса под шапкой на каждом экране мира [Р-151] — второй баннер на экране не нужен */}
       <Intro text={v.intro} />
       {/* Шаг R5.2 (разбор владельца, п. 10): следующий шаг пути остатков — здесь, а не на Shadow mode: для пилота он не нужен.
@@ -212,8 +215,8 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
           {/* Шаг 159 (#26): канал предложения и порядок — по всему каталогу запросом базы */}
           <Field label={t.filter.channelLabel}>
             {/* Шаг 166: без канала порядка «по публикуемому» нет — снятый канал возвращает порядок по доступному */}
-            <select value={v.filter.channel ?? ''} onChange={(e) => { const channel = e.currentTarget.value === '' ? null : e.currentTarget.value;
-              onFilter(current({ channel, ...(channel === null && v.filter.sort === 'TO_PUBLISH' ? { sort: 'AVAILABLE' as const } : {}) })); }}>
+            <select value={chosen.channel ?? ''} onChange={(e) => { const channel = e.currentTarget.value === '' ? null : e.currentTarget.value;
+              onFilter(current({ channel, ...(channel === null && chosen.sort === 'TO_PUBLISH' ? { sort: 'AVAILABLE' as const } : {}) })); }}>
               <option value="">{t.filter.allChannels}</option>
               {v.filter.channelOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
@@ -221,10 +224,10 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
           {/* Шаг 166 (решение владельца по #26): «по публикуемому» — только внутри выбранного канала; без канала вариант недоступен и подпись
               зовёт выбрать канал */}
           <Field label={t.filter.sortLabel} caption={v.filter.sortHint}>
-            <select value={v.filter.sort} onChange={(e) => onFilter(current({ sort: e.currentTarget.value as StockFilter['sort'] }))}>
+            <select value={chosen.sort} onChange={(e) => onFilter(current({ sort: e.currentTarget.value as StockFilter['sort'] }))}>
               <option value="AVAILABLE">{t.filter.sorts.AVAILABLE}</option>
               <option value="RESERVED">{t.filter.sorts.RESERVED}</option>
-              <option value="TO_PUBLISH" disabled={v.filter.channel === null}>{t.filter.sorts.TO_PUBLISH}</option>
+              <option value="TO_PUBLISH" disabled={chosen.channel === null}>{t.filter.sorts.TO_PUBLISH}</option>
             </select>
           </Field>
           {/* Шаг 104 [Р-229]: выгрузка — по ПРИМЕНЁННОМУ фильтру: тем товарам, что в таблице; шаг 159 — и по каналу, вниманию, порядку */}
@@ -232,7 +235,7 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
             channel: v.filter.channel ?? undefined, attention: v.filter.attention ? '1' : undefined, sort: v.filter.sort === 'RESERVED' ? 'reserved' : v.filter.sort === 'TO_PUBLISH' ? 'to_publish' : undefined })} empty={v.rows.length === 0} />
           <div className="filter-checks">
             <CheckField label={t.filter.withReservations} checked={withReservations} onChange={(on) => { setWithReservations(on); onFilter(current({ withReservations: on })); }} />
-            <CheckField label={t.filter.attention} caption={t.filter.attentionCaption} checked={v.filter.attention} onChange={(on) => onFilter(current({ attention: on }))} />
+            <CheckField label={t.filter.attention} caption={t.filter.attentionCaption} checked={chosen.attention} onChange={(on) => onFilter(current({ attention: on }))} />
           </div>
         </form>
       ) : null}

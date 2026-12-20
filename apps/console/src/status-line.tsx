@@ -19,7 +19,7 @@ import { Octicon } from './icons.tsx';
 export function StatusLine({ worldId, screen }: { worldId: string; screen: string }) {
   const m = useMessages();
   const t = m.ui.statusLine;
-  const [res, retry] = useResource<StatusLineView>(`${worldPath(worldId, 'status')}?screen=${encodeURIComponent(screen)}`, m.locale, { keepPrevious: true });
+  const [res, retry] = useResource<StatusLineView>(`${worldPath(worldId, 'status')}?screen=${encodeURIComponent(screen)}`, m.locale, { quiet: true });
   const [open, setOpen] = useState(false);
   const partsId = useId();
   useOnChange(retry);

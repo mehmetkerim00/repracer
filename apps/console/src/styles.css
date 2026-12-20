@@ -859,7 +859,6 @@ p.notice[role='status'] { background: var(--surface-muted); color: var(--text); 
 .loading { display: flex; align-items: center; gap: var(--space-3); color: var(--text-2); padding: var(--space-5) var(--space-4); }
 .loading::before {
   content: ''; flex: none; width: var(--space-4); height: var(--space-4); border-radius: 50%; border: var(--focus-width) solid var(--border); border-top-color: var(--text-2);
-  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -2084,3 +2083,78 @@ table.products.density-comfortable td { padding-top: var(--space-5); padding-bot
   /* Health и действия — ниже, во всю ширину */
   .table-wrap table.products tbody tr > td.actions { padding-top: var(--space-1); }
 }
+
+/* ---------- шаг R7 (трек R): движение ---------- */
+/*
+ * Спека движения (владелец, 2026-12-15; docs/evidence/stepR7-motion.md): движется только то, что отвечает на действие человека, — наведение,
+ * раскрытие, подтверждение. Деньги, статусы, счётчики и строки таблиц стоят. Любое движение — внутри `prefers-reduced-motion: no-preference`
+ */
+@media (prefers-reduced-motion: no-preference) {
+  button, select, input, textarea, summary, .nav-group a, .tabs a, a.button-link {
+    transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease);
+  }
+  .status-line button, .status-counters button, .reason-filter { transition: none; }
+  .loading::before { animation: spin var(--motion-loop) linear infinite; }
+  .skeleton { animation: skeleton-pulse var(--motion-loop) var(--motion-ease) infinite alternate; }
+  .toast { animation: toast-in var(--motion-base) var(--motion-ease); }
+  [data-returned]::after { animation: returned-fade var(--motion-loop) var(--motion-ease) forwards; }
+}
+/* Разделы-карточки и станции квитанции раскрываются высотой, заголовок стоит; меню и раскрытия внутри таблиц — сразу, как были */
+@supports (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    :is(details.more-block, details.step-block, details.account-row, details.import-columns, details.more-imports) { interpolate-size: allow-keywords; }
+    :is(details.more-block, details.step-block, details.account-row, details.import-columns, details.more-imports)::details-content {
+      height: 0; overflow-y: clip; transition: height var(--motion-base) var(--motion-ease), content-visibility var(--motion-base) allow-discrete;
+    }
+    :is(details.more-block, details.step-block, details.account-row, details.import-columns, details.more-imports)[open]::details-content { height: auto; }
+    .step-block > summary .step-chevron { transition: transform var(--motion-base) var(--motion-ease); }
+  }
+}
+@keyframes skeleton-pulse { from { opacity: 1; } to { opacity: 0.55; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(var(--space-2)); } }
+@keyframes returned-fade { to { opacity: 0; } }
+
+/* Возврат из квитанции: строка, с которой ушли, — под полупрозрачным слоем акцента около секунды; сама строка и её ячейки не меняются */
+tr[data-returned] { position: relative; }
+[data-returned]::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: var(--accent-emphasis); opacity: 0.16; }
+
+/* Тонкая тень шапки таблицы — только пока под ней строки (`data-stuck` ставит `TableFrame`); у колонки предложения ::after занят затуханием */
+@media (width >= 48rem) {
+  .table-wrap[data-stuck] > table > thead th:not(.offer-head)::after, .table-wrap[data-stuck] > table > thead th.offer-head::before {
+    content: ''; position: absolute; left: 0; right: 0; top: calc(100% + var(--border-width)); height: var(--base-size-6); pointer-events: none;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--shade) 20%, transparent), transparent);
+  }
+}
+
+/*
+ * Подтверждение действия (Stop, Resume, назначение стратегии) — всплывающей строкой с точной областью; область объявления — всегда на странице.
+ * Исчезает сама, под указателем и с фокусом — ждёт. Ошибки так не показываются: они остаются на экране
+ */
+.toasts { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 50; width: max-content; max-width: min(28rem, calc(100vw - 2 * var(--space-4))); }
+.toast {
+  display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--text);
+  border: var(--border-width) solid var(--card-edge); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+}
+.toast .toast-icon { flex: none; color: var(--success); margin-top: var(--base-size-2); }
+.toast .toast-text { margin: 0; flex: 1; min-width: 0; }
+.toast button { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--space-5); min-height: var(--space-5); padding: 0; }
+/* На телефоне внизу — панель выбора: подтверждение под верхней панелью */
+@media (width < 48rem) {
+  .toasts { left: var(--space-4); right: var(--space-4); top: calc(var(--topbar-h) + var(--space-2)); bottom: auto; width: auto; max-width: none; }
+  .toast button { min-width: var(--touch-target); min-height: var(--touch-target); }
+}
+
+/* Обновление без скелета — у заголовка экрана: «Updating…», затем «Updated 16:42»; строка заголовка высоты не меняет */
+.screen-title { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-2); }
+.world-content .screen-title h2 { margin: 0; min-width: 0; }
+.refresh-stamp { flex: none; font-size: var(--font-size-sm); color: var(--text-2); white-space: nowrap; }
+.refresh-stamp .loading { display: inline-flex; gap: var(--space-2); padding: 0; }
+.refresh-stamp .loading::before, .updating-note::before { width: var(--space-3); height: var(--space-3); }
+.updating-note { display: inline-flex; gap: var(--space-2); padding: 0; font-size: var(--font-size-sm); }
+/* Надпись страницы и «Updating…» — в одной ячейке; невидимая мерка держит ширину более длинной, и ряд не переносится */
+.page-text { display: inline-grid; align-items: center; }
+.page-text > *, .page-text::after { grid-area: 1 / 1; }
+.page-text::after { content: attr(data-updating); visibility: hidden; padding-left: calc(var(--space-3) + var(--space-2)); white-space: nowrap; }
+.page-text:has(.updating-note) > span:not(.updating-note) { visibility: hidden; }
+.field-label > .updating-note { margin-left: var(--space-2); font-weight: var(--weight-normal); line-height: inherit; vertical-align: top; }

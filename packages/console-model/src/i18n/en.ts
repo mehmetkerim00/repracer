@@ -546,7 +546,9 @@ export const en = {
       gapsTitle: 'Good to know about this screen',
       /** Шаг 84: мини-показатели карточки рабочего пространства — подпись над числом */
       /** Шаг 85: кнопки выдвижной навигации на узких экранах — доступные имена */
-      menu: 'Menu', collapseNav: 'Collapse the menu', expandNav: 'Expand the menu', closeMenu: 'Close menu',
+      menu: 'Menu', collapseNav: 'Collapse the menu', expandNav: 'Expand the menu', closeMenu: 'Close menu', closeMessage: 'Close message',
+      /** Шаг R7: обновление экрана без скелета — у заголовка: идёт, затем время последнего ответа в поясе пространства */
+      updating: 'Updating…', updated: (time: string) => `Updated ${time}`,
       /** Шаг 182 (#38): таблица во всю ширину окна и обратно — доступные имена кнопки в шапке таблицы */
       maximizeTable: 'Maximize the table', restoreTable: 'Restore the table',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
@@ -603,8 +605,6 @@ export const en = {
       },
     },
     server: {
-      stopped: (impact: string) => `Stopped. ${impact}.`,
-      resumed: 'Pricing resumed.',
       released: 'The storefront halt was released.',
       demoBusy: 'The demo is not handing out more guest sessions right now — please try again in a minute.',
       unauthenticated: 'Sign in first.',
@@ -2040,6 +2040,8 @@ export const en = {
       assignVersion: 'Assign', assigning: (name: string, version: number) => `Assign “${name}” version ${version} without a new version`,
       assignConfirmText: 'The shown version is assigned as it is; no new version is created.',
       assigned: (version: number, offers: number) => `Version ${version} assigned to ${offers} ${offers === 1 ? 'offer' : 'offers'}.`,
+      /** Шаг R7: подтверждение назначения — имя, число предложений и витрины */
+      assignedDone: (name: string, n: number, storefronts: readonly string[]) => `Assigned “${name}” to ${n} ${n === 1 ? 'offer' : 'offers'}${storefronts.length > 0 ? ` on ${storefronts.join(', ')}` : ''}.`,
       unassign: 'Remove strategy', unassignTitle: (offer: string) => `Remove the strategy from ${offer}?`,
       unassignText: 'The offer keeps its current price; with repricing off nothing is calculated. The version itself stays.',
       unassigned: 'Strategy removed.',
@@ -2489,6 +2491,19 @@ export const en = {
       noRight: 'Your role may view this screen but not stop or resume pricing.',
       tenantTitle: 'Whole workspace', sameCover: (n: number, labels: readonly string[]) => `These cover the same ${n} ${n === 1 ? 'offer' : 'offers'}: ${labels.join(', ')}.`, narrowerTitle: 'Stop only a channel account or a storefront', accountsTitle: 'Channel accounts', storefrontsTitle: 'Storefronts',
       impact: (prices: number, pending: number) => `All prices of ${prices} ${prices === 1 ? 'offer' : 'offers'} stop changing${pending ? `; ${pending} queued price ${pending === 1 ? 'update is' : 'updates are'} not sent` : ''}`,
+      /** Шаг R7 (трек R): подтверждение действия — точная область: сколько предложений и где; что ещё держит цены */
+      done: {
+        where: { TENANT: (_label: string) => 'in the whole workspace', CHANNEL_ACCOUNT: (label: string) => `in the ${label}`, STOREFRONT: (label: string) => `on ${label}` },
+        stopped: (n: number, where: string) => `Stopped ${n} ${n === 1 ? 'offer' : 'offers'} ${where}. Prices stay.`,
+        stoppedNone: (where: string) => `The stop ${where} is on. No offer was being repriced there.`,
+        queued: (n: number) => ` ${n} queued price ${n === 1 ? 'update is' : 'updates are'} not sent.`,
+        resumed: (n: number, where: string) => `Repricing is on again for ${n} ${n === 1 ? 'offer' : 'offers'} ${where}.`,
+        resumedScope: (where: string) => `Repricing is on again ${where}.`,
+        resumedNone: (where: string) => `The stop ${where} is lifted. No offer is repriced there.`,
+        lifted: (where: string) => `The stop ${where} is lifted, but prices stay.`,
+        stillStopped: (labels: readonly string[]) => ` Still stopped: ${labels.join(', ')}.`,
+        halted: (labels: readonly string[]) => ` Prices that follow competitors still wait: the system halted ${labels.join(', ')}.`,
+      },
       wholeTenant: 'the whole workspace', account: (channel: string) => `${channel} account`, storefront: (_channel: string, storefront: string) => storefront,
       unknownMember: 'unknown member', you: (role: string) => `${role} (you)`,
       releasedBy: (when: string, who: string, note: string) => `${when} by ${who}${note ? `: “${note}”` : ''}`,

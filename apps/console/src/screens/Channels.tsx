@@ -1,6 +1,7 @@
 import { SectionAnchor, useMessages } from '../components.tsx';
 import { ConnectionsScreen } from './Connections.tsx';
 import { OnboardingScreen } from './Onboarding.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Шаг 95 [Р-217]: Channels — прежние Setup и Channel accounts одним экраном. Пока путь подключения не пройден, он — верхним разделом;
@@ -11,7 +12,7 @@ export function ChannelsScreen({ worldId, section }: { worldId: string; section:
   const m = useMessages();
   return (
     <section className="channels-page">
-      <h2>{m.ui.app.screens.channels}</h2>
+      <ScreenTitle>{m.ui.app.screens.channels}</ScreenTitle>
       <p className="subtitle">{m.ui.app.subtitles.channels}</p>
       {/* Шаг 96: путь, ждущий только решения владельца, — строкой сверху; аккаунты — первыми (аудит Б15); идущий путь — чеклистом ниже */}
       <OnboardingScreen worldId={worldId} embedded slot="top" />

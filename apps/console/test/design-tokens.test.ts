@@ -34,7 +34,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
 function primerTokens(theme: 'light' | 'dark' = 'light'): Map<string, string> {
   const files = [
     join(primerDir, 'functional', 'themes', `${theme}.css`),
-    ...['functional/size', 'functional/typography', 'base/size', 'base/typography'].flatMap((d) =>
+    ...['functional/size', 'functional/typography', 'base/size', 'base/typography', 'base/motion'].flatMap((d) =>
       readdirSync(join(primerDir, d)).filter((f) => f.endsWith('.css')).map((f) => join(primerDir, d, f))),
   ];
   const raw = new Map<string, string>();
@@ -485,6 +485,18 @@ test('step 167: every text and background pair reads at 4.5:1 or more in the lig
 });
 
 /** Шаг 167: поправка контраста — в пределах оттенка (тон не дальше 2°), нужна (эталон не проходит) и достаточна (поправка проходит) */
+/**
+ * Шаг R7: `--*-strong` — заливки, их контраст проверен только как фон под `--on-emphasis`. Текстом или значком такой цвет в тёмной теме не читается:
+ * галочка подтверждения темнела на тёмной карточке (найдено снимком) — цвет текста и значка берётся из проверенных пар
+ */
+export function fillAsTextProblems(css: string): string[] {
+  return [...css.matchAll(/(?<![-\w])color:\s*var\((--[\w-]+-strong)\)/g)].map((x) => x[1]!);
+}
+test('step R7 (track R): a fill colour is never the colour of a text or an icon', () => {
+  assert.deepEqual(fillAsTextProblems(readFileSync(join(consoleDir, 'src', 'styles.css'), 'utf8')), []);
+  assert.deepEqual(fillAsTextProblems('.a { color: var(--success-strong); } .b { background: var(--success-strong); color: var(--success); border-color: var(--danger-strong); }'), ['--success-strong'], 'control');
+});
+
 test('step 167: a value darkened for contrast keeps its hue, and only values that failed are adjusted', () => {
   const canvas = parseColor(SPRUCE_LIGHT.canvas!);
   for (const [key, a] of Object.entries(CONTRAST_ADJUSTED)) {
@@ -520,4 +532,61 @@ test('step 167: fonts are woff2 files in the repository under the OFL with their
   const css = [fontsCss, readFileSync(join(consoleDir, 'src', 'tokens.css'), 'utf8'), readFileSync(join(consoleDir, 'src', 'styles.css'), 'utf8')].join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /url\(\s*['"]?(?:https?:)?\/\//, 'no font or image from the network');
   assert.doesNotMatch(css, /monospace|\bmono\b(?!\s*\{)|Plex Mono|SFMono|Menlo|Consolas/i, 'no monospace font stack');
+});
+
+/**
+ * Шаг R7 (трек R) [Р-146]: движение — по утверждённой спеке (Primer 100/200/300 мс, easeOut). Правила: (1) длительность и кривая — только
+ * токенами движения; (2) каждое движение — внутри `@media (prefers-reduced-motion: no-preference)`: при reduce не движется ничего;
+ * (3) деньги, статусы, счётчики и строки таблиц переходов и анимаций не имеют — исключения поимённо
+ */
+const STILL = /(?:^|[\s>+~(,])(?:tr|td|th|tbody)\b|\.(?:money|cur|badge|stat-chip|count|status-line|status-pill|big|price|receipt-price|headline|world-part|uniform-state)\b/;
+/** Подсветка строки, с которой ушли в квитанцию: гаснет слой поверх строки, сама строка и её ячейки не меняются (решение владельца) */
+const MOVES_ON_ROWS = new Set(['[data-returned]::after']);
+
+export function motionProblems(css: string): string[] {
+  const problems: string[] = [];
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const stack: string[] = [];
+  let buffer = '';
+  const check = (selector: string, body: string) => {
+    for (const decl of body.split(';')) {
+      const i = decl.indexOf(':');
+      if (i < 0) continue;
+      const prop = decl.slice(0, i).trim().toLowerCase();
+      const value = decl.slice(i + 1).trim();
+      if (!/^(?:transition|animation|scroll-behavior)(?:-|$)/.test(prop) || /^(?:none|auto)$/.test(value)) continue;
+      const name = `${selector.replace(/\s+/g, ' ')} { ${prop} }`;
+      if (stack.some((x) => x.startsWith('@keyframes'))) continue;
+      if (!stack.some((x) => /prefers-reduced-motion:\s*no-preference/.test(x))) problems.push(`${name}: moves under reduced motion`);
+      if (/(?:^|[\s,])\.?\d*\.?\d+m?s\b/.test(value)) problems.push(`${name}: ${value} — a duration as a literal`);
+      if (/cubic-bezier|steps\(|(?<![-\w])ease(?:-in|-out|-in-out)?\b/.test(value)) problems.push(`${name}: ${value} — an easing as a literal`);
+      for (const one of selector.split(/,(?![^(]*\))/).map((x) => x.trim())) if (STILL.test(one) && !MOVES_ON_ROWS.has(one)) problems.push(`${one} { ${prop} }: money, status and rows stand still`);
+    }
+  };
+  for (const ch of text) {
+    if (ch === '{') { stack.push(buffer.trim()); buffer = ''; }
+    else if (ch === '}') { const selector = stack.pop() ?? ''; if (!selector.startsWith('@')) check(selector, buffer); buffer = ''; }
+    else buffer += ch;
+  }
+  return problems;
+}
+
+test('step R7 (track R): motion — only Primer durations and one easing, nothing moves under reduced motion, money, status and rows stand still', () => {
+  const stylesCss = readFileSync(join(consoleDir, 'src', 'styles.css'), 'utf8');
+  assert.deepEqual(motionProblems(stylesCss), []);
+  assert.ok(/transition:/.test(stylesCss), 'styles.css has motion (else the rule checks nothing)');
+  const tokensCss = readFileSync(join(consoleDir, 'src', 'tokens.css'), 'utf8');
+  for (const [name, value] of [['--motion-fast', '100ms'], ['--motion-base', '200ms'], ['--motion-slow', '300ms'], ['--motion-ease', 'cubic-bezier(0.3, 0.8, 0.6, 1)']] as const) {
+    assert.ok(tokensCss.includes(`${name}: ${value}; /* primer: --base-`), `${name} is the approved Primer value`);
+  }
+  // Положительные контроли: каждое правило краснеет на своём нарушении
+  const ok = '@media (prefers-reduced-motion: no-preference) { button { transition: color var(--motion-fast) var(--motion-ease); } }';
+  assert.deepEqual(motionProblems(ok), []);
+  assert.match(motionProblems('button { transition: color var(--motion-fast) var(--motion-ease); }').join(), /moves under reduced motion/);
+  assert.match(motionProblems(ok.replace('var(--motion-fast)', '0.15s')).join(), /a duration as a literal/);
+  assert.match(motionProblems(ok.replace('var(--motion-ease)', 'ease-in-out')).join(), /an easing as a literal/);
+  assert.match(motionProblems(ok.replace('button', 'td.money')).join(), /stand still/);
+  assert.match(motionProblems(ok.replace('button', '.card .badge, a')).join(), /stand still/);
+  assert.match(motionProblems(ok.replace('button', 'table tbody tr')).join(), /stand still/);
+  assert.match(motionProblems('html { scroll-behavior: smooth; }').join(), /moves under reduced motion/);
 });

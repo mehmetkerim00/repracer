@@ -75,11 +75,13 @@ export function isPicked(selection: OfferSelection, summary: SelectionSummary | 
   return selection.matches.length > 0 && (summary?.settled ?? false) && summary!.shownSelected.includes(id);
 }
 
-export function SelectionBar({ summary, selection, onSelection, filter, matching, storefronts, review, onReview, disabled = false }: {
+export function SelectionBar({ summary, selection, onSelection, filter, matching, storefronts, review, onReview, disabled = false, updating = false }: {
   summary: SelectionView | null; selection: OfferSelection; onSelection: (s: OfferSelection) => void; filter: OfferFilterParams;
   /** Сколько предложений под текущим фильтром (без фильтра — весь каталог) */
   matching: number; storefronts: ReadonlyArray<{ value: string; label: string }>;
   review: boolean; onReview: (on: boolean) => void; disabled?: boolean;
+  /** Шаг R7: идут строки нового фильтра — `matching` ещё прежнего, «Select all matching» ждёт */
+  updating?: boolean;
 }) {
   const m = useMessages();
   const t = m.ui.selection;
@@ -89,7 +91,7 @@ export function SelectionBar({ summary, selection, onSelection, filter, matching
     <div className="selection-bar">
       <p className="selection-count" role="status">{t.counter(selected, summary?.outsideView ?? 0)}</p>
       <div className="buttons">
-        <button type="button" disabled={disabled || matching === 0} onClick={() => onSelection(selectAllMatching(selection, filter))}>
+        <button type="button" disabled={disabled || updating || matching === 0} onClick={() => onSelection(selectAllMatching(selection, filter))}>
           {filtered ? t.selectAllMatching(matching) : t.selectAll(matching)}
         </button>
         <button type="button" disabled={disabled || (selected === 0 && !review)} onClick={() => onReview(!review)}>{review ? t.reviewBack : t.review}</button>

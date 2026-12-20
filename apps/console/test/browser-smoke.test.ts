@@ -109,6 +109,11 @@ let workspacesColors: LiveWorld;
 /** Шаг R7: мир цветов с двумя аккаунтами Amazon и товарами в хранилище остатков; источник остатков заводит тест */
 let twoAccountsApi: ReturnType<typeof createStandApi>;
 let twoAccounts: LiveWorld;
+/** Шаг R7: тот же мир с источником остатков, который назвал число, — обновление экранов с числами на месте */
+let stockedApi: ReturnType<typeof createStandApi>;
+/** Шаг R7: мир цветов теста назначения стратегии — назначение меняет мир */
+let motionApi: ReturnType<typeof createStandApi>;
+let motionLive: LiveWorld;
 /** Шаг 177 (#39): мир цветов — 16 предложений на трёх витринах США; на нём выбор переживает смену фильтра */
 let colorsLive: LiveWorld;
 let step109Us: { writeScopeId: string };
@@ -192,6 +197,15 @@ let worldsPatch: ((body: Array<Record<string, unknown>>) => void) | null = null;
 let productsDelayMs = 0;
 /** Шаг 152: правка ответа индекса Costs & floors — строка без границ (в смоук-мире у всех предложений границы заданы) */
 let boundsPatch: ((body: { items: Array<Record<string, unknown>> }) => void) | null = null;
+/** Шаг R7: превью стратегии отдаёт экрану не больше N строк (в продукте — 50) — итог и подтверждение считают все предложения */
+let previewRowsCut: number | null = null;
+/**
+ * Шаг R7: в смоук-мире одно решение, а возврату из квитанции нужны длинные таблицы. Строки ответов размножены до `rows`, у каждой — своё решение
+ * `r7-<n>`; квитанция любого из них — настоящее решение мира `decisionId`. `wide` — имя предложения, с которым таблица шире рамки
+ */
+let manyReceipts: { decisionId: string; rows: number; wide?: boolean } | null = null;
+/** Шаг R7: задержка ответов, чей адрес подходит под выражение, — состояние «обновляется» видно на каждом прогоне */
+let slow: { match: RegExp; ms: number } | null = null;
 /** Шаг 168: правка ответа Inventory — строка «требует внимания» (в смоук-мире у товаров нет ни расхождения, ни порога выставления) */
 let stockPatch: ((body: { rows: Array<Record<string, unknown>> }) => void) | null = null;
 /** Шаг 170: правка ответа чеклиста готовности — аккаунт мира смоука становится теневым аккаунтом синтетической тени (их карточки — одно) */
@@ -348,10 +362,15 @@ before(async () => {
   }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE });
   twoAccounts = colorsWorld(w0.clock, 'r7-colors-tenant', { secondAmazon: true });
   twoAccountsApi = colorsStand(twoAccounts);
+  const stocked = colorsWorld(w0.clock, 'r7-stocked-tenant', { secondAmazon: true });
+  stockedApi = colorsStand(stocked);
+  await nameFigure(stockedApi, stocked, 59);
+  motionLive = colorsWorld(w0.clock, 'r7-motion-tenant');
+  motionApi = colorsStand(motionLive);
   currentApi = euApi;
   // Шаг 96 (Б12): страницы и «×N» вкладки «Prevented by rules» проверяются на синтетическом отчёте о поле — в мире смоука удержаний нет
   // Шаг 219: обёртка смоука передаёт проверку большого тела текущего API — сервер смоука выбирает предел, как в продукте
-  stand = createStandServer(Object.assign((req: ApiRequest) => (syntheticDangerous && /\/dangerous(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticDangerous })
+  const patched = (req: ApiRequest) => (syntheticDangerous && /\/dangerous(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticDangerous })
     : syntheticRejected && /\/rejected(\?|$)/.test(req.url) ? Promise.resolve({ status: 200, body: syntheticRejected })
     : receiptPatch && /\/decisions\/[^/?]+(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) receiptPatch!(r.body as never); return r; })
     : receiptCompetitors && /\/decisions\/[^/?]+(\?|$)/.test(req.url) ? currentApi(req).then((r) => {
@@ -368,6 +387,21 @@ before(async () => {
       if (productsDelayMs > 0) await new Promise((x) => setTimeout(x, productsDelayMs));
       return r;
     })
+    : previewRowsCut !== null && /\/jobs\/[^/?]+(\?|$)/.test(req.url) ? currentApi(req).then((r) => {
+      const view = (r.body as { result?: { view?: { rows: unknown[]; shown: { rows: number } } } } | null)?.result?.view;
+      if (r.status === 200 && view?.rows && view.shown) { view.rows = view.rows.slice(0, previewRowsCut!); view.shown = { ...view.shown, rows: view.rows.length }; }
+      return r;
+    })
+    : manyReceipts && /\/decisions\/r7-\d+(\?|$)/.test(req.url) ? currentApi({ ...req, url: req.url.replace(/r7-\d+/, manyReceipts.decisionId) })
+    : manyReceipts && /\/(feed|decisions|products|shadow)\?/.test(req.url) ? currentApi(req).then((r) => {
+      const body = r.body as Record<string, Array<Record<string, unknown>> | undefined>;
+      for (const [list, key] of [['items', 'decisionId'], ['rows', 'latestDecisionId'], ['rows', 'priceDecisionId']] as const) {
+        const first = r.status === 200 ? body[list]?.find((x) => key in x) : undefined;
+        if (first) body[list] = Array.from({ length: manyReceipts!.rows }, (_, n) => ({ ...first, [key]: `r7-${n}`, channelWriteId: `r7-write-${n}`,
+          ...(first.unit ? { unit: { ...(first.unit as object), writeScopeId: `r7-scope-${n}`, ...(manyReceipts!.wide ? { name: 'W'.repeat(60) } : {}) } } : {}) }));
+      }
+      return r;
+    })
     : boundsPatch && /\/bounds\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) boundsPatch!(r.body as never); return r; })
     : stockPatch && /\/stock\?/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) stockPatch!(r.body as never); return r; })
     : readinessPatch && /\/readiness(\?|$)/.test(req.url) ? currentApi(req).then((r) => { if (r.status === 200) readinessPatch!(r.body as never); return r; })
@@ -376,7 +410,14 @@ before(async () => {
       const body = r.body as { items?: Array<Record<string, unknown>> };
       if (r.status === 200 && body.items?.length) body.items[0] = { ...body.items[0], trigger: decisionChip };
       return r;
-    }) : currentApi(req)), { largeBody: ((r) => (currentApi.largeBody ? currentApi.largeBody(r) : Promise.resolve(false))) as LargeBodyCheck }));
+    }) : currentApi(req));
+  // Шаг R7: задержка ответа — поверх любой подмены; решается запросом, а не моментом ответа
+  stand = createStandServer(Object.assign(async (req: ApiRequest) => {
+    const wait = slow?.match.test(req.url) ? slow.ms : 0;
+    const r = await patched(req);
+    if (wait > 0) await new Promise((x) => setTimeout(x, wait));
+    return r;
+  }, { largeBody: ((r) => (currentApi.largeBody ? currentApi.largeBody(r) : Promise.resolve(false))) as LargeBodyCheck }));
   await new Promise<void>((resolve) => stand!.listen(0, '127.0.0.1', resolve));
   const standPort = (stand.address() as { port: number }).port;
   vite = await createServer({
@@ -386,6 +427,8 @@ before(async () => {
   await vite.listen();
   pageUrl = vite.resolvedUrls!.local[0]!;
   browser = await launchBrowser();
+  // Шаг R7 (утверждённая спека движения): смоук идёт с `prefers-reduced-motion: reduce` — движение проверяют свои тесты, прочие меряют готовый вид
+  await browser.setReducedMotion(true);
 });
 // Уборка — каждый шаг отдельно: отказ одного не оставляет открытыми остальные (CI шага 76: исключение в первом шаге оставляло стенд и
 // Vite слушать, процесс теста не завершался, и задание висело до своего срока); первый отказ — провал файла после всей уборки
@@ -5830,6 +5873,8 @@ test('step 196.3 (D-01): a maximized table stays maximized through loading, empt
     const drops = () => b.evaluate<number>(`(window.__maxWatch = false, window.__maxDrops)`);
     const rows = () => b.evaluate<number>(`document.querySelectorAll('table.products tbody tr').length`);
 
+    // Шаг R7: с обновлением без скелета экран читает выбор колонок один раз при входе на него — выбор записан до входа
+    await go('channels');
     await go('products');
     await waitFor(b, `document.querySelectorAll('table.products tbody tr').length > 0`, 'the offers');
     const all = await rows();
@@ -8995,6 +9040,497 @@ test('step R7 (track R): filter panels — labels of one row on one line on ever
     assert.ok(control.length > 0, 'control: a row aligned by the bottom is caught');
   } finally {
     currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/* ---------- Шаг R7 (трек R): движение ---------- */
+
+/** Элементы (и их слои), у которых есть переход или анимация; `only` — селектор проверяемых */
+const MOVING = (only = '*') => `(() => {
+  const out = new Set();
+  for (const el of document.querySelectorAll(${JSON.stringify(only)})) for (const layer of [null, '::before', '::after', '::details-content']) {
+    const c = getComputedStyle(el, layer);
+    if ((layer === '::before' || layer === '::after') && (c.content === 'none' || c.content === 'normal')) continue;
+    if (layer === '::details-content' && el.tagName !== 'DETAILS') continue;
+    if (c.animationName !== 'none' || c.transitionDuration.split(',').some((d) => parseFloat(d) > 0)) out.add(el.tagName.toLowerCase() + '.' + String(el.getAttribute('class') ?? '').split(' ').join('.') + (layer ?? ''));
+  }
+  return [...out].slice(0, 8);
+})()`;
+/** Деньги, статусы, счётчики и строки — стоят при любом предпочтении (утверждённая спека) */
+const STILL = '.money, .cur, .badge, .stat-chip, .count, .status-line *, .status-counters *, tr, td, th, .headline, .decided-block, .overview-kpis *';
+
+test('step R7 (track R, motion): under reduced motion nothing moves on any screen — not even the skeleton and the spinner; with motion allowed money, statuses and rows still stand', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = euApi;
+  try {
+    const world = await enterWorkspace(b, 1440);
+    for (const screen of SCREENS) {
+      await b.setReducedMotion(true);
+      await goTo(b, world, screen, `reduce ${screen}`);
+      const moving = await b.evaluate<string[]>(MOVING());
+      if (moving.length) found[`reduce ${screen}`] = moving;
+      await b.setReducedMotion(false);
+      const still = await b.evaluate<string[]>(MOVING(STILL));
+      if (still.length) found[`motion ${screen}: money, statuses and rows stand still`] = still;
+    }
+    // Скелет и спиннер: ответ задержан — при reduce стоят, с движением — пульс и оборот (контроль: проверка видит движение)
+    slow = { match: /\/rejected\?/, ms: 1_200 };
+    for (const reduce of [true, false]) {
+      await b.setReducedMotion(reduce);
+      await goTo(b, world, 'products', 'leave');
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/protections/people`)}, true)`);
+      await waitFor(b, `!!document.querySelector('.skeleton') && !!document.querySelector('.loading')`, 'the skeleton of the first load');
+      const loading = await b.evaluate<{ bar: string; spinner: string }>(`({ bar: getComputedStyle(document.querySelector('.skeleton')).animationName, spinner: getComputedStyle(document.querySelector('.loading'), '::before').animationName })`);
+      const want = reduce ? loading.bar === 'none' && loading.spinner === 'none' : loading.bar !== 'none' && loading.spinner !== 'none';
+      if (!want) found[`${reduce ? 'reduce' : 'motion'}: the skeleton and the spinner`] = loading;
+      await settled(b, 'protections');
+    }
+    // Наведение и фокус — 100 мс у кнопки, ссылки меню и поля
+    await goTo(b, world, 'products', 'products');
+    const hover = await b.evaluate<Record<string, string>>(`Object.fromEntries([['button', '.world-content button:not(:disabled, .status-line *, .status-counters *)'], ['menu link', '.nav-group a'], ['field', '.world-content select']].map(([k, q]) => [k, getComputedStyle(document.querySelector(q)).transitionDuration.split(',')[0].trim()]))`);
+    for (const [k, v] of Object.entries(hover)) if (v !== '0.1s') found[`motion: ${k} answers hover in 100 ms`] = v;
+  } finally {
+    slow = null;
+    await b.setReducedMotion(true);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, motion): a section opens by its height in 200 ms while its title stays in place; under reduced motion it is open at once', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = euApi;
+  // Высоты раздела и место его заголовка по кадрам, пока он раскрывается
+  const OPEN = (q: string) => `(async () => {
+    const d = document.querySelector(${JSON.stringify(q)}); if (d.open) { d.open = false; await new Promise((r) => setTimeout(r, 400)); }
+    d.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 100));
+    const sum = d.querySelector(':scope > summary'); const from = d.getBoundingClientRect().height; const top = sum.getBoundingClientRect().top; const frames = [], tops = [];
+    sum.click(); const t0 = performance.now();
+    while (performance.now() - t0 < 600) { await new Promise((r) => requestAnimationFrame(r)); frames.push(d.getBoundingClientRect().height); tops.push(sum.getBoundingClientRect().top); }
+    const to = frames.at(-1); return { from: Math.round(from), to: Math.round(to), between: frames.filter((h) => h > from + 2 && h < to - 2).length, shift: Math.round(Math.max(...tops.map((x) => Math.abs(x - top)))) }; })()`;
+  // Станции смоук-мира с содержимым раскрыты сразу — квитанция отдаётся свёрнутой, раскрывает их человек
+  receiptPatch = (body) => { for (const step of (body as unknown as { steps: Array<{ open: boolean }> }).steps) step.open = false; };
+  try {
+    const world = await enterWorkspace(b, 1440);
+    for (const [screen, q] of [['stop', 'details.stop-kinds'], ['receipt', 'details.step-block:not([open]):has(> summary + *)']] as const) {
+      for (const reduce of [false, true]) {
+        await b.setReducedMotion(reduce);
+        if (screen === 'receipt') {
+          await goTo(b, world, 'feed/decisions', 'decisions');
+          const link = await b.evaluate<string>(`document.querySelector('.world-content a[href*="/decisions/"]').getAttribute('href')`);
+          await b.evaluate(`(location.hash = ${JSON.stringify(link)}, true)`);
+          await settled(b, 'receipt');
+          await waitFor(b, `!!document.querySelector(${JSON.stringify(q)})`, 'a folded station');
+        } else await goTo(b, world, screen, screen);
+        const seen = await b.evaluate<{ from: number; to: number; between: number; shift: number }>(OPEN(q));
+        const at = `${reduce ? 'reduce' : 'motion'} ${screen}`;
+        if (seen.to <= seen.from + 10) found[`${at}: the section opened`] = seen;
+        if (reduce ? seen.between > 0 : seen.between < 3) found[`${at}: ${reduce ? 'open at once' : 'opens through heights in between'}`] = seen;
+        if (seen.shift > 1) found[`${at}: the title stays in place`] = seen;
+      }
+    }
+  } finally {
+    receiptPatch = null;
+    await b.setReducedMotion(true);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, motion): back from a receipt — the same place of the page and of the table frame, the row it was opened from lights up for about a second and does not move', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = euApi;
+  const LINKS = `[...document.querySelectorAll('.world-content tbody a[href*="/decisions/"]')].filter((a) => a.checkVisibility())`;
+  const place = () => b.evaluate<{ y: number; frame: number }>(`({ y: Math.round(scrollY), frame: Math.round(window.__r7row?.closest('.table-wrap')?.scrollTop ?? 0) })`);
+  try {
+    const world = await enterWorkspace(b, 1440);
+    await goTo(b, world, 'feed/decisions', 'decisions');
+    const real = await b.evaluate<string>(`decodeURIComponent(document.querySelector('.world-content a[href*="/decisions/"]').getAttribute('href').split('/').at(-1))`);
+    for (const [screen, width, height] of [['feed', 1440, 420], ['feed/decisions', 1440, 420], ['products', 1440, 420], ['products', 1280, 420], ['shadow', 1440, 500], ['feed', 800, 600], ['feed', 375, 700]] as const) {
+      manyReceipts = { decisionId: real, rows: 24, wide: width === 800 };
+      for (const way of ['link', 'browser'] as const) {
+        for (const reduce of [false, true]) {
+          const at = `${screen} ${width} by ${way === 'link' ? 'the back link' : 'the browser Back'}${reduce ? ', reduce' : ''}`;
+          await b.setReducedMotion(reduce);
+          await b.setViewport(width, height);
+          await goTo(b, world, screen === 'shadow' ? 'overview' : 'shadow', 'leave');
+          await goTo(b, world, screen, at);
+          // Тень: удержанное — свёрнутым разделом, человек его раскрыл
+          if (screen === 'shadow') await b.evaluate(`(() => { const d = document.querySelector('details.held-block'); if (!d.open) d.querySelector('summary').click(); return true; })()`).then(() => new Promise((x) => setTimeout(x, 400)));
+          if (!await b.evaluate<boolean>(`${LINKS}.length > 14`)) { found[`${at}: the world has receipts to open`] = false; continue; }
+          // Последняя строка со ссылкой — посередине окна; ряд запоминается по ссылке и номеру среди одинаковых
+          const opened = await b.evaluate<{ href: string; nth: number; top: number }>(`(() => { const a = ${LINKS}[14]; a.closest('tr').scrollIntoView({ block: 'center' }); window.__r7row = a.closest('tr');
+            const same = [...document.querySelectorAll('a[href="' + a.getAttribute('href') + '"]')]; return { href: a.getAttribute('href'), nth: same.indexOf(a), top: 0 }; })()`);
+          await new Promise((x) => setTimeout(x, 150));
+          const was = { ...await place(), top: await b.evaluate<number>(`Math.round(window.__r7row.getBoundingClientRect().top)`) };
+          await b.evaluate(`(document.querySelectorAll('a[href="${opened.href}"]')[${opened.nth}].click(), true)`);
+          await waitFor(b, `location.hash === ${JSON.stringify(opened.href)} && !!document.querySelector('.verdict, .trace-card')`, `${at}: the receipt`);
+          if (await b.evaluate<number>('Math.round(scrollY)') > 1) found[`${at}: the receipt opens at its top`] = await b.evaluate<number>('Math.round(scrollY)');
+          await b.evaluate(way === 'link' ? `(document.querySelector('.world-content p.back a, .world-content .back a').click(), true)` : `(history.back(), true)`);
+          await waitFor(b, `location.hash !== ${JSON.stringify(opened.href)}`, `${at}: back`);
+          await settled(b, at);
+          const lit = await waitFor(b, `!!document.querySelector('[data-returned]')`, `${at}: the row lights up`, 3_000).then(() => true, () => false);
+          if (!lit) { found[`${at}: the row it was opened from lights up`] = false; }
+          const now = await b.evaluate<{ y: number; frame: number; top: number; same: boolean; layer: number }>(`(() => { const a = document.querySelectorAll('a[href="${opened.href}"]')[${opened.nth}]; const tr = a?.closest('tr'); window.__r7row = tr;
+            return { y: Math.round(scrollY), frame: Math.round(tr?.closest('.table-wrap')?.scrollTop ?? 0), top: Math.round(tr?.getBoundingClientRect().top ?? -1), same: !!tr?.hasAttribute('data-returned') && document.querySelectorAll('[data-returned]').length === 1,
+              layer: tr ? parseFloat(getComputedStyle(tr, '::after').opacity) : 0 }; })()`);
+          // 800 px: таблица шире рамки и листается в ней — место рамки возвращается тоже (иначе проверка рамки пуста)
+          if (screen === 'feed' && width === 800 && was.frame < 100) found[`${at}: the table scrolls inside its frame`] = was;
+          if (Math.abs(now.frame - was.frame) > 2) found[`${at}: the frame is where it was`] = { was, now };
+          if (Math.abs(now.top - was.top) > 2) found[`${at}: the row is where it was`] = { was, now };
+          if (lit && !now.same) found[`${at}: exactly that row is lit`] = now;
+          await new Promise((x) => setTimeout(x, 1_400));
+          const after = await b.evaluate<{ lit: number; top: number }>(`({ lit: document.querySelectorAll('[data-returned]').length, top: Math.round(window.__r7row?.getBoundingClientRect().top ?? -1) })`);
+          if (after.lit > 0) found[`${at}: the light is gone after about a second`] = after;
+          if (Math.abs(after.top - now.top) > 1) found[`${at}: the row did not move`] = { now, after };
+        }
+      }
+    }
+  } finally {
+    manyReceipts = null;
+    await b.setReducedMotion(true);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, motion): the table header casts a thin shadow only while rows are under it — in a page table, in a wide Offers table and in a frame that scrolls by itself', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = colorsApi;
+  const SEE = `(() => { const t = document.querySelector('.world-content .table-wrap.framed > table'); const wrap = t.closest('.table-wrap'); const th = t.querySelector('thead th'); const s = getComputedStyle(th, '::after');
+    const bar = document.querySelector('.topbar').getBoundingClientRect().bottom;
+    return { kind: wrap.classList.contains('fits') ? 'page' : wrap.classList.contains('page-scroll') ? 'wide' : 'frame', shadow: s.content !== 'none' && s.content !== 'normal' && parseFloat(s.opacity) > 0 && parseFloat(s.height) > 0 && parseFloat(s.height) <= 8,
+      under: Math.round(th.getBoundingClientRect().top - t.getBoundingClientRect().top), visible: th.getBoundingClientRect().bottom > bar }; })()`;
+  const kinds = new Set<string>();
+  try {
+    const world = await enterWorkspace(b, 1440);
+    for (const [screen, width] of [['products', 1440], ['products', 1280], ['costs', 1440], ['costs', 800], ['products', 1920]] as const) {
+      await b.setViewport(width, 460);
+      await goTo(b, world, 'overview', 'leave');
+      await goTo(b, world, screen, `${screen} ${width}`);
+      await b.evaluate('(scrollTo(0, 0), true)');
+      await new Promise((x) => setTimeout(x, 200));
+      const top = await b.evaluate<{ kind: string; shadow: boolean; under: number }>(SEE);
+      kinds.add(top.kind);
+      if (top.shadow) found[`${screen} ${width} (${top.kind}): no shadow before scrolling`] = top;
+      await b.evaluate(`(() => { const t = document.querySelector('.world-content .table-wrap.framed > table'); const wrap = t.closest('.table-wrap'); const row = t.querySelectorAll('tbody tr')[8];
+        if (wrap.scrollHeight > wrap.clientHeight + 4 && getComputedStyle(wrap).overflowY !== 'visible' && !wrap.classList.contains('fits') && !wrap.classList.contains('page-scroll')) { wrap.scrollIntoView({ block: 'start' }); wrap.scrollTop = 160; } else row.scrollIntoView({ block: 'center' }); return true; })()`);
+      await new Promise((x) => setTimeout(x, 300));
+      const mid = await b.evaluate<{ kind: string; shadow: boolean; under: number; visible: boolean }>(SEE);
+      if (mid.under < 2 || !mid.visible) found[`${screen} ${width} (${mid.kind}): the header stays over the rows (else the check is empty)`] = mid;
+      if (!mid.shadow) found[`${screen} ${width} (${mid.kind}): the shadow over the rows`] = mid;
+      await b.evaluate(`(() => { document.querySelector('.world-content .table-wrap.framed').scrollTop = 0; scrollTo(0, 0); return true; })()`);
+      await new Promise((x) => setTimeout(x, 300));
+      const back = await b.evaluate<{ shadow: boolean }>(SEE);
+      if (back.shadow) found[`${screen} ${width}: the shadow is gone at the top`] = back;
+    }
+    if (kinds.size < 2) found['both a page table and a wide one were met'] = [...kinds];
+  } finally {
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/** Шаг R7: всплывающие подтверждения на экране и их область объявления */
+const TOAST = `(() => { const region = document.querySelector('.toasts'); const t = region?.querySelector('.toast'); const r = t?.getBoundingClientRect();
+  return { live: region?.getAttribute('aria-live') ?? null, text: t?.querySelector('.toast-text')?.textContent.trim() ?? null, inside: r ? r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth : null,
+    onTop: r ? t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) : null }; })()`;
+
+test('step R7 (track R, motion): after Stop and Resume a message names the exact scope, is announced, waits while pointed at and goes by itself; the cross closes it', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = euApi;
+  const s = en.ui.stop, d = en.ui.app.dialog;
+  const act = async (button: string, confirm: string) => {
+    await b.click(button, '.target-card.whole button');
+    await waitFor(b, `!!document.querySelector('.confirm textarea')`, 'the dialog');
+    await b.evaluate(`(() => { const t = document.querySelector('.confirm textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'Smoke R7: the exact scope'); t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await waitFor(b, `[...document.querySelectorAll('.confirm button')].some((x) => x.textContent.trim() === ${JSON.stringify(confirm)} && !x.disabled)`, 'the confirm button');
+    await b.click(confirm, '.confirm button');
+  };
+  type Toast = { live: string | null; text: string | null; inside: boolean | null; onTop: boolean | null };
+  let stopped = false;
+  try {
+    const world = await enterWorkspace(b, 1440);
+    for (const width of [1440, 375]) {
+      await b.setViewport(width, 800);
+      await goTo(b, world, 'stop', 'stop');
+      await waitFor(b, `!!document.querySelector('.target-card.whole button')`, 'the stop button');
+      if ((await b.evaluate<Toast>(TOAST)).live !== 'polite') found[`${width}: the announcement region is there before the message`] = await b.evaluate<Toast>(TOAST);
+      await act(s.stopTenant, d.confirmStop);
+      stopped = true;
+      const came = await waitFor(b, `!!document.querySelector('.toasts .toast')`, 'the message', 5_000).then(() => true, () => false);
+      const first = await b.evaluate<Toast>(TOAST);
+      if (!came || !/^Stopped \d+ offers? in the whole workspace\. Prices stay\./.test(first.text ?? '')) found[`${width}: the message names the exact scope`] = first;
+      if (came && (!first.inside || !first.onTop)) found[`${width}: the whole message is on screen and on top`] = first;
+      await waitFor(b, `[...document.querySelectorAll('.target-card.whole button')].some((x) => x.textContent.trim() === ${JSON.stringify(s.resume)})`, 'Resume on the card');
+      if (width === 1440 && came) {
+        // Наведение держит сообщение дольше его срока; ушли — гаснет само
+        const at = await b.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector('.toasts .toast').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+        await b.mouseMove(at.x, at.y);
+        await new Promise((x) => setTimeout(x, 9_000));
+        if (!(await b.evaluate<Toast>(TOAST)).text) found['the message waits while pointed at'] = false;
+        await b.mouseMove(5, 400);
+        const gone = await waitFor(b, `!document.querySelector('.toasts .toast')`, 'the message is gone', 10_000).then(() => true, () => false);
+        if (!gone) found['the message goes by itself'] = await b.evaluate<Toast>(TOAST);
+      }
+      await act(s.resume, d.confirmResume);
+      stopped = false;
+      const back = await waitFor(b, `/^Repricing is on again for \\d+ offers? in the whole workspace\\.$/.test(document.querySelector('.toasts .toast .toast-text')?.textContent.trim() ?? '')`, 'the resume message', 5_000).then(() => true, () => false);
+      if (!back) found[`${width}: the resume message names the exact scope`] = await b.evaluate<Toast>(TOAST);
+      else {
+        await b.evaluate(`(document.querySelector('.toasts .toast button').click(), true)`);
+        await new Promise((x) => setTimeout(x, 100));
+        if ((await b.evaluate<Toast>(TOAST)).text) found[`${width}: the cross closes the message`] = true;
+      }
+    }
+  } finally {
+    if (stopped) await b.evaluate(`(location.reload(), true)`);
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, motion): assigning a strategy — the dialog counts every selected offer, not the shown preview rows; the message names the strategy, the offers and the storefronts', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  currentApi = motionApi;
+  previewRowsCut = 2;
+  const t = en.ui.strategies;
+  try {
+    const world = await enterWorkspace(b, 1440);
+    await goTo(b, world, 'strategies');
+    await waitFor(b, `/selected/.test(document.querySelector('.pick-card .selection-bar .selection-count')?.textContent ?? '')`, 'the selection bar');
+    const picked = await b.evaluate<number>(`document.querySelectorAll('.pick-card table.strategy-picks tbody tr td.pick input:checked').length`);
+    assert.ok(picked > 2, `more offers than the cut preview shows — ${picked}`);
+    await b.evaluate(`(() => { const f = [...document.querySelectorAll('.field')].find((x) => x.querySelector('.field-label, label')?.textContent.trim() === ${JSON.stringify(t.name)});
+      const i = f.querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Smoke R7'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await new Promise((x) => setTimeout(x, 200));
+    await b.click(t.preview, '.pick-card button');
+    await new Promise((x) => setTimeout(x, 300));
+    await runPendingJobs(motionLive);
+    await waitFor(b, `!!document.querySelector('section.preview')`, 'the preview', 20_000);
+    await b.click(t.save, '.pick-card button');
+    await waitFor(b, `!!document.querySelector('#strategy-confirm-title')`, 'the confirmation');
+    const title = await b.evaluate<string>(`document.querySelector('#strategy-confirm-title').textContent.trim()`);
+    if (title !== t.confirmTitle(picked)) found['the dialog counts every selected offer'] = { title, picked };
+    await b.click(t.confirmSave, '.confirm button');
+    await new Promise((x) => setTimeout(x, 300));
+    await runPendingJobs(motionLive);
+    const came = await waitFor(b, `!!document.querySelector('.toasts .toast')`, 'the message', 10_000).then(() => true, () => false);
+    const text = (await b.evaluate<{ text: string | null }>(TOAST)).text ?? '';
+    const want = new RegExp(`^Assigned “Smoke R7” to ${picked} offers on (?=.*amazon\\.com)(?=.*ebay\\.com)(?=.*walmart\\.com)[a-z., ]+\\.$`);
+    if (!came || !want.test(text)) found['the message names the strategy, the offers and the storefronts'] = { text, picked };
+  } finally {
+    previewRowsCut = null;
+    currentApi = euApi;
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/* ---------- Шаг R7 (трек R): обновление без скелета ---------- */
+
+/** Выбрать пресет периода на экране — без ожидания ответа: проверяется то, что видно, пока он идёт */
+async function pickPeriod(b: Browser, preset: keyof typeof en.ui.period.presetsLong): Promise<void> {
+  await b.evaluate(`(document.querySelector('.world-content .drp-trigger').click(), true)`);
+  await waitFor(b, `!!document.querySelector('.drp-presets button')`, 'the period calendar');
+  await b.evaluate(`([...document.querySelectorAll('.drp-presets button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.ui.period.presetsLong[preset])}).click(), true)`);
+  await waitFor(b, `!document.querySelector('.drp-foot button.primary').disabled`, 'the preset');
+  await b.evaluate(`(document.querySelector('.drp-foot button.primary').click(), true)`);
+}
+/** Другое значение у выпадающего списка с подписью `label`: последнее, которое не выбрано */
+const changeSelect = (b: Browser, label: string) => b.evaluate<string>(`(() => {
+  const f = [...document.querySelectorAll('.world-content .field')].find((x) => x.querySelector('select') && x.querySelector('label')?.textContent.trim().startsWith(${JSON.stringify(label)}));
+  const s = f.querySelector('select'); const next = [...s.options].filter((o) => !o.disabled && o.value !== s.value).at(-1).value;
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, next); s.dispatchEvent(new Event('change', { bubbles: true })); return next; })()`);
+
+interface RefreshSeen { skeletons: number; stamp: string; title: number | null; y: number; near: boolean; rows: number; places: string; chosen: string[] }
+const REFRESH_SEEN = `(() => { const c = document.querySelector('.world-content'); const h = c.querySelector('h2');
+  return { skeletons: c.querySelectorAll('.skeleton').length, stamp: c.querySelector('.refresh-stamp')?.textContent.trim() ?? '—', title: h ? Math.round((h.getBoundingClientRect().top + scrollY) * 10) / 10 : null, y: Math.round(scrollY),
+    near: [...c.querySelectorAll('.refresh-stamp .loading, .updating-note')].some((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom && r.bottom <= innerHeight; }),
+    rows: c.querySelectorAll('table tbody tr').length, places: (window.__refreshed ?? []).map((p) => (p.isConnected ? Math.round((p.getBoundingClientRect().top + scrollY) * 10) / 10 : 'rebuilt')).join(),
+    chosen: [...c.querySelectorAll('.filters select, form select')].map((s) => s.value) }; })()`;
+
+test('step R7 (track R, refresh): a new filter, period or page keeps the shown values — «Updating…» at the title, then «Updated 16:42»; the skeleton is for the first load and for another subject; nothing under the title shifts', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  const run = async (api: typeof currentApi, cases: ReadonlyArray<[screen: string, request: RegExp, change: (width: number) => Promise<unknown>, prepare?: () => Promise<unknown>]>) => {
+    currentApi = api;
+    const world = await enterWorkspace(b, 1440);
+    for (const width of [1440, 375]) {
+      await b.setViewport(width, 900);
+      for (const [screen, request, change, prepare] of cases) {
+        const at = `${screen} ${width}`;
+        slow = null;
+        await goTo(b, world, screen === 'overview' ? 'stop' : 'overview', 'leave');
+        await goTo(b, world, screen, at);
+        await prepare?.();
+        // Журналы импортов внизу Costs & floors приходят своими запросами, без «Loading…»: исходная картина — когда высота страницы стоит 400 мс
+        let height = -1;
+        for (let still = 0, n = 0; still < 4 && n < 80; n += 1) { const h = await b.evaluate<number>('document.documentElement.scrollHeight'); still = h === height ? still + 1 : 0; height = h; await new Promise((x) => setTimeout(x, 100)); }
+        // Те же элементы до обновления и во время него: стоят на месте и не собраны заново
+        await b.evaluate(`(window.__refreshed = [...document.querySelectorAll('.world-content :is(p.subtitle, .field, .table-wrap, .stats)')], true)`);
+        const first = await b.evaluate<RefreshSeen>(REFRESH_SEEN);
+        if (first.stamp !== '') found[`${at}: no stamp before the first refresh`] = first;
+        slow = { match: request, ms: 1_200 };
+        await change(width);
+        await waitFor(b, `document.querySelector('.world-content .refresh-stamp')?.textContent.trim() === ${JSON.stringify(en.ui.app.updating)}`, `${at}: «Updating…»`, 3_000).catch(() => undefined);
+        const during = await b.evaluate<RefreshSeen>(REFRESH_SEEN);
+        if (during.stamp !== en.ui.app.updating || during.skeletons > 0) found[`${at}: the values stay and the title says «Updating…»`] = during;
+        if (during.rows !== first.rows) found[`${at}: the same rows while updating`] = { first: first.rows, during: during.rows };
+        if (during.title !== first.title || during.places !== first.places) found[`${at}: nothing shifts when the update starts`] = { first, during };
+        if (!during.near) found[`${at}: «Updating…» is on screen where the choice was made`] = during;
+        slow = null;
+        await settled(b, at);
+        const t0 = Date.now();
+        const after = await b.evaluate<RefreshSeen>(REFRESH_SEEN);
+        const times = [t0, t0 - 60_000].map((ms) => en.ui.app.updated(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)));
+        if (!times.includes(after.stamp)) found[`${at}: then «Updated» with the time`] = { after, times };
+        if (after.title !== first.title || after.y !== during.y) found[`${at}: nothing shifts or scrolls when the update ends`] = { during, after };
+        if (JSON.stringify(after.chosen) !== JSON.stringify(during.chosen)) found[`${at}: the choice on screen is the new one from the start`] = { during: during.chosen, after: after.chosen };
+      }
+    }
+  };
+  try {
+    // Журнал Stop pricing — со строками, а значит и с переключателем страниц под ними
+    currentApi = euApi;
+    const stopWorld = await enterWorkspace(b, 1440);
+    const token = ((await euApi({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } })).body as { accessToken: string }).accessToken;
+    const call = async (path: string, body: unknown) => { const x = await euApi({ method: 'POST', url: `/api/worlds/${stopWorld}/${path}?locale=en`, authorization: `Bearer ${token}`, body });
+      assert.equal(x.status, 200, `${path}: ${JSON.stringify(x.body).slice(0, 200)}`); return x.body as { stop: { stops: { active: Array<{ stopId: string }> } } }; };
+    const on = await call('stop', { target: { kind: 'TENANT' }, note: 'Smoke R7: rows of the audit log', confirmed: true });
+    await call(`stops/${on.stop.stops.active[0]!.stopId}/resume`, { note: 'Smoke R7: rows of the audit log', confirmed: true });
+    await run(euApi, [
+      ['overview', /\/overview\?/, () => b.evaluate(`([...document.querySelectorAll('.overview-periods button')].find((x) => x.getAttribute('aria-pressed') !== 'true').click(), true)`)],
+      ['feed', /\/feed\?/, () => changeSelect(b, en.ui.feed.filters.status)],
+      ['feed/decisions', /\/decisions\?/, () => changeSelect(b, en.ui.feed.outcome.label)],
+      ['protections', /\/(dangerous|rejected)\?/, (width) => pickPeriod(b, width === 375 ? '24h' : '30d')],
+      ['shadow', /\/shadow\?/, (width) => pickPeriod(b, width === 375 ? '24h' : '30d')],
+      ['stop', /\/stop\?/, (width) => pickPeriod(b, width === 375 ? '24h' : '7d'), () => b.evaluate(`(document.querySelector('details.stop-audit').open = true)`)],
+    ]);
+    await run(stockedApi, [
+      ['products', /\/products\?/, () => changeSelect(b, en.ui.products.filters.storefront)],
+      ['inventory', /\/stock\?/, () => changeSelect(b, en.ui.stock.filter.channelLabel)],
+      ['costs', /\/bounds\?/, () => changeSelect(b, en.ui.products.filters.storefront)],
+    ]);
+    // Другой предмет — со скелетом: чужие числа под новым адресом не показываются
+    const world = await enterWorkspace(b, 1440);
+    await goTo(b, world, 'products', 'products');
+    const ids = await b.evaluate<string[]>(`[...document.querySelectorAll('table.products a[href*="/bounds/"]')].map((a) => a.getAttribute('href')).filter((x, i, all) => all.indexOf(x) === i).slice(0, 2)`);
+    await b.evaluate(`(location.hash = ${JSON.stringify(ids[0])}, true)`);
+    await settled(b, 'the first offer');
+    slow = { match: /\/bounds\/[^?]+/, ms: 800 };
+    await b.evaluate(`(location.hash = ${JSON.stringify(ids[1])}, true)`);
+    await waitFor(b, `!!document.querySelector('.world-content .loading-block')`, 'the skeleton of another offer', 3_000).catch(() => { found['another offer starts with a skeleton'] = false; });
+    slow = null;
+    await settled(b, 'the second offer');
+  } finally {
+    slow = null;
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+test('step R7 (track R, refresh): labels belong to the shown data — the old numbers are never named with the new period, «Select all matching» waits for its number, a new page is read from its top', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  try {
+    currentApi = euApi;
+    const world = await enterWorkspace(b, 1440);
+    // Price changes и Protections: подпись чисел — период показанных данных, пока новые в пути
+    for (const [screen, request, label] of [['feed', /\/feed\?/, '.feed-counts'], ['protections', /\/(dangerous|rejected)\?/, '.repeat-chip']] as const) {
+      slow = null;
+      if (screen === 'protections') syntheticRejected = demoLikeRejected(world);
+      await goTo(b, world, 'overview', 'leave');
+      await goTo(b, world, screen, screen);
+      const text = () => b.evaluate<string>(`[...document.querySelectorAll(${JSON.stringify(label)})].map((x) => x.textContent.trim()).join(' | ')`);
+      const was = await text();
+      slow = { match: request, ms: 1_200 };
+      await pickPeriod(b, '24h');
+      await waitFor(b, `!!document.querySelector('.refresh-stamp .loading')`, `${screen}: updating`);
+      const during = await text();
+      slow = null;
+      await settled(b, screen);
+      const now = await text();
+      if (was === '' || now === was) found[`${screen}: the label names the period (else the check is empty)`] = { was, now };
+      if (during !== was) found[`${screen}: the old numbers keep their own period`] = { was, during, now };
+    }
+    // Offers: число у «Select all» — прежнего фильтра, а выбрала бы кнопка новый: пока обновляется, ждёт
+    currentApi = colorsApi;
+    const colors = await enterWorkspace(b, 1440);
+    await goTo(b, colors, 'products', 'products');
+    const all = `[...document.querySelectorAll('.offers-selection.selection-idle button')].find((x) => /^Select all/.test(x.textContent.trim()))`;
+    slow = { match: /\/products\?/, ms: 1_200 };
+    await changeSelect(b, en.ui.products.filters.storefront);
+    await waitFor(b, `!!document.querySelector('.refresh-stamp .loading')`, 'offers: updating');
+    const waits = await b.evaluate<{ text: string; disabled: boolean }>(`(() => { const x = ${all}; return { text: x.textContent.trim(), disabled: x.disabled }; })()`);
+    if (!waits.disabled) found['«Select all matching» waits for its number'] = waits;
+    slow = null;
+    await settled(b, 'offers');
+    const ready = await b.evaluate<{ text: string; disabled: boolean; rows: number }>(`(() => { const x = ${all}; return { text: x.textContent.trim(), disabled: x.disabled, rows: document.querySelectorAll('table.products tbody tr').length }; })()`);
+    if (ready.disabled || !ready.text.includes(String(ready.rows))) found['then it names the new number'] = ready;
+    // Health показывается по данным страницы: на первой выборке замечаний нет, на следующей — есть. Переключили другую колонку — то же
+    let quiet = true;
+    productsPatch = (body) => { if (quiet) for (const r of (body as unknown as { rows: Array<{ health: unknown }> }).rows) r.health = null; };
+    const health = () => b.evaluate<boolean>(`!!document.querySelector('table.products.with-health')`);
+    for (const touched of [false, true]) {
+      quiet = true;
+      await goTo(b, colors, 'costs', 'leave');
+      await b.evaluate(`(localStorage.removeItem('repracer.products.view'), sessionStorage.clear(), true)`);
+      await goTo(b, colors, 'products', 'products');
+      if (touched) await b.evaluate(`([...document.querySelectorAll('.products .check-field, .world-content .check-field')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(en.ui.products.columns.lastChange)})).querySelector('input').click(), true)`);
+      const none = await health();
+      quiet = false;
+      await changeSelect(b, en.ui.products.filters.storefront);
+      await settled(b, 'offers with remarks');
+      if (none || !(await health())) found[`Health comes with the page that has remarks${touched ? ', after another column was switched' : ''}`] = { none, now: await health() };
+    }
+    productsPatch = null;
+    // Новая страница — с начала списка: переключатель внизу, окно низкое
+    await goTo(b, colors, 'costs', 'leave');
+    await b.evaluate(`(sessionStorage.removeItem('repracer.view:' + ${JSON.stringify(decodeURIComponent(colors))} + ':offers.filter'), sessionStorage.setItem('repracer.view:' + ${JSON.stringify(decodeURIComponent(colors))} + ':offers.page', JSON.stringify({ offset: 0, limit: 8 })), true)`);
+    await b.setViewport(1440, 420);
+    await goTo(b, colors, 'products', 'products');
+    const page = () => b.evaluate<{ first: string; y: number; top: number; bar: number }>(`(() => { const r = document.querySelector('table.products tbody tr td.offer'); return { first: r.textContent.trim(), y: Math.round(scrollY),
+      top: Math.round(document.querySelector('.selection-scope').getBoundingClientRect().top), bar: Math.round(document.querySelector('.topbar').getBoundingClientRect().bottom) }; })()`);
+    const one = await page();
+    await b.evaluate(`(() => { const x = [...document.querySelectorAll('.world-content .buttons button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.ui.feed.next)}); x.scrollIntoView({ block: 'end' }); x.click(); return true; })()`);
+    await waitFor(b, `document.querySelector('table.products tbody tr td.offer')?.textContent.trim() !== ${JSON.stringify(one.first)}`, 'the second page');
+    await settled(b, 'the second page');
+    await new Promise((x) => setTimeout(x, 200));
+    const two = await page();
+    if (two.y < 50) found['the pager was below the fold (else the check is empty)'] = two;
+    if (Math.abs(two.top - two.bar) > 2) found['the second page starts at the top of the list'] = two;
+  } finally {
+    slow = null;
+    productsPatch = null;
+    syntheticRejected = null;
+    currentApi = euApi;
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), true)`);
     await b.setViewport(1440, 900);
   }
   assert.deepEqual(found, {}, JSON.stringify(found, null, 1));

@@ -4,6 +4,7 @@ import { useResource, worldPath } from '../api.ts';
 import { Badge, href, Load, NotFound, useMessages } from '../components.tsx';
 import { PeriodPicker } from '../date-range.tsx';
 import { DecisionsView, TraceView } from './Decisions.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Шаг 169 (#36, Р-254): «Why didn't my price change?» — ответ как квитанция: строка сути, фраза последнего сохранённого решения с пилюлей
@@ -18,7 +19,7 @@ export function UnchangedView({ view, period, onPeriod }: { view: UnchangedViewM
   return (
     <section className="unchanged">
       <p className="back"><a href={href(view.worldId, 'products')}>{m.ui.competition.back}</a></p>
-      <h2>{t.title}</h2>
+      <ScreenTitle>{t.title}</ScreenTitle>
       <p className="subtitle">{view.unit.label} · <a href={href(view.worldId, 'bounds', view.unit.writeScopeId)}>{m.ui.products.bounds}</a> · {t.subtitle}</p>
       <div className="filters">
         <PeriodPicker value={period} onChange={onPeriod} maxDays={HOT_DECISIONS_DAYS} />

@@ -12,6 +12,7 @@ import { rememberKey, useRemembered } from '../remember.ts';
 import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame } from '../table-frame.tsx';
 import { BoundsIndexView } from './Bounds.tsx';
 import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
+import { RefreshStamp } from '../refresh.tsx';
 
 /**
  * Шаг 79: колонки, которые продавец может скрыть; предложение, цена, пол, статус и действия — всегда. Шаг 105 [Р-230]: колонки Buy Box —
@@ -197,12 +198,19 @@ function defaultColumns(view: ProductListView): Record<OptionalColumn, boolean> 
 /** Выбор колонок и плотность — удобство одного зрителя: браузерное хранилище, без него — умолчания (шаг 79) */
 /** Шаг 175 (QA-A Testing 2.0, этап 4): компактные строки — постоянный стандарт; выбора плотности больше нет.
  *  Шаг 199 (#10, #22, утверждено): выбор плотности вернулся — Compact / Standard / Comfortable, по умолчанию Standard */
-function readView(view: ProductListView): { columns: Record<OptionalColumn, boolean>; density: Density; chosen: OptionalColumn[] } {
-  const v = storedView();
-  return { columns: { ...defaultColumns(view), ...(v?.columns ?? {}) }, density: v?.density ?? 'STANDARD', chosen: v?.chosen ?? [] };
+/**
+ * Шаг R7: умолчания — по ПОКАЗАННОЙ странице, при каждой отрисовке: при обновлении экран больше не собирается заново, и колонка Health,
+ * скрытая на странице без замечаний, осталась бы скрытой на странице, где они есть. Health убирает только сам зритель: прежде с выбором любой
+ * колонки браузер запоминал все, и Health без замечаний — тоже
+ */
+function viewOf(v: StoredView | null, view: ProductListView): { columns: Record<OptionalColumn, boolean>; density: Density; chosen: OptionalColumn[] } {
+  const defaults = defaultColumns(view);
+  const columns = { ...defaults, ...(v?.columns ?? {}) };
+  if (!v?.chosen.includes('health')) columns.health = defaults.health;
+  return { columns, density: v?.density ?? 'STANDARD', chosen: v?.chosen ?? [] };
 }
 /** Шаг R5.2: колонки на экране — выбор зрителя, а держатель Buy Box без его выбора — по умолчанию для плотности и ширины окна */
-function shownColumns(v: ReturnType<typeof readView>, wideBb: boolean, cards: boolean): Record<OptionalColumn, boolean> {
+function shownColumns(v: ReturnType<typeof viewOf>, wideBb: boolean, cards: boolean): Record<OptionalColumn, boolean> {
   return v.chosen.includes('bbHolder') ? v.columns : { ...v.columns, bbHolder: holderByDefault(wideBb, cards) };
 }
 
@@ -242,10 +250,13 @@ function HealthExplain({ item, worldId }: { item: NonNullable<ProductRow['health
   );
 }
 
-export function ProductsView({ view, onEnable, onDisable, onResume, query, onQuery, offerQuery = NO_OFFER_QUERY, onOfferQuery, onBuyboxColumns, pick, selectionUi, reviewList }: {
+export function ProductsView({ view, onEnable, onDisable, onResume, query, onQuery, offerQuery = NO_OFFER_QUERY, loadedQuery = offerQuery, onOfferQuery, onBuyboxColumns, pick, selectionUi, reviewList }: {
   view: ProductListView; onEnable?: (row: ProductRow) => void; onDisable?: (row: ProductRow) => void; onResume?: (row: ProductRow) => void; query?: ListQuery; onQuery?: (q: ListQuery) => void;
   /** Шаг 105: фильтр и сортировка — у экрана; без обработчика (тесты экранов) — без ряда фильтров */
-  offerQuery?: OfferUiQuery; onOfferQuery?: (q: OfferUiQuery) => void; onBuyboxColumns?: (on: boolean) => void;
+  offerQuery?: OfferUiQuery; onOfferQuery?: (q: OfferUiQuery) => void;
+  /** Шаг R7: фильтр показанных строк; пока идут строки нового фильтра, пустота объясняется им, а не новым выбором */
+  loadedQuery?: OfferUiQuery;
+  onBuyboxColumns?: (on: boolean) => void;
   /** Шаг 179 (#39): выбор для массовых операций — галочка в ячейке предложения, строка выбора и «Review selection» вместо таблицы */
   pick?: { picked: (id: string) => boolean; onToggle: (id: string, on: boolean) => void; canPick: boolean; waits?: (id: string) => boolean }; selectionUi?: ReactNode; reviewList?: ReactNode;
 }) {
@@ -310,7 +321,8 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const p = m.ui.products;
   const c = p.columns;
   const f = p.filters;
-  const [shown, setShown] = useState(() => readView(view));
+  const [stored, setStored] = useState(storedView);
+  const shown = viewOf(stored, view);
   const [search, setSearch] = useState(offerQuery.q);
   // Шаг R5.2 (вариант 2): держатель Buy Box в Standard без выбора зрителя — по ширине окна
   const wideBb = useWidthAtLeast(`${HOLDER_FROM_PX[shown.density]}px`);
@@ -318,7 +330,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const col = shownColumns(shown, wideBb, cards);
   const bbOn = BUYBOX_COLUMNS.some((k) => col[k]);
   const update = (next: typeof shown) => {
-    setShown(next);
+    setStored(next);
     try { globalThis.localStorage?.setItem(VIEW_KEY, JSON.stringify(next)); } catch { /* без хранилища — до перезагрузки страницы */ }
     // Данные Buy Box меняет только выбор зрителя (включил или выключил колонки Buy Box), а не ширина окна и не плотность
     const wanted = buyboxDataWanted(next);
@@ -328,7 +340,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const sortedHidden = offerQuery.sort ? BUYBOX_COLUMNS.some((k) => SORT_OF[k] === offerQuery.sort!.key && !col[k]) : false;
   useEffect(() => { if (sortedHidden) onOfferQuery?.({ ...offerQuery, sort: null }); }, [sortedHidden]);
   // Шаг 193 (п. 4): «фильтр задан» — любое поле выборки, и Setup и Money (шаги 170–171): пустая выборка по ним — не пустое пространство
-  const filtered = (['storefront', 'pricing', 'attention', 'setup', 'money', 'holder', 'q'] as const).some((k) => offerQuery[k] !== '');
+  const filtered = (['storefront', 'pricing', 'attention', 'setup', 'money', 'holder', 'q'] as const).some((k) => loadedQuery[k] !== '');
   /** Заголовок колонки Buy Box — кнопка сортировки по всему каталогу: первое нажатие — по возрастанию, второе — по убыванию */
   const sortHead = (k: (typeof BUYBOX_COLUMNS)[number], numeric: boolean) => {
     const key = SORT_OF[k];
@@ -361,6 +373,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
           операции [Р-217]; плотность и колонки переехали сюда из шапки рамки таблицы */}
       <div className="offers-head">
         <h2>{p.title}</h2>
+        <RefreshStamp />
         {view.rows.length > 0 || filtered ? <div className="offers-tools">
           {/* Шаг 199 (#10, #22): плотность строк — три кнопки, нажатая отмечена; выбор помнит браузер */}
           <span className="density segmented" role="group" aria-label={p.density.label}>
@@ -665,8 +678,8 @@ export function DisableView(props: { unit: string; done: boolean; busy: boolean;
  * «Review selection») и переход в правку границ или назначение стратегии с этим выбором (передача — `handover.ts`)
  */
 function OffersWithSelection(props: Parameters<typeof ProductsView>[0] & { worldId: string; selection: OfferSelection; onSelection: (s: OfferSelection) => void;
-  review: ListQuery | null; onReview: (q: ListQuery | null) => void }) {
-  const { view, worldId, selection, onSelection, review, onReview, offerQuery = NO_OFFER_QUERY } = props;
+  review: ListQuery | null; onReview: (q: ListQuery | null) => void; updating?: boolean }) {
+  const { view, worldId, selection, onSelection, review, onReview, offerQuery = NO_OFFER_QUERY, updating = false } = props;
   const m = useMessages();
   const filter = filterOfUi(offerQuery);
   const summary = useSelectionSummary(worldId, selection, filter, view.rows.map((r) => r.unit.writeScopeId), review, 0);
@@ -687,13 +700,14 @@ function OffersWithSelection(props: Parameters<typeof ProductsView>[0] & { world
       <div className="offers-selection selection-idle">
         <p className="selection-hint">{t.hint}</p>
         <div className="buttons">
-          <button type="button" disabled={matching === 0} onClick={() => onSelection(selectAllMatching(selection, filter))}>
+          {/* Шаг R7: число под кнопкой — прежнего фильтра, а выбрала бы она новый: пока идёт обновление, кнопка ждёт */}
+          <button type="button" disabled={matching === 0 || updating} onClick={() => onSelection(selectAllMatching(selection, filter))}>
             {Object.keys(filter).length > 0 ? t.selectAllMatching(matching) : t.selectAll(matching)}
           </button>
         </div>
       </div>
       <div className="offers-selection selection-active" aria-hidden={idle ? true : undefined} inert={idle}>
-        <SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={matching} storefronts={view.filters.storefronts}
+        <SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={matching} updating={updating} storefronts={view.filters.storefronts}
           review={review !== null} onReview={(on) => onReview(on ? { offset: 0, limit: LIST_PAGE_DEFAULT } : null)} />
         <div className="buttons">
           <button type="button" disabled={(summary?.selected ?? 0) === 0} onClick={() => go('costs')}>{t.toBounds}</button>
@@ -736,7 +750,7 @@ export function ProductsScreen({ worldId, initialAttention, initialQuery }: { wo
   const [review, setReview] = useState<ListQuery | null>(null);
   const [bb, setBb] = useState(storedBuyboxColumns);
   const params = new URLSearchParams({ offset: String(query.offset), limit: String(query.limit), ...offerParams(offerQuery, bb) });
-  const [resource, retry] = useResource<ProductListView>(`${worldPath(worldId, 'products')}?${params}`, m.locale);
+  const [resource, retry] = useResource<ProductListView, OfferUiQuery>(`${worldPath(worldId, 'products')}?${params}`, m.locale, { with: offerQuery });
   const [row, setRow] = useState<ProductRow | null>(null);
   const [result, setResult] = useState<EnableResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -794,7 +808,7 @@ export function ProductsScreen({ worldId, initialAttention, initialQuery }: { wo
       {resumeError ? <ErrorBox message={resumeError} /> : null}
       {off ? <DisableView unit={off.row.unit.label} done={off.done} busy={busy} error={error} onConfirm={(note) => void disable(off.row, note)} onClose={closeOff} /> : null}
       <Load shape="table" resource={resource} retry={retry}>
-        {(view) => <OffersWithSelection view={view} worldId={worldId} query={query} onQuery={setQuery} onEnable={(r) => { setRow(r); setResult(null); void enable(r, false); }}
+        {(view, { loaded, updating }) => <OffersWithSelection view={view} loadedQuery={loaded} updating={updating} worldId={worldId} query={query} onQuery={setQuery} onEnable={(r) => { setRow(r); setResult(null); void enable(r, false); }}
           onDisable={(r) => { setRow(null); setError(null); setOff({ row: r, done: false }); }} onResume={(r) => void resume(r)} selection={selection} onSelection={setSelection} review={review} onReview={setReview}
           offerQuery={offerQuery} onOfferQuery={(q) => { setOfferQuery(q); setQuery({ ...query, offset: 0 }); }} onBuyboxColumns={setBb} />}
       </Load>

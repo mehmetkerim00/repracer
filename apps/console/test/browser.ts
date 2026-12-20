@@ -41,6 +41,8 @@ export interface Browser {
   setPointer(kind: 'fine' | 'coarse' | null): Promise<void>;
   /** Шаг 93: системная тема устройства (`prefers-color-scheme`) — эмуляцией CDP; null — как у машины прогона */
   setColorScheme(scheme: 'light' | 'dark' | null): Promise<void>;
+  /** Шаг R7: `prefers-reduced-motion` страницы — reduce, no-preference или как у системы (null) */
+  setReducedMotion(reduce: boolean | null): Promise<void>;
   /** Шаг 100 (B): настоящее движение мыши в точку окна — состояние :hover, которого синтетическое событие страницы не даёт */
   mouseMove(x: number, y: number): Promise<void>;
   /** Шаг R3b: окно считается в фокусе (безголовый Chrome без этого не ставит `:focus` элементу, получившему `focus()`) */
@@ -183,6 +185,9 @@ export async function launchBrowser(): Promise<Browser> {
     if (result?.exceptionDetails) throw new Error(`evaluate: ${result.exceptionDetails.text}`);
     return result?.result?.value as T;
   };
+  // Одна команда задаёт все медиа-признаки сразу: тема и движение хранятся вместе, чтобы смена одного не сбрасывала другое
+  let scheme = '', motion = '';
+  const media = () => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: motion }] });
   const text = () => evaluate<string>('(document.querySelector("main") ?? document.body).innerText');
   return {
     async open(url) { await send('Page.navigate', { url }); },
@@ -202,7 +207,8 @@ export async function launchBrowser(): Promise<Browser> {
       }
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: toX, y: toY, button: 'left', buttons: 0, clickCount: 1 });
     },
-    async setColorScheme(scheme) { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme ?? '' }] }); },
+    async setColorScheme(next) { scheme = next ?? ''; await media(); },
+    async setReducedMotion(reduce) { motion = reduce === null ? '' : reduce ? 'reduce' : 'no-preference'; await media(); },
     async clearCookies() { await send('Network.clearBrowserCookies'); },
     async setScrollbarsHidden(hidden) { await send('Emulation.setScrollbarsHidden', { hidden }); },
     async screenshot() {

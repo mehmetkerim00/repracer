@@ -238,6 +238,30 @@ export function TableFrame({ screen, table, lead, actions, notes, pageScroll = f
       wrap.style.removeProperty('--head-shift');
     };
   }, [pageScroll, fits]);
+  // Шаг R7: тонкая тень шапки — только пока она стоит над строками. Один замер на все три случая (шапка держится за окно, за рамку или
+  // сдвигом `--head-shift`): верх шапки ушёл ниже верха таблицы. Замер — кадром позже прокрутки, после сдвига шапки
+  useLayoutEffect(() => {
+    const wrap = ref.current;
+    if (!wrap) return;
+    let frame = 0;
+    const see = () => {
+      const table = wrap.querySelector<HTMLTableElement>(':scope > table');
+      const cell = table?.tHead?.querySelector('th');
+      const under = table && cell ? cell.getBoundingClientRect() : null;
+      wrap.toggleAttribute('data-stuck', under !== null && under.height > 0 && under.top > table!.getBoundingClientRect().top + 1);
+    };
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(see); };
+    later();
+    window.addEventListener('scroll', later, { passive: true });
+    window.addEventListener('resize', later);
+    wrap.addEventListener('scroll', later, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', later);
+      window.removeEventListener('resize', later);
+      wrap.removeEventListener('scroll', later);
+    };
+  }, []);
   const toggle = () => {
     const next = !maximized;
     setMaximized(next);

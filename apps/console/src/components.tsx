@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
 import { LOCALES, messagesFor, offerChoiceText, PERIOD_PRESETS, tableWhenParts, type Gap, type HumanReason, type ListQuery, type Locale, type Messages, type PageInfo, type Period, type StatusCell, type StorefrontChip, type Swatch, type UnitRef } from '@repracer/console-model';
-import { ApiError, REQUEST_TIMEOUT_MS, requestJson, worldPath, type Resource } from './api.ts';
+import { ApiError, refreshStore, REQUEST_TIMEOUT_MS, requestJson, worldPath, type Resource } from './api.ts';
 import { Field, FormActions } from './forms.tsx';
 import { Octicon } from './icons.tsx';
+import { rememberPlace, restorePlace } from './return-place.ts';
 
 /** Словарь интерфейса текущего языка [Р-72]: все подписи экранов — отсюда */
 export const MessagesContext = createContext<Messages>(messagesFor('de'));
@@ -23,8 +24,11 @@ export const href = (worldId: string, ...parts: string[]) => `#/w/${[worldId, ..
 type HashRoute = { worldId: string | null; screen: string; param: string | null };
 let receiptOrigin: { worldId: string; screen: string; hash: string } | null = null;
 const isReceipt = (r: HashRoute) => r.screen === 'decisions' && r.param !== null;
-export function noteNavigation(from: HashRoute, fromHash: string, to: HashRoute): void {
-  if (isReceipt(to) && !isReceipt(from) && from.worldId !== null && from.worldId === to.worldId) receiptOrigin = { worldId: from.worldId, screen: from.screen, hash: fromHash };
+export function noteNavigation(from: HashRoute, fromHash: string, to: HashRoute, toHash: string): void {
+  if (isReceipt(to) && !isReceipt(from) && from.worldId !== null && from.worldId === to.worldId) {
+    receiptOrigin = { worldId: from.worldId, screen: from.screen, hash: fromHash };
+    rememberPlace(fromHash, toHash);
+  } else if (isReceipt(from) && !isReceipt(to)) restorePlace(toHash);
 }
 export function receiptBack(worldId: string): { screen: string; hash: string } | null {
   return receiptOrigin !== null && receiptOrigin.worldId === worldId ? receiptOrigin : null;
@@ -361,8 +365,9 @@ export function ErrorBox({ message, onRetry, title }: { message: string; onRetry
   );
 }
 
-export function Load<T>({ resource, retry, children, shape, notFound }: {
-  resource: Resource<T>; retry: () => void; children: (data: T) => ReactNode; shape?: SkeletonShape;
+export function Load<T, P = undefined>({ resource, retry, children, shape, notFound }: {
+  /** Шаг R7: вторым — с чем данные запрошены, когда пришли и идёт ли обновление: подписи данных — по ним, а не по новому выбору */
+  resource: Resource<T, P>; retry: () => void; children: (data: T, shown: { loaded: P; at: number; updating: boolean }) => ReactNode; shape?: SkeletonShape;
   /** Что показать, если сервер ответил 404: «не найдено» с путём назад, а не «не загрузилось» с бесполезным повтором */
   notFound?: ReactNode;
 }) {
@@ -376,7 +381,7 @@ export function Load<T>({ resource, retry, children, shape, notFound }: {
     const retryable = status === null || status >= 500;
     return <ErrorBox title={m.ui.app.loadFailedTitle} message={errorText(resource.error, m)} {...(retryable ? { onRetry: retry } : {})} />;
   }
-  return <>{children(resource.data)}</>;
+  return <>{children(resource.data, resource)}</>;
 }
 
 /**
@@ -480,16 +485,59 @@ export function useOpenBlocks(screen: string): { isOpen: (block: string, fallbac
   return { isOpen: (block, fallback = false) => open[block] ?? fallback, toggle };
 }
 
+/**
+ * Шаг R7: страница списка сменилась без скелета — экран остался внизу, у переключателя; новая страница читается с начала: список поднимается к
+ * верхней панели, когда пришёл (`from` — номер первой строки). Выше верхней панели список не виден — иначе прокрутка не трогается
+ */
+export function usePageTop(from: number): { ref: { current: HTMLDivElement | null }; ask: () => void } {
+  const ref = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!asked.current) return;
+    asked.current = false;
+    let list = ref.current?.previousElementSibling ?? null;
+    while (list && !list.matches('.table-wrap, table, :has(table)')) list = list.previousElementSibling;
+    if (!list) return;
+    const frame = list.matches('.table-wrap') ? list : list.querySelector('.table-wrap');
+    if (frame) frame.scrollTop = 0;
+    // Со строкой выбора — к ней: она стоит над списком
+    const top = (list.closest('.selection-scope') ?? list).getBoundingClientRect().top - (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
+    if (top < 0) window.scrollBy({ top, behavior: 'instant' });
+  }, [from]);
+  return { ref, ask: () => { asked.current = true; } };
+}
+
+/**
+ * Шаг R7: обновление видно и у самого переключателя — страницы внизу списка, период в глубине экрана: заголовок со строкой «Updating…» там уже
+ * за краем, и нажатие выглядело бы пустым. Стоит в уже занятой строке и соседей не двигает; вслух обновление называет строка у заголовка
+ */
+export function UpdatingNote() {
+  const m = useMessages();
+  const { updating } = useSyncExternalStore(refreshStore.subscribe, refreshStore.read, refreshStore.read);
+  return updating ? <span className="loading updating-note" aria-hidden="true">{m.ui.app.updating}</span> : null;
+}
+
+/**
+ * Какая страница показана; пока едет новая — на том же месте «Updating…». Место шириной с более длинную из двух надписей занято всегда:
+ * отдельная надпись в конце ряда на телефоне переносилась и сдвигала всё ниже списка
+ */
+export function PageText({ text }: { text: string }) {
+  const m = useMessages();
+  return <span className="page-text small muted" data-updating={m.ui.app.updating}><span>{text}</span><UpdatingNote /></span>;
+}
+
 export function Pager({ page, query, onQuery }: { page: PageInfo; query: ListQuery; onQuery: (q: ListQuery) => void }) {
   const m = useMessages();
   const f = m.ui.feed;
+  const { ref, ask } = usePageTop(page.from);
+  const go = (offset: number) => { ask(); onQuery({ ...query, offset }); };
   // Шаг 79: под пустым списком листать нечего — переключатель страниц не показывается
   if (page.total === 0) return null;
   return (
-    <div className="buttons">
-      <span className="small muted">{page.text}</span>
-      <button type="button" disabled={!page.hasPrevious} onClick={() => onQuery({ ...query, offset: Math.max(0, query.offset - query.limit) })}>{f.previous}</button>
-      <button type="button" disabled={!page.hasNext} onClick={() => onQuery({ ...query, offset: query.offset + query.limit })}>{f.next}</button>
+    <div className="buttons" ref={ref}>
+      <PageText text={page.text} />
+      <button type="button" disabled={!page.hasPrevious} onClick={() => go(Math.max(0, query.offset - query.limit))}>{f.previous}</button>
+      <button type="button" disabled={!page.hasNext} onClick={() => go(query.offset + query.limit)}>{f.next}</button>
     </div>
   );
 }
@@ -536,6 +584,11 @@ export function OfferPicker({ worldId, value, onChange, allowEmpty = false, empt
       {error ? <span className="small warn">{error}</span> : onCounter || counter === null ? null : <span className="small muted">{counter}</span>}
     </span>
   );
+}
+
+/** Шаг R7: переход к разделу по кнопке — плавной прокруткой; человек просит меньше движения — сразу */
+export function jumpTo(el: Element | null | undefined): void {
+  el?.scrollIntoView({ block: 'start', behavior: globalThis.matchMedia?.('(prefers-reduced-motion: no-preference)').matches ? 'smooth' : 'instant' });
 }
 
 /**

@@ -30,6 +30,13 @@
   --radius-lg: 0.75rem; /* spruce: card-radius */
   --radius-pill: 624.9375rem; /* primer: --borderRadius-full */
   --border-width: 0.0625rem; /* primer: --borderWidth-thin */
+  /* Шаг R7 (спека движения, утверждена владельцем 2026-12-15): только длительности Primer и одна кривая; цикл — оборот спиннера, пульс скелета и
+     угасание подсветки строки */
+  --motion-fast: 100ms; /* primer: --base-duration-100 */
+  --motion-base: 200ms; /* primer: --base-duration-200 */
+  --motion-slow: 300ms; /* primer: --base-duration-300 */
+  --motion-loop: 1000ms; /* primer: --base-duration-1000 */
+  --motion-ease: cubic-bezier(0.3, 0.8, 0.6, 1); /* primer: --base-easing-easeOut */
 
   /* Текст: основной, вторичный, слабый, подписи колонок и полей; отрицательные деньги */
   --text: #1a1f1c; /* spruce: text */
@@ -52,6 +59,8 @@
   --chip-other-bg: #e8ecf2; /* primer: --display-gray-bgColor-muted */
   --chip-other-fg: #5c6570; /* primer: --display-gray-fgColor */
   /* Шаг 112 [Р-238]: кружок-образец цвета товара — ступень 5 шкалы display (почти одна в обеих темах), чёрный и белый — неизменные */
+  /* Шаг R7: цвет тени шапки таблицы (доля задана в стиле) */
+  --shade: #1f2328; /* primer: --bgColor-black */
   --swatch-black: #1f2328; /* primer: --bgColor-black */
   --swatch-white: #ffffff; /* primer: --bgColor-white */
   --swatch-grey: #647182; /* primer: --display-gray-scale-5 */
@@ -283,6 +292,7 @@
     --chip-kaufland-fg: #b69a6d; /* primer-dark: --display-brown-fgColor */
     --chip-other-bg: #1c1c1c; /* primer-dark: --display-gray-bgColor-muted */
     --chip-other-fg: #92a1b5; /* primer-dark: --display-gray-fgColor */
+    --shade: #010409; /* primer-dark: --bgColor-black */
     --swatch-black: #010409; /* primer-dark: --bgColor-black */
     --swatch-white: #ffffff; /* primer-dark: --bgColor-white */
     --swatch-grey: #6e7f96; /* primer-dark: --display-gray-scale-5 */
@@ -396,6 +406,7 @@
   --chip-kaufland-fg: #b69a6d; /* primer-dark: --display-brown-fgColor */
   --chip-other-bg: #1c1c1c; /* primer-dark: --display-gray-bgColor-muted */
   --chip-other-fg: #92a1b5; /* primer-dark: --display-gray-fgColor */
+  --shade: #010409; /* primer-dark: --bgColor-black */
   --swatch-black: #010409; /* primer-dark: --bgColor-black */
   --swatch-white: #ffffff; /* primer-dark: --bgColor-white */
   --swatch-grey: #6e7f96; /* primer-dark: --display-gray-scale-5 */

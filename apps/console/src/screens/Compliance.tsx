@@ -5,6 +5,7 @@ import type { DiscountAnnounceResponse, JobCreatedResponse } from '../api-types.
 import { Badge, errorText, Gaps, Load, OfferPicker, Pager, useMessages, Intro, DateTimeField, UnitName } from '../components.tsx';
 import { Field, FieldGrid, FieldGroup, FormActions } from '../forms.tsx';
 import { JobProgress } from './Jobs.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /** Сумма из поля ввода в минимальных единицах: «19,99» и «19.99»; неверное — null */
 function minorOf(text: string): number | null {
@@ -80,7 +81,7 @@ export function ComplianceScreenView({ worldId, initial }: { worldId: string; in
   return (
     <section>
       {/* Шаг 86: заголовок страницы — тот же текст, что пункт меню */}
-      <h2>{m.ui.app.screens.compliance}</h2>
+      <ScreenTitle>{m.ui.app.screens.compliance}</ScreenTitle>
       <Intro text={c.intro} />
       <p className="notice" role="note">{view.notAGuarantee}</p>
       {message ? <p className="notice">{message}</p> : null}
@@ -189,9 +190,10 @@ export function ComplianceScreen({ worldId }: { worldId: string }) {
   const [resource, retry] = useResource<ComplianceView>(`${worldPath(worldId, 'compliance')}?offset=${query.offset}&limit=${query.limit}`, m.locale);
   return (
     <Load shape="table" resource={resource} retry={retry}>
-      {(view) => (
+      {(view, { at }) => (
         <>
-          <ComplianceScreenView key={`${view.worldId}:${query.offset}`} worldId={worldId} initial={view} />
+          {/* Экран держит свою копию ответа — новая страница начинает его заново, когда она пришла */}
+          <ComplianceScreenView key={at} worldId={worldId} initial={view} />
           <Pager page={view.page} query={query} onQuery={setQuery} />
         </>
       )}

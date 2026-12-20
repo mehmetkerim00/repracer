@@ -180,6 +180,7 @@ export function RejectedScreenView({ view, only = null, period = { preset: '7d' 
 
 export function RejectedScreen({ worldId, only, period, reason, onReason }: { worldId: string; only: 'STOP' | 'RULES'; period: Period; reason?: string | null; onReason?: (code: string | null) => void }) {
   const m = useMessages();
-  const [resource, retry] = useResource<RejectedView>(`${worldPath(worldId, 'rejected')}?${periodSearch(period)}`, m.locale);
-  return <Load shape="table" resource={resource} retry={retry}>{(view) => <RejectedScreenView view={view} only={only} period={period} {...(onReason ? { reason: reason ?? null, onReason } : {})} />}</Load>;
+  const [resource, retry] = useResource<RejectedView, Period>(`${worldPath(worldId, 'rejected')}?${periodSearch(period)}`, m.locale, { with: period });
+  // Шаг R7: подписи и страницы списка — по периоду показанных данных; новый период начинает список с первой страницы, когда данные пришли
+  return <Load shape="table" resource={resource} retry={retry}>{(view, { loaded }) => <RejectedScreenView key={periodSearch(loaded)} view={view} only={only} period={loaded} {...(onReason ? { reason: reason ?? null, onReason } : {})} />}</Load>;
 }

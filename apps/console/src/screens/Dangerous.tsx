@@ -107,6 +107,6 @@ export function DangerousScreenView({ view, embedded = false, period = { preset:
 
 export function DangerousScreen({ worldId, period, floorShadowOnly = false }: { worldId: string; period: Period; floorShadowOnly?: boolean }) {
   const m = useMessages();
-  const [resource, retry] = useResource<DangerousReportView>(`${worldPath(worldId, 'dangerous')}?${periodSearch(period)}${floorShadowOnly ? '&mode=shadow' : ''}`, m.locale);
-  return <Load shape="table" resource={resource} retry={retry}>{(view) => <DangerousScreenView view={view} embedded period={period} />}</Load>;
+  const [resource, retry] = useResource<DangerousReportView, Period>(`${worldPath(worldId, 'dangerous')}?${periodSearch(period)}${floorShadowOnly ? '&mode=shadow' : ''}`, m.locale, { with: period });
+  return <Load shape="table" resource={resource} retry={retry}>{(view, { loaded }) => <DangerousScreenView key={periodSearch(loaded)} view={view} embedded period={loaded} />}</Load>;
 }

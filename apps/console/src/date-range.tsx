@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { humanDate, monthDay, nameTag, PERIOD_PRESETS, periodExactText, type Period } from '@repracer/console-model';
-import { useMessages } from './components.tsx';
+import { UpdatingNote, useMessages } from './components.tsx';
 import { Field, FormActions } from './forms.tsx';
 import { Octicon } from './icons.tsx';
 
@@ -282,13 +282,15 @@ export function DateRangePicker({ id, value, onChange, maxDays = 30, 'aria-descr
  * Шаг 96 (аудит, II), шаг 96.1: период экрана — одно правило на Shadow mode, Protections и Price changes: поле «Period» с контролом
  * диапазона внутри (стандарт Field — подпись над контролом)
  */
-export function PeriodPicker({ value, onChange, maxDays = 30 }: { value: Period; onChange: (period: Period) => void; maxDays?: number }) {
+export function PeriodPicker({ value, onChange, maxDays = 30, deep = false }: { value: Period; onChange: (period: Period) => void; maxDays?: number;
+  /** Шаг R7: поле в глубине экрана, заголовок со строкой «Updating…» — за краем: обновление называет и подпись поля, в той же строке */
+  deep?: boolean }) {
   const m = useMessages();
   const zone = useContext(ZoneContext);
   // Шаг 200 (#05): под полем — точный интервал тем же окном, что считает сервер («Today» — от полуночи пространства, «Last 24 hours» — сутки назад)
   const now = new Date(Date.now()).toISOString(); // real-clock: интервал периода продавца — «до сейчас» по часам браузера, как календарь выше
   return (
-    <Field label={m.ui.period.label} caption={<span className="period-exact">{periodExactText(value, now, zone, maxDays, m)}</span>}>
+    <Field label={deep ? <>{m.ui.period.label}<UpdatingNote /></> : m.ui.period.label} caption={<span className="period-exact">{periodExactText(value, now, zone, maxDays, m)}</span>}>
       <DateRangePicker value={value} onChange={onChange} maxDays={maxDays} />
     </Field>
   );

@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { AUDIT_KEEP_DAYS, LIST_PAGE_DEFAULT, periodSearch, type DistrustCard, type HaltCard, type ListQuery, type Period, type StopCard, type StopPlan, type StopTarget, type StopView, type TargetCard } from '@repracer/console-model';
 import { NOTE_MIN } from '../api-types.ts';
 import { requestJson, useResource, worldPath } from '../api.ts';
+import { showToast } from '../toast.tsx';
 import { Badge, CardHeader, commonZone, ErrorBox, errorText, Gaps, Help, href, Load, NoteConfirm, Pager, UnitName, useMessages, useOpenBlocks, When, WhenHead } from '../components.tsx';
 import { PeriodPicker } from '../date-range.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Экран E — три вида остановки, каждый своим разделом: остановка человеком (все цены) [Р-69], системная остановка витрины по
@@ -115,7 +117,7 @@ export function StopScreenView({ view, onStop, onResume, onRelease, onReleaseDis
   const blocks = useOpenBlocks('stop');
   return (
     <section>
-      <h2>{s.pageTitle}</h2>
+      <ScreenTitle>{s.pageTitle}</ScreenTitle>
       <p className="subtitle">{m.ui.app.subtitles.stop}</p>
       {/* Трек R, R5: первым — состояние, кнопка остановки и строка о безопасности рядом */}
       <StopFirst view={view} {...(onStop ? { onStop } : {})} {...(onResume ? { onResume } : {})} />
@@ -203,7 +205,7 @@ export function StopScreenView({ view, onStop, onResume, onRelease, onReleaseDis
         <summary>{s.auditTitle}</summary>
         {audit ? (
           <div className="toolbar field-toolbar">
-            <PeriodPicker value={audit.period} maxDays={AUDIT_KEEP_DAYS} onChange={audit.onPeriod} />
+            <PeriodPicker deep value={audit.period} maxDays={AUDIT_KEEP_DAYS} onChange={audit.onPeriod} />
             <ExportControl worldId={audit.worldId} screen="audit-log" query={exportQuery(audit.period, {})} empty={view.audit.length === 0} />
           </div>
         ) : null}
@@ -270,14 +272,12 @@ export function StopScreen({ worldId }: { worldId: string }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   const reset = () => { setPending(null); setNote(''); setError(null); setBusy(false); };
 
   // Нажатие 1: последствия считает сервер по тому же миру
   const askStop = async (target: StopTarget) => {
     reset();
-    setMessage(null);
     setPending({ kind: 'stop', target, plan: null });
     try {
       const plan = await requestJson<StopPlan>(worldPath(worldId, 'stop', 'plan'), { method: 'POST', body: { target }, locale: m.locale });
@@ -302,7 +302,8 @@ export function StopScreen({ worldId }: { worldId: string }) {
             ? await requestJson<{ message: string }>(worldPath(worldId, 'halts', pending.halt.haltId, 'release'), { method: 'POST', body, locale: m.locale })
             : await requestJson<{ message: string }>(worldPath(worldId, 'distrusts', pending.distrust.distrustId, 'release'), { method: 'POST', body, locale: m.locale });
       reset();
-      setMessage(result.message);
+      // Шаг R7: точная область действия — всплывающим подтверждением
+      showToast(result.message);
       retry();
     } catch (e) {
       setBusy(false);
@@ -313,7 +314,6 @@ export function StopScreen({ worldId }: { worldId: string }) {
   const dialog = { note, noteMin: NOTE_MIN, busy, error, onNote: setNote, onConfirm: () => void confirm(), onCancel: reset };
   return (
     <>
-      {message ? <p className="notice" role="status">{message}</p> : null}
       {pending?.kind === 'stop' && !pending.plan ? (
         error ? <ErrorBox message={error} onRetry={() => void askStop(pending.target)} /> : <p className="loading" role="status">{d.busy(8)}</p>
       ) : null}
@@ -331,9 +331,9 @@ export function StopScreen({ worldId }: { worldId: string }) {
           <StopScreenView
             view={view}
             onStop={(t) => void askStop(t)}
-            onResume={(stop) => { reset(); setMessage(null); setPending({ kind: 'resume', stop }); }}
-            onRelease={(halt) => { reset(); setMessage(null); setPending({ kind: 'release', halt }); }}
-            onReleaseDistrust={(distrust) => { reset(); setMessage(null); setPending({ kind: 'distrust', distrust }); }}
+            onResume={(stop) => { reset(); setPending({ kind: 'resume', stop }); }}
+            onRelease={(halt) => { reset(); setPending({ kind: 'release', halt }); }}
+            onReleaseDistrust={(distrust) => { reset(); setPending({ kind: 'distrust', distrust }); }}
             audit={{ worldId, period: auditPeriod, onPeriod: (p) => { setAuditPeriod(p); setAuditQuery({ ...auditQuery, offset: 0 }); }, query: auditQuery, onQuery: setAuditQuery }}
           />
         )}

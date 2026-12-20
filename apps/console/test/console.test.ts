@@ -314,7 +314,8 @@ test('Р-69, Р-76, OQ-129: an inventory manager cannot stop; an operator stops;
   const plan = (await call(operator, 'POST', api(id, 'stop', 'plan'), { target })).body as StopPlan;
   assert.equal(plan.confirmTitle, 'Stop all price changes: the whole workspace?');
   assert.equal((await call(operator, 'POST', api(id, 'stop'), { target, note: 'short', confirmed: true })).status, 400);
-  assert.equal((await call(operator, 'POST', api(id, 'stop'), { target, note: 'Synthetic kill switch', confirmed: true })).status, 200);
+  const stopped = await call(operator, 'POST', api(id, 'stop'), { target, note: 'Synthetic kill switch', confirmed: true });
+  assert.deepEqual([stopped.status, (stopped.body as { message: string }).message], [200, 'Stopped 1 offer in the whole workspace. Prices stay.']);
   assert.equal((await call(operator, 'POST', api(id, 'stop'), { target, note: 'Synthetic kill switch', confirmed: true })).status, 409);
   const stoppedRows = (await get<ProductListView>(operator, api(id, 'products'))).rows;
   assert.ok(stoppedRows.length > 0 && stoppedRows.every((r) => r.enabled.label === 'Stopped'),
@@ -327,7 +328,8 @@ test('Р-69, Р-76, OQ-129: an inventory manager cannot stop; an operator stops;
   assert.equal((await call(pricingManager, 'POST', api(id, 'stops', stopId, 'resume'), { note: 'Pricing manager tries to resume', confirmed: true })).status, 403);
   const admin = await login('ADMIN', 'de');
   const resumed = await call(admin, 'POST', api(id, 'stops', stopId, 'resume'), { note: 'Geprüft, wir setzen fort', confirmed: true });
-  assert.deepEqual([resumed.status, (resumed.body as { message: string }).message], [200, 'Preisänderungen fortgesetzt.']);
+  // Шаг R7 (трек R): подтверждение называет точную область — сколько предложений и где — на языке запроса
+  assert.deepEqual([resumed.status, (resumed.body as { message: string }).message], [200, 'Das Repricing läuft wieder für 1 Angebot im gesamten Arbeitsbereich.']);
 
   // Находка 4: членство автора сверяется с пользователем токена — чужое членство не принимается ни хранилищем, ни БД
   const live = worlds.find((w) => w.id === id)!;

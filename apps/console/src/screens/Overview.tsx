@@ -3,6 +3,7 @@ import { useResource, worldPath } from '../api.ts';
 import { href, Load, useMessages } from '../components.tsx';
 import { rememberKey, useRemembered } from '../remember.ts';
 import { DayChart } from './ShadowHero.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Шаг 171 (#34, ярус 2; Р-254): Daily Overview — первый пункт меню; каждое число — ссылка в свою выборку с тем же числом.
@@ -50,7 +51,7 @@ export function OverviewView({ view, onPeriod }: { view: OverviewModel; onPeriod
     <section className="overview">
       <div className="overview-head">
         <div>
-          <h2>{m.ui.app.screens.overview}</h2>
+          <ScreenTitle>{m.ui.app.screens.overview}</ScreenTitle>
           <p className="subtitle">{m.ui.app.subtitles.overview}</p>
           <p className="overview-window muted small">
             {view.windowText}
@@ -116,6 +117,6 @@ export function OverviewScreen({ worldId }: { worldId: string }) {
   const m = useMessages();
   const [period, setPeriod] = useRemembered<OverviewPeriod>(rememberKey(worldId, 'overview.period'), '7d');
   // Смена периода — без скелета: прежние числа стоят, пока не пришли новые (шаг 187)
-  const [resource, retry] = useResource<OverviewModel>(`${worldPath(worldId, 'overview')}?period=${period}`, m.locale, { keepPrevious: true });
+  const [resource, retry] = useResource<OverviewModel>(`${worldPath(worldId, 'overview')}?period=${period}`, m.locale);
   return <Load shape="cards" resource={resource} retry={retry}>{(view) => <OverviewView view={view} onPeriod={setPeriod} />}</Load>;
 }

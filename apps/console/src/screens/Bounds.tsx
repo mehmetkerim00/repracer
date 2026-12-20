@@ -9,6 +9,7 @@ import { NO_OFFER_QUERY, OfferFilterFields, type OfferUiQuery } from './Products
 import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 import { takeHandover } from '../handover.ts';
 import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame, type TableScreen } from '../table-frame.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /** Шаг 149 (#27, скрин владельца): пустое значение поля — нейтральный прочерк, а не «no value»; почему пусто — подписью поля */
 const EMPTY = '–';
@@ -266,7 +267,7 @@ export function BoundsScreenView({ view, onChanged = () => undefined }: { view: 
       <p className="back"><a href={href(view.worldId, 'costs')}>{b.back}</a></p>
       {/* Шаг R1d (решение владельца 2026-12-15): пилюля распродажи — янтарная, исключение из правила «янтарный = нужно действие»:
           намеренный убыток должен быть заметен (шаг 102, Р-227). Тот же тон — у пилюли на Offers, в квитанции и в Protections */}
-      <h2>{b.pageTitle}{view.clearance.pill ? <> <Badge tone="warn">{view.clearance.pill}</Badge></> : null}</h2>
+      <ScreenTitle>{b.pageTitle}{view.clearance.pill ? <> <Badge tone="warn">{view.clearance.pill}</Badge></> : null}</ScreenTitle>
       {/* Шаг 188 (§3): налог — один раз; у США база цены («net (sales tax added at checkout)») повторяла налоговый режим */}
       <p className="subtitle">{view.unit.label} · {view.currency}, {view.taxRegime}</p>
       {/* Шаг 96 (аудит В20): из разбивки пола — сразу в правку границ с этим предложением */}
@@ -427,9 +428,9 @@ export function BoundsIndex({ worldId, preselect = null, focusEdit = false, refr
   const params = new URLSearchParams({ offset: String(query.offset), limit: String(query.limit), ...filter });
   /**
    * Шаг 174 (BUG-01): после применения правки или импорта список перечитывается сам; пока идёт чтение, экран держит прежние строки
-   * (`keepPrevious`) — форма правки с итогом задания не размонтируется
+   * (шаг R7: у всех экранов) — форма правки с итогом задания не размонтируется
    */
-  const [resource, retry] = useResource<BoundsIndexData>(`${worldPath(worldId, 'bounds')}?${params.toString()}`, m.locale, { keepPrevious: true });
+  const [resource, retry] = useResource<BoundsIndexData, OfferUiQuery>(`${worldPath(worldId, 'bounds')}?${params.toString()}`, m.locale, { with: offerQuery });
   useEffect(() => { if (refresh > 0) retry(); }, [refresh, retry]);
   /**
    * Шаг 177 (#39, уточнение Р-140): выбор переживает страницы и фильтры — только видимым; «Change this floor» со страницы предложения
@@ -443,8 +444,8 @@ export function BoundsIndex({ worldId, preselect = null, focusEdit = false, refr
     {/* Шаг 196.3 (D-01): развёрнутый вид — экрана; держится и при первой загрузке после возврата на экран */}
     <MaximizedScreen screen="costs" />
     <Load shape="table" resource={resource} retry={retry}>
-      {(view) => (
-        <BoundsSelection worldId={worldId} view={view} query={query} onQuery={setQuery} offerQuery={offerQuery}
+      {(view, { loaded, updating }) => (
+        <BoundsSelection worldId={worldId} view={view} loadedQuery={loaded} updating={updating} query={query} onQuery={setQuery} offerQuery={offerQuery}
           onOfferQuery={(q) => { setOfferQuery(q); setQuery({ ...query, offset: 0 }); }} search={search} onSearch={setSearch} filter={filter}
           selection={selection} onSelection={setSelection} review={review} onReview={setReview} focusEdit={focusEdit} refresh={refresh} onApplied={retry} />
       )}
@@ -453,13 +454,14 @@ export function BoundsIndex({ worldId, preselect = null, focusEdit = false, refr
   );
 }
 
-function BoundsSelection({ worldId, view, query, onQuery, offerQuery, onOfferQuery, search, onSearch, filter, selection, onSelection, review, onReview, focusEdit, refresh, onApplied }: {
-  worldId: string; view: BoundsIndexData; query: ListQuery; onQuery: (q: ListQuery) => void; offerQuery: OfferUiQuery; onOfferQuery: (q: OfferUiQuery) => void;
+function BoundsSelection({ worldId, view, loadedQuery, updating, query, onQuery, offerQuery, onOfferQuery, search, onSearch, filter, selection, onSelection, review, onReview, focusEdit, refresh, onApplied }: {
+  worldId: string; view: BoundsIndexData; loadedQuery: OfferUiQuery; updating: boolean; query: ListQuery; onQuery: (q: ListQuery) => void; offerQuery: OfferUiQuery; onOfferQuery: (q: OfferUiQuery) => void;
   search: string; onSearch: (q: string) => void; filter: Record<string, string>; selection: OfferSelection; onSelection: (s: OfferSelection) => void;
   review: ListQuery | null; onReview: (q: ListQuery | null) => void; focusEdit: boolean; refresh: number; onApplied: () => void;
 }) {
   const m = useMessages();
-  const filtered = Object.keys(filter).length > 0;
+  // Шаг R7: пустота и подписи — по фильтру показанных строк
+  const filtered = Object.keys(filterOfUi(loadedQuery)).length > 0;
   const summary = useSelectionSummary(worldId, selection, filter, view.items.map((i) => i.writeScopeId), review, refresh);
   const items = review ? summary?.review?.items ?? [] : view.items;
   const pick = view.canEdit ? {
@@ -488,7 +490,7 @@ function BoundsSelection({ worldId, view, query, onQuery, offerQuery, onOfferQue
         );
         // Шаг 189 (#27, пункт 17): строка выбора держится над таблицей, пока листаются её строки
         return view.canEdit && (view.page.total > 0 || filtered) ? (
-          <SelectionScope line={<SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={matching} storefronts={view.filters.storefronts}
+          <SelectionScope line={<SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={matching} updating={updating} storefronts={view.filters.storefronts}
             review={review !== null} onReview={(on) => onReview(on ? { offset: 0, limit: LIST_PAGE_DEFAULT } : null)} />}>{rows}</SelectionScope>
         ) : rows;
       })()}
@@ -502,10 +504,10 @@ function BoundsSelection({ worldId, view, query, onQuery, offerQuery, onOfferQue
 function BoundsDetail({ worldId, writeScopeId }: { worldId: string; writeScopeId: string }) {
   const m = useMessages();
   /**
-   * Шаг 187: после сохранения (себестоимость, распродажа) страница перечитывается и держит прежние данные (`keepPrevious`, как BUG-01 шага 174):
+   * Шаг 187: после сохранения (себестоимость, распродажа) страница перечитывается и держит прежние данные (как BUG-01 шага 174):
    * без этого перечитывание показывало скелет, карточка собиралась заново, и строка «Saved» пропадала раньше, чем её успевали прочесть
    */
-  const [resource, retry] = useResource<BoundsView>(worldPath(worldId, 'bounds', writeScopeId), m.locale, { keepPrevious: true });
+  const [resource, retry] = useResource<BoundsView>(worldPath(worldId, 'bounds', writeScopeId), m.locale);
   const missing = <NotFound title={m.ui.bounds.missingTitle} text={m.ui.bounds.missingText} back={m.ui.bounds.back} href={href(worldId, 'costs')} />;
   return <Load shape="cards" resource={resource} retry={retry} notFound={missing}>{(view) => <BoundsScreenView key={view.unit.writeScopeId} view={view} onChanged={retry} />}</Load>;
 }

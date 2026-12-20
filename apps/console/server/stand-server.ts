@@ -8,7 +8,7 @@ import { buildInfoFromEnv, ConfigError, createHeartbeat, secretFromEnv, type Bui
 import { fileURLToPath } from 'node:url';
 import {
   boundsDiffView, boundsProblemsText, boundsView, bulkJobsView, bulkJobView, can, holdsOwnerActions, canCancelBulkJob, catalogPageOf, catalogTotal, CHANNEL_PRICING_SHOWN, channelNotes, noteBlocksPricing, STRATEGY_SCOPE_EXAMPLES, onboardingView, complianceView, fingerprint, currentStrategies, IMPORT_KIND_LIST, importHistoryView, listQuery, LIST_PAGE_DEFAULT, MAX_SCOPES, OFFER_CHOICES, pageOf, parseListQuery, type ListQuery, discountCheckView, dangerousReport, decisionListView, decisionTrace, describe, expandBoundsEdit, LOCALES, messagesFor, parseBoundsEditRequest, parseFeedQuery, scopeById, unitOf,
-  parseStrategyDraft, planStop, priceFeed, productList, rejectedView, stopView, strategiesView, storefrontName,
+  parseStrategyDraft, planStop, priceFeed, productList, rejectedView, resumeDoneText, stopDoneText, stopView, strategiesView, storefrontName,
   type Locale, type Messages, type StandWorld, type StopTarget, type Viewer,
   productPage, clampOffset, feedPageQuery, stockView, stockDivergencesView, stockReturnsView, shadowView, liveRefusalText,
   FEED_MAX_DAYS, HOT_DECISIONS_DAYS, parsePeriod, periodPhrase, periodRange, SEARCH_FILTER_LIMIT, type Period,
@@ -1889,7 +1889,6 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       if (r.confirmed !== true) return fail(400, 'NOT_CONFIRMED', s.notConfirmed);
       const text = note(r.note);
       if (!text) return fail(400, 'NOTE_REQUIRED', s.noteRequired(NOTE_MIN, NOTE_MAX));
-      const plan = planStop(world, target, m);
       const result = await live.pipeline.stopPricing(ctx(target.kind === 'TENANT' ? null : target.channelAccountId), {
         scope: target.kind, channelAccountId: target.kind === 'TENANT' ? null : target.channelAccountId,
         marketplace: target.kind === 'STOREFRONT' ? target.marketplace : null, stoppedAt: live.clock.iso(), stoppedByMembershipId: viewer.membershipId,
@@ -1897,7 +1896,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       });
       if (result.status === 'FORBIDDEN') return fail(403, 'FORBIDDEN', s.forbidden);
       if (result.status === 'ALREADY_ACTIVE') return fail(409, 'ALREADY_STOPPED', s.alreadyStopped);
-      return ok({ message: s.stopped(plan.impact.text), stop: await stopScreen() });
+      return ok({ message: stopDoneText(world, target, m), stop: await stopScreen() });
     }
 
     if (screen === 'stops' && param !== null && parts[5] === 'resume') {
@@ -1915,7 +1914,7 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       if (result.status === 'MFA_REQUIRED') return fail(403, 'MFA_REQUIRED', s.mfaRequired);
       if (result.status === 'FORBIDDEN') return fail(403, 'FORBIDDEN', s.forbidden);
       if (result.status !== 'RELEASED') return fail(404, 'NOT_ACTIVE', s.notActive);
-      return ok({ message: s.resumed, stop: await stopScreen() });
+      return ok({ message: resumeDoneText(world, stop, m), stop: await stopScreen() });
     }
 
     // Системная остановка витрины [Р-51, Р-52]: ручное снятие — с заметкой

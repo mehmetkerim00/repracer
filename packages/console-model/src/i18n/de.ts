@@ -518,7 +518,9 @@ export const de: Messages = {
       gapsTitle: 'Gut zu wissen zu dieser Seite',
       /** Шаг 84: мини-показатели карточки рабочего пространства — подпись над числом */
       /** Шаг 85: кнопки выдвижной навигации на узких экранах — доступные имена */
-      menu: 'Menü', collapseNav: 'Menü einklappen', expandNav: 'Menü ausklappen', closeMenu: 'Menü schließen',
+      menu: 'Menü', collapseNav: 'Menü einklappen', expandNav: 'Menü ausklappen', closeMenu: 'Menü schließen', closeMessage: 'Meldung schließen',
+      /** Шаг R7: обновление экрана без скелета — у заголовка: идёт, затем время последнего ответа в поясе пространства */
+      updating: 'Wird aktualisiert…', updated: (time: string) => `Aktualisiert um ${time}`,
       /** Шаг 182 (#38): таблица во всю ширину окна и обратно — доступные имена кнопки в шапке таблицы */
       maximizeTable: 'Tabelle maximieren', restoreTable: 'Tabelle wiederherstellen',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
@@ -574,8 +576,6 @@ export const de: Messages = {
       },
     },
     server: {
-      stopped: (impact: string) => `Gestoppt. ${impact}.`,
-      resumed: 'Preisänderungen fortgesetzt.',
       released: 'Das Anhalten der Storefront wurde aufgehoben.',
       demoBusy: 'Die Demo vergibt gerade keine weiteren Gastzugänge — bitte in einer Minute erneut versuchen.',
       unauthenticated: 'Bitte zuerst anmelden.',
@@ -1956,6 +1956,7 @@ export const de: Messages = {
       assignVersion: 'Zuweisen', assigning: (name: string, version: number) => `„${name}“ Version ${version} ohne neue Version zuweisen`,
       assignConfirmText: 'Die gezeigte Version wird unverändert zugewiesen; es entsteht keine neue Version.',
       assigned: (version: number, offers: number) => `Version ${version} ${offers} ${offers === 1 ? 'Angebot' : 'Angeboten'} zugewiesen.`,
+      assignedDone: (name: string, n: number, storefronts: readonly string[]) => `„${name}“ ${n} ${n === 1 ? 'Angebot' : 'Angeboten'}${storefronts.length > 0 ? ` auf ${storefronts.join(', ')}` : ''} zugewiesen.`,
       unassign: 'Strategie entfernen', unassignTitle: (offer: string) => `Strategie von ${offer} entfernen?`,
       unassignText: 'Das Angebot behält seinen aktuellen Preis; bei ausgeschaltetem Repricing wird nichts berechnet. Die Version selbst bleibt.',
       unassigned: 'Strategie entfernt.',
@@ -2392,6 +2393,18 @@ export const de: Messages = {
       noRight: 'Ihre Rolle darf diese Seite ansehen, aber Preise weder stoppen noch fortsetzen.',
       tenantTitle: 'Gesamter Arbeitsbereich', sameCover: (n: number, labels: readonly string[]) => `Diese decken ${n === 1 ? 'dasselbe Angebot' : `dieselben ${n} Angebote`} ab: ${labels.join(', ')}.`, narrowerTitle: 'Nur ein Kanalkonto oder eine Storefront stoppen', accountsTitle: 'Kanalkonten', storefrontsTitle: 'Storefronts',
       impact: (prices: number, pending: number) => `Alle Preise von ${prices} ${prices === 1 ? 'Angebot' : 'Angeboten'} ändern sich nicht mehr${pending ? `; ${pending} ${pending === 1 ? 'wartende Übertragung wird' : 'wartende Übertragungen werden'} nicht gesendet` : ''}`,
+      done: {
+        where: { TENANT: (_label: string) => 'im gesamten Arbeitsbereich', CHANNEL_ACCOUNT: (label: string) => `im ${label}`, STOREFRONT: (label: string) => `auf ${label}` },
+        stopped: (n: number, where: string) => `${n} ${n === 1 ? 'Angebot' : 'Angebote'} ${where} gestoppt. Die Preise bleiben.`,
+        stoppedNone: (where: string) => `Der Stopp ${where} ist aktiv. Dort lief für kein Angebot das Repricing.`,
+        queued: (n: number) => ` ${n} ${n === 1 ? 'wartende Übertragung wird' : 'wartende Übertragungen werden'} nicht gesendet.`,
+        resumed: (n: number, where: string) => `Das Repricing läuft wieder für ${n} ${n === 1 ? 'Angebot' : 'Angebote'} ${where}.`,
+        resumedScope: (where: string) => `Das Repricing läuft ${where} wieder.`,
+        resumedNone: (where: string) => `Der Stopp ${where} ist aufgehoben. Dort läuft für kein Angebot das Repricing.`,
+        lifted: (where: string) => `Der Stopp ${where} ist aufgehoben, die Preise bleiben aber stehen.`,
+        stillStopped: (labels: readonly string[]) => ` Ein anderer Stopp gilt weiter für ${labels.join(', ')}.`,
+        halted: (labels: readonly string[]) => ` Preise, die dem Wettbewerb folgen, warten noch: Das System hat ${labels.join(', ')} angehalten.`,
+      },
       wholeTenant: 'den gesamten Arbeitsbereich', account: (channel: string) => `${channel}-Konto`, storefront: (_channel: string, storefront: string) => storefront,
       unknownMember: 'unbekanntes Mitglied', you: (role: string) => `${role} (Sie)`,
       releasedBy: (when: string, who: string, note: string) => `${when} von ${who}${note ? `: „${note}“` : ''}`,

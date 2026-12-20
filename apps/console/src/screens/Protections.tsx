@@ -6,6 +6,7 @@ import { PeriodPicker } from '../date-range.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
 import { DangerousScreen } from './Dangerous.tsx';
 import { RejectedScreen } from './Rejected.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 export type ProtectionsTab = 'people' | 'rules';
 
@@ -31,7 +32,7 @@ export function ProtectionsScreen({ worldId, tab, days, initialPeriod, floorShad
   useEffect(() => { setReason(null); }, [tab]);
   return (
     <section className="protections">
-      <h2>{m.ui.app.screens.protections}</h2>
+      <ScreenTitle>{m.ui.app.screens.protections}</ScreenTitle>
       <p className="subtitle">{m.ui.app.subtitles.protections}</p>
       <nav className="tabs" aria-label={m.ui.app.screens.protections}>
         <a href={href(worldId, 'protections', 'people')} className={tab === 'people' ? 'active' : ''} aria-current={tab === 'people' ? 'page' : undefined}>{p.people}</a>
@@ -41,11 +42,10 @@ export function ProtectionsScreen({ worldId, tab, days, initialPeriod, floorShad
         <PeriodPicker value={period} onChange={choosePeriod} />
         <ExportControl worldId={worldId} screen={tab === 'people' ? 'stopped-by-people' : 'prevented-by-rules'} query={exportQuery(period, { reason })} />
       </div>
-      {/* ключ — период: смена периода начинает списки с первой страницы */}
-      {tab === 'people' ? <RejectedScreen key={periodSearch(period)} worldId={worldId} only="STOP" period={period} reason={reason} onReason={setReason} /> : (
+      {tab === 'people' ? <RejectedScreen worldId={worldId} only="STOP" period={period} reason={reason} onReason={setReason} /> : (
         <>
-          <DangerousScreen key={`d-${periodSearch(period)}`} worldId={worldId} period={period} floorShadowOnly={floorShadowOnly} />
-          <RejectedScreen key={`r-${periodSearch(period)}`} worldId={worldId} only="RULES" period={period} reason={reason} onReason={setReason} />
+          <DangerousScreen worldId={worldId} period={period} floorShadowOnly={floorShadowOnly} />
+          <RejectedScreen worldId={worldId} only="RULES" period={period} reason={reason} onReason={setReason} />
         </>
       )}
     </section>

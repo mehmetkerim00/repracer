@@ -308,6 +308,8 @@ export interface StrategyPreviewView {
   sample: { shown: number; total: number; text: string | null };
   /** Показано строк из скольких посчитанных [OQ-201]: итоги и запрет сохранения — по всем, на экране — первые */
   shown: { rows: number; of: number };
+  /** Шаг R7: витрины всех посчитанных предложений — для подтверждения назначения с точной областью */
+  storefronts: string[];
   gaps: Gap[];
 }
 
@@ -437,6 +439,7 @@ export function strategyPreviewView(world: StandWorld, draft: StrategyDraft, pre
   return {
     worldId: world.id, draft: { title: draft.name === label.label ? draft.name : `${draft.name} · ${label.label}`, detail: label.detail }, rows: rows.slice(0, shownRows), summary, saveBlocked,
     shown: { rows: Math.min(rows.length, shownRows), of: rows.length },
+    storefronts: [...new Set(rows.map((r) => r.unit.storefront.full))],
     sample: { shown: previews.length, total, text: total > previews.length ? t.sample(previews.length, total) : null },
     headline: t.headline(summary), previewToken: previewToken(draft, previews, world),
     gaps: [gap(m, 'PREVIEW_LAST_SNAPSHOT'), gap(m, 'PREVIEW_CURRENT_BOUNDS')],

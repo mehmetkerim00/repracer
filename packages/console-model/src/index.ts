@@ -11,7 +11,7 @@ export { decisionItems, decisionListView, type DecisionListView, decisionTrace, 
 export { rejectedView, type RejectedItem, type RejectedKind, type RejectedView } from './rejected.ts';
 export { decisionStatus, PRICE_STATUS_TONE, type PriceStatus } from './statuses.ts';
 export { boundsView, costInScopeCurrency, effectiveFloor, priceBreakdown, type BoundsView, type EffectiveFloor, type MoneyLine, type PriceBreakdown } from './bounds.ts';
-export { planStop, statusStops, stopView, type AuditCard, type DistrustCard, type HaltCard, type StopKindRow, type StopCard, type StopImpact, type StopPlan, type StopTarget, type StopView, type TargetCard } from './stop.ts';
+export { planStop, resumeDoneText, statusStops, stopDoneText, stopView, type AuditCard, type DistrustCard, type HaltCard, type StopKindRow, type StopCard, type StopImpact, type StopPlan, type StopTarget, type StopView, type TargetCard } from './stop.ts';
 export { accountLabel, activeStrategyChoices, assignedByDefaultRule, CHANNEL_PRICING_SHOWN, currentStrategies, fingerprint, parseStrategyDraft, unmetText, previewToken, STRATEGY_PREVIEW_ROWS_SHOWN, STRATEGY_SCOPE_EXAMPLES, strategiesView, strategyPreviewView, type DraftProblem, type PreviewRow, type StrategyDraft, type StrategyListItem, type StrategyListView, type StrategyScopeItem, type StrategyPreviewView } from './strategies.ts';
 export { boundsDiffView, orderedPlanRows, boundsPlanToken, boundsProblemsText, PROBLEM_OFFERS_SHOWN, DIFF_ROWS_SHOWN, expandBoundsEdit, MAX_SCOPES, parseAmountInput, parseBoundsEditRequest, parsePercentInput, type BoundAdjust, type BoundsDiffView, type BoundsEditRequest, type BoundsRequestProblem, type DiffFlag, type DiffRow } from './bounds-edit.ts';
 export { OFFER_CHOICES } from './compliance.ts';

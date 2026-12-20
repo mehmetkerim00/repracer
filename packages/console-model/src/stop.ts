@@ -368,6 +368,42 @@ export function auditCards(world: StandWorld, audit: readonly ConsoleAuditRow[],
     }));
 }
 
+const targetOf = (s: ConsoleStop): StopTarget => (s.scope === 'TENANT' ? { kind: 'TENANT' }
+  : s.scope === 'CHANNEL_ACCOUNT' ? { kind: 'CHANNEL_ACCOUNT', channelAccountId: s.channelAccountId! }
+  : { kind: 'STOREFRONT', channelAccountId: s.channelAccountId!, marketplace: s.marketplace! });
+const whereOf = (world: StandWorld, target: StopTarget, m: Messages) => m.ui.stop.done.where[target.kind](targetLabel(world, target, m));
+
+/** Шаг R7 (трек R): подтверждение остановки — сколько предложений и где; цены стоят, ждавшие записи не уходят */
+export function stopDoneText(world: StandWorld, target: StopTarget, m: Messages): string {
+  const t = m.ui.stop.done;
+  const impact = impactFor(world, target, m);
+  const where = whereOf(world, target, m);
+  return (impact.prices === 0 ? t.stoppedNone(where) : t.stopped(impact.prices, where)) + (impact.pendingWritesDropped > 0 ? t.queued(impact.pendingWritesDropped) : '');
+}
+
+/**
+ * Шаг R7 (трек R): подтверждение снятия — честное и при перекрытии: более широкая остановка (или недоверие каналу) продолжает держать цены,
+ * более узкая держит свою витрину, системная — цены, следующие за конкурентами. Число предложений — только когда их не держит ничто другое
+ */
+export function resumeDoneText(world: StandWorld, stop: ConsoleStop, m: Messages): string {
+  const t = m.ui.stop.done;
+  const target = targetOf(stop);
+  const where = whereOf(world, target, m);
+  const at = (x: { channelAccountId: string; marketplace: string | null }): StopTarget => (x.marketplace === null ? { kind: 'CHANNEL_ACCOUNT', channelAccountId: x.channelAccountId }
+    : { kind: 'STOREFRONT', channelAccountId: x.channelAccountId, marketplace: x.marketplace });
+  const holds = (outer: StopTarget, inner: StopTarget): boolean => outer.kind === 'TENANT' || (inner.kind !== 'TENANT' && outer.channelAccountId === inner.channelAccountId
+    && (outer.kind === 'CHANNEL_ACCOUNT' || (inner.kind === 'STOREFRONT' && inner.marketplace === outer.marketplace)));
+  const labels = (targets: readonly StopTarget[]) => [...new Set(targets.map((x) => targetLabel(world, x, m)))];
+  const others = [...world.state.stops.filter((s) => s.releasedAt === null && s.stopId !== stop.stopId).map(targetOf), ...world.state.distrusts.filter((d) => d.releasedAt === null).map(at)];
+  const wider = others.filter((x) => holds(x, target));
+  if (wider.length > 0) return t.lifted(where) + t.stillStopped(labels(wider));
+  const narrower = others.filter((x) => holds(target, x));
+  const halts = world.state.halts.filter((h) => h.releasedAt === null).map(at).filter((x) => holds(target, x) || holds(x, target));
+  const prices = impactFor(world, target, m).prices;
+  const head = prices === 0 ? t.resumedNone(where) : narrower.length + halts.length > 0 ? t.resumedScope(where) : t.resumed(prices, where);
+  return head + (narrower.length > 0 ? t.stillStopped(labels(narrower)) : '') + (halts.length > 0 ? t.halted(labels(halts)) : '');
+}
+
 export function planStop(world: StandWorld, target: StopTarget, m: Messages): StopPlan {
   const impact = impactFor(world, target, m);
   const label = targetLabel(world, target, m);

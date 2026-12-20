@@ -4,11 +4,12 @@ import { DECISION_CAUSES, FEED_MAX_DAYS, FEED_STATUS_GROUPS, LIST_PAGE_DEFAULT, 
 import { useResource, worldPath } from '../api.ts';
 import { DecisionsView } from './Decisions.tsx';
 import { UnchangedHint } from './Unchanged.tsx';
-import { Badge, commonZone, Gaps, Help, href, Load, OfferPicker, Pager, ReasonLine, UnitName, useMessages, When, WhenHead } from '../components.tsx';
+import { Badge, commonZone, Gaps, Help, href, Load, OfferPicker, Pager, PageText, ReasonLine, UnitName, useMessages, When, WhenHead, usePageTop } from '../components.tsx';
 import { Field } from '../forms.tsx';
 import { PeriodPicker } from '../date-range.tsx';
 import { ExportControl, exportQuery } from '../export.tsx';
 import { ColHead, EmptyInFrame, MaximizedScreen, TableFrame } from '../table-frame.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Шаг 95 [Р-217]: Price changes — единственный журнал цен. «Kind» выбирает, что в нём: записи в канал (как было) или все решения —
@@ -49,12 +50,15 @@ export function feedPath(worldId: string, q: FeedQuery): string {
 const FEED_COUNT_ORDER = [['SHADOW_HELD', 'shadowHeld'], ['APPLIED', 'applied'], ['IN_FLIGHT', 'inFlight'], ['NOT_SENT', 'notSent'], ['SUPERSEDED', 'superseded']] as const;
 
 /** Таблица ленты, выгрузка и страницы. Шаг 96 (Б17): строка ведёт на квитанцию решения целиком, а не только ссылкой в конце */
-export function FeedScreenView({ view, onQuery, query = {} }: { view: PriceFeedView; onQuery?: (q: FeedQuery) => void; query?: FeedQuery }) {
+export function FeedScreenView({ view, onQuery, query = {}, loaded = query }: { view: PriceFeedView; onQuery?: (q: FeedQuery) => void; query?: FeedQuery;
+  /** Шаг R7: с чем запрошены показанные данные — период в подписи чисел; `query` — нынешний выбор, по нему кнопки и страницы */
+  loaded?: FeedQuery }) {
   const m = useMessages();
   const f = m.ui.feed;
   const c = f.columns;
   const q = view.query;
-  const current: FeedQuery = { ...query, ...(q.writeScopeId ? { writeScopeId: q.writeScopeId } : {}), ...(q.status ? { status: q.status } : {}), limit: q.limit };
+  const current: FeedQuery = { ...query, limit: q.limit };
+  const pager = usePageTop(view.page.from);
   const zone = commonZone(view.items.map((i) => i.at));
   /**
    * Шаг 84: одинаковая причина у многих строк (у тени — «Not sent: this channel account is in shadow mode…») — один раз строкой при полосе
@@ -80,10 +84,10 @@ export function FeedScreenView({ view, onQuery, query = {} }: { view: PriceFeedV
         // Шаг 104 [Р-229]: выгрузка — кнопкой «Export» в ряду фильтров (прежняя «All N entries as a file» заменена)
         // Шаг 145 (аудит UX, 1.2): у чисел — период и что они считают; число группы — фильтр ровно этой группы
         // Шаг 182 (#38): шапка таблицы — на экране, таблица разворачивается
-        <TableFrame screen="feed" table="feed" lead={onQuery ? <span className="feed-counts">{f.countsLead(periodPhrase(query.period ?? { preset: '7d' }, m))}{' '}
+        <TableFrame screen="feed" table="feed" lead={onQuery ? <span className="feed-counts">{f.countsLead(periodPhrase(loaded.period ?? { preset: '7d' }, m))}{' '}
             {FEED_COUNT_ORDER.filter(([group, key]) => group !== 'SHADOW_HELD' || view.counts[key] > 0).map(([group, key]) => (
-              <button key={group} type="button" className={`reason-filter${q.status === group ? ' on' : ''}`} aria-pressed={q.status === group}
-                onClick={() => onQuery({ ...current, status: q.status === group ? undefined : group, offset: 0 })}>{f.statusGroups[group]} <span className="count">{view.counts[key]}</span></button>
+              <button key={group} type="button" className={`reason-filter${query.status === group ? ' on' : ''}`} aria-pressed={query.status === group}
+                onClick={() => onQuery({ ...current, status: query.status === group ? undefined : group, offset: 0 })}>{f.statusGroups[group]} <span className="count">{view.counts[key]}</span></button>
             ))}</span> : <span>{f.counts(view.counts)}</span>}
           notes={shared.filter((text) => !shadowShared.has(text)).map((text) => <span key={text} className="head-note">{text}</span>)}>
           <table className="feed dense sticky-end cardify clickable-rows">
@@ -110,12 +114,12 @@ export function FeedScreenView({ view, onQuery, query = {} }: { view: PriceFeedV
           </table>
         </TableFrame>
       )}
-      {view.page.total === 0 ? null : <div className="buttons">
-        <span className="small muted">{view.page.text}</span>
+      {view.page.total === 0 ? null : <div className="buttons" ref={pager.ref}>
+        <PageText text={view.page.text} />
         {onQuery ? (
           <>
-            <button type="button" disabled={!view.page.hasPrevious} onClick={() => onQuery({ ...current, offset: Math.max(0, q.offset - q.limit) })}>{f.previous}</button>
-            <button type="button" disabled={!view.page.hasNext} onClick={() => onQuery({ ...current, offset: q.offset + q.limit })}>{f.next}</button>
+            <button type="button" disabled={!view.page.hasPrevious} onClick={() => { pager.ask(); onQuery({ ...current, offset: Math.max(0, q.offset - q.limit) }); }}>{f.previous}</button>
+            <button type="button" disabled={!view.page.hasNext} onClick={() => { pager.ask(); onQuery({ ...current, offset: q.offset + q.limit }); }}>{f.next}</button>
           </>
         ) : null}
       </div>}
@@ -134,7 +138,7 @@ export function FeedScreen({ worldId, kind, initialStatus, initialPeriod, initia
   const onKind = (next: FeedKind) => { window.location.hash = next === 'decisions' ? href(worldId, 'feed', 'decisions') : href(worldId, 'feed'); };
   return (
     <section>
-      <h2>{f.pageTitle}</h2>
+      <ScreenTitle>{f.pageTitle}</ScreenTitle>
       <p className="subtitle">{m.ui.app.subtitles.feed}</p>
       {kind === 'decisions'
         ? <DecisionJournal worldId={worldId} onKind={onKind} period={period} onPeriod={setPeriod} search={search} onSearch={setSearch} initialCause={initialCause} />
@@ -158,7 +162,7 @@ function WriteJournal({ worldId, onKind, period, onPeriod, search, onSearch, ini
   const [query, setQuery] = useRemembered<FeedQuery>(rememberKey(worldId, 'feed.writes'), {}, initialStatus ? { status: initialStatus } : undefined);
   const [pickerCount, setPickerCount] = useState<string | null>(null);
   const full: FeedQuery = { ...query, period, ...(search ? { q: search } : {}) };
-  const [resource, retry] = useResource<PriceFeedView>(feedPath(worldId, full), m.locale);
+  const [resource, retry] = useResource<PriceFeedView, FeedQuery>(feedPath(worldId, full), m.locale, { with: full });
   const change = (patch: Partial<FeedQuery>) => {
     const next: FeedQuery = { ...query, ...patch, offset: 0 };
     for (const key of Object.keys(patch) as Array<keyof FeedQuery>) if (patch[key] === undefined) delete next[key];
@@ -182,7 +186,7 @@ function WriteJournal({ worldId, onKind, period, onPeriod, search, onSearch, ini
         {/* Шаг 104 [Р-229]: что видишь — то и выгружаешь: те же период, предложение, статус и поиск */}
         <ExportControl worldId={worldId} screen="price-changes" query={exportQuery(period, { writeScopeId: query.writeScopeId, status: query.status, q: search })} />
       </div>
-      <Load shape="table" resource={resource} retry={retry}>{(view) => <FeedScreenView view={view} onQuery={setQuery} query={full} />}</Load>
+      <Load shape="table" resource={resource} retry={retry}>{(view, { loaded }) => <FeedScreenView view={view} onQuery={setQuery} query={full} loaded={loaded} />}</Load>
     </>
   );
 }

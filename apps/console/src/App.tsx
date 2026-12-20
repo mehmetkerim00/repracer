@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ATTENTION_FILTERS, can, DECISION_CAUSES, type DecisionCause, LOCALES, messagesFor, parsePeriod, workspaceStatusRow, type AttentionFilter, type Locale, type MemberRole, type Period, type StatusLineView, type Tone } from '@repracer/console-model';
 import type { SessionView, StandToken, WorldSummary } from './api-types.ts';
-import { REQUEST_TIMEOUT_MS, requestJson, setAccessToken, useResource, worldPath, type Resource } from './api.ts';
+import { readyResource, REQUEST_TIMEOUT_MS, requestJson, setAccessToken, useResource, worldPath, type Resource } from './api.ts';
 import { Badge, ErrorBox, errorText, href, Intro, Load, MarketContext, MessagesContext, NotFound, noteNavigation, SectionAnchor, useMessages, WORKSPACES_HREF } from './components.tsx';
 import { BrandMark, Icon, Octicon } from './icons.tsx';
 import { applyTheme, storedTheme, systemDark, type ThemeChoice } from './theme.ts';
 import { ZoneContext } from './date-range.tsx';
 import { StatusLine } from './status-line.tsx';
 import { ExportContext } from './export.tsx';
+import { Toasts } from './toast.tsx';
 import { BoundsScreen } from './screens/Bounds.tsx';
 import { CompetitionScreen } from './screens/Competition.tsx';
 import { UnchangedScreen } from './screens/Unchanged.tsx';
@@ -415,6 +416,8 @@ function WorldScreen({ route, worlds }: { route: Route & { worldId: string }; wo
         : <NotFound title={m.ui.app.notFoundTitle} text={m.ui.app.screenNotFound} back={m.ui.app.screens.channels} href={href(world.id, 'channels')} />}
       </div>
       </div>
+      {/* Шаг R7: подтверждения действий; своя область у каждого пространства */}
+      <Toasts key={world.id} />
       </ExportContext.Provider>
       </ZoneContext.Provider>
     </MessagesContext.Provider>
@@ -529,7 +532,7 @@ export function App() {
     const onChange = (e: HashChangeEvent) => {
       const next = parseHash(window.location.hash);
       const fromHash = e.oldURL ? new URL(e.oldURL).hash : '';
-      noteNavigation(parseHash(fromHash), fromHash, next);
+      noteNavigation(parseHash(fromHash), fromHash, next, window.location.hash);
       setRoute(next);
     };
     window.addEventListener('hashchange', onChange);
@@ -537,7 +540,7 @@ export function App() {
   }, []);
 
   const apply = useCallback((p: Promise<SessionView>) => {
-    p.then((s) => { setSession({ state: 'ready', data: s }); setLocale(s.locale); }, (error: unknown) => setSession({ state: 'error', error }));
+    p.then((s) => { setSession(readyResource(s)); setLocale(s.locale); }, (error: unknown) => setSession({ state: 'error', error }));
   }, []);
   const loadSession = useCallback(() => apply(requestJson<SessionView>('/api/session')), [apply]);
   useEffect(loadSession, [loadSession]);
@@ -583,7 +586,7 @@ export function App() {
     try {
       const { accessToken } = await requestJson<StandToken>('/api/demo/guest', { method: 'POST', body: {}, locale });
       setAccessToken(accessToken);
-      setSession({ state: 'ready', data: await requestJson<SessionView>('/api/session', { locale }) });
+      setSession(readyResource(await requestJson<SessionView>('/api/session', { locale })));
     } catch (error) {
       setLoginError(errorText(error, m));
     } finally {
@@ -597,7 +600,7 @@ export function App() {
     try {
       const { accessToken } = await requestJson<StandToken>('/api/stand-issuer/token', { method: 'POST', body: { role }, locale });
       setAccessToken(accessToken);
-      setSession({ state: 'ready', data: await requestJson<SessionView>('/api/session', { locale }) });
+      setSession(readyResource(await requestJson<SessionView>('/api/session', { locale })));
     } catch (error) {
       setLoginError(errorText(error, m));
     } finally {

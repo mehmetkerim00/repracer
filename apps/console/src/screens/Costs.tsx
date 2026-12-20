@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { ImportKind } from '@repracer/console-model';
 import type { BoundsIndexView } from '../api-types.ts';
 import { useResource, worldPath } from '../api.ts';
-import { Load, SectionAnchor, useMessages, useOpenBlocks } from '../components.tsx';
+import { Load, SectionAnchor, useMessages, useOpenBlocks, jumpTo } from '../components.tsx';
 import { BoundsIndex } from './Bounds.tsx';
 import { ImportPanel } from './Imports.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Шаг 95 [Р-217]: Costs & floors — прежние Bounds и Unit cost import одним экраном: сверху границы всех предложений (с массовой
@@ -21,7 +22,7 @@ export function CostsScreen({ worldId, section, target = null }: { worldId: stri
   const go = (id: string) => {
     const block = document.getElementById(`${id}-section`);
     if (block instanceof HTMLDetailsElement) block.open = true;
-    document.getElementById(id)?.scrollIntoView({ block: 'start' });
+    jumpTo(document.getElementById(id));
   };
   // Шаг 174 (BUG-01): импорт себестоимости или границ применён — список границ того же экрана перечитывается сам
   const [refresh, setRefresh] = useState(0);
@@ -39,7 +40,7 @@ export function CostsScreen({ worldId, section, target = null }: { worldId: stri
   );
   return (
     <section className="costs">
-      <h2>{m.ui.app.screens.costs}</h2>
+      <ScreenTitle>{m.ui.app.screens.costs}</ScreenTitle>
       <p className="subtitle">{m.ui.app.subtitles.costs}</p>
       <p className="page-actions">
         {offers ? <button type="button" className="primary" onClick={() => go('bounds-edit')}>{m.ui.costs.bulkEditAction}</button> : null}

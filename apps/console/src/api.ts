@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '@repracer/console-model';
 import type { ApiErrorBody } from './api-types.ts';
 
@@ -50,10 +50,17 @@ export function setApiOrigin(origin: string): void {
   apiOrigin = origin;
 }
 
-export type Resource<T> =
+/**
+ * `loaded` — с чем данные запрошены (`with`: период, фильтр), `at` — когда пришли, `updating` — на экране прежние данные, новые в пути (шаг R7):
+ * подписи данных («за последние 24 часа») берут `loaded`, а не выбор на экране, который уже новый
+ */
+export type Resource<T, P = undefined> =
   | { state: 'loading'; startedAt: number }
-  | { state: 'ready'; data: T }
+  | { state: 'ready'; data: T; loaded: P; at: number; updating: boolean }
   | { state: 'error'; error: unknown };
+
+/** Готовые данные, пришедшие не через `useResource` (сессия) */
+export const readyResource = <T,>(data: T): Resource<T> => ({ state: 'ready', data, loaded: undefined, at: Date.now(), updating: false });
 
 const withLocale = (path: string, locale?: Locale) => (locale ? `${path}${path.includes('?') ? '&' : '?'}locale=${locale}` : path);
 
@@ -117,23 +124,67 @@ export async function requestJson<T>(path: string, init: { method?: 'GET' | 'POS
 }
 
 /**
- * `keepPrevious` (шаг 139, BUG-01): пока грузится новый адрес (следующая страница, другой период), экран показывает прежние данные, а не
- * скелет — иначе экран собирается заново: свёрнутые блоки и прокрутка сбрасываются при каждом «Older →». Первая загрузка и ошибка — как
- * прежде
+ * Шаг R7 (спека «R7 Движение»): обновления экрана, идущие без скелета, и время последнего ответа — для строки у заголовка (`RefreshStamp`).
+ * Запись — на каждый запрос экрана; уходит вместе с ним. Первая загрузка сюда не попадает: у неё скелет
  */
-export function useResource<T>(path: string, locale: Locale, options: { keepPrevious?: boolean } = {}): [Resource<T>, () => void] {
+const refreshes = new Map<object, { updating: boolean; at: number | null }>();
+const refreshListeners = new Set<() => void>();
+let refreshed: { updating: boolean; at: number | null } = { updating: false, at: null };
+function noteRefresh(key: object, entry: { updating: boolean; at: number | null } | null): void {
+  if (entry) refreshes.set(key, entry); else if (!refreshes.delete(key)) return;
+  const all = [...refreshes.values()];
+  const at = all.reduce<number | null>((max, x) => (x.at !== null && (max === null || x.at > max) ? x.at : max), null);
+  refreshed = { updating: all.some((x) => x.updating), at };
+  for (const l of refreshListeners) l();
+}
+export const refreshStore = {
+  subscribe: (l: () => void) => { refreshListeners.add(l); return () => { refreshListeners.delete(l); }; },
+  read: () => refreshed,
+};
+
+/**
+ * Скелет — только при первой загрузке (шаг R7; для части экранов — с шага 139, BUG-01): новый фильтр, период, страница и перечитывание после
+ * действия оставляют на экране прежние данные, пока не придут новые, — экран не собирается заново, свёрнутые блоки, прокрутка и фокус на месте.
+ * Другой предмет (адрес до «?» другой — другое предложение, другая квитанция) и другой язык — всегда со скелетом: чужие числа под новым
+ * адресом не показываются. Ошибка — как прежде: вместо данных, с повтором.
+ *
+ * `with` — выбор, с которым ушёл запрос: возвращается вместе с данными (`loaded`). `quiet` — не считать обновлением экрана (строка состояния)
+ */
+export function useResource<T, P = undefined>(path: string, locale: Locale, options: { with?: P; quiet?: boolean } = {}): [Resource<T, P>, () => void] {
   const [attempt, setAttempt] = useState(0);
-  const [resource, setResource] = useState<Resource<T>>(() => ({ state: 'loading', startedAt: Date.now() }));
-  const keepPrevious = options.keepPrevious === true;
+  const [resource, setResource] = useState<Resource<T, P>>(() => ({ state: 'loading', startedAt: Date.now() }));
+  // Чьи данные на экране: предмет и язык; null — данных нет (загрузка, ошибка)
+  const shown = useRef<string | null>(null);
+  const key = useRef<object>({}).current;
+  const asked = options.with as P;
+  const quiet = options.quiet === true;
   useEffect(() => {
     const cancel = new AbortController();
-    setResource((prev) => (keepPrevious && prev.state === 'ready' ? prev : { state: 'loading', startedAt: Date.now() }));
+    const subject = `${path.split('?')[0]}|${locale}`;
+    const keep = shown.current === subject;
+    if (!keep) shown.current = null;
+    setResource((prev) => (keep && prev.state === 'ready' ? { ...prev, updating: true } : { state: 'loading', startedAt: Date.now() }));
+    if (!quiet) noteRefresh(key, keep ? { updating: true, at: refreshes.get(key)?.at ?? null } : null);
     requestJson<T>(path, { signal: cancel.signal, locale }).then(
-      (data) => { if (!cancel.signal.aborted) setResource({ state: 'ready', data }); },
-      (error: unknown) => { if (!cancel.signal.aborted) setResource({ state: 'error', error }); },
+      (data) => {
+        if (cancel.signal.aborted) return;
+        const at = Date.now();
+        shown.current = subject;
+        setResource({ state: 'ready', data, loaded: asked, at, updating: false });
+        if (keep && !quiet) noteRefresh(key, { updating: false, at });
+      },
+      (error: unknown) => {
+        if (cancel.signal.aborted) return;
+        shown.current = null;
+        setResource({ state: 'error', error });
+        noteRefresh(key, null);
+      },
     );
     return () => cancel.abort();
-  }, [path, locale, attempt, keepPrevious]);
+    // `asked` меняется вместе с адресом: запрос уходит с тем выбором, с которым адрес собран
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, locale, attempt, quiet]);
+  useEffect(() => () => noteRefresh(key, null), [key]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return [resource, retry];
 }

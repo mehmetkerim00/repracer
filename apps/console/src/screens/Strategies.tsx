@@ -5,12 +5,14 @@ import type { BulkJobView } from '@repracer/console-model';
 import { JobProgress } from './Jobs.tsx';
 import { ImportPanel } from './Imports.tsx';
 import { ApiError, requestJson, useResource, worldPath } from '../api.ts';
-import { Badge, commonZone, ErrorBox, errorText, Gaps, Help, href, Load, Pager, ProductRef, ReasonLine, shortWhen, UnitName, useMessages, When, WhenHead } from '../components.tsx';
+import { showToast } from '../toast.tsx';
+import { Badge, commonZone, ErrorBox, errorText, Gaps, Help, href, Load, Pager, ProductRef, ReasonLine, shortWhen, UnitName, useMessages, When, WhenHead, jumpTo } from '../components.tsx';
 import { CheckField, Field, FieldGrid, FieldGroup, FormActions, RowCheck } from '../forms.tsx';
 import { BoundsIndexView } from './Bounds.tsx';
 import { NO_OFFER_QUERY, OfferFilterFields, type OfferUiQuery } from './Products.tsx';
 import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelectionSummary } from './Selection.tsx';
 import { takeHandover } from '../handover.ts';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Экран стратегий (шаги 21, 23): черновик или новая версия существующей стратегии → превью на выбранных офферах (движок и Gate на
@@ -164,7 +166,7 @@ export interface StrategyFilterInfo {
   catalogTotal: number;
 }
 
-export function StrategiesScreenView({ view, worldId, initialPreview = null, onChanged, offerQuery, onOfferQuery, pageQuery, onPage }: { view: StrategyListView & Partial<StrategyFilterInfo>; worldId: string;
+export function StrategiesScreenView({ view, updating = false, worldId, initialPreview = null, onChanged, offerQuery, onOfferQuery, pageQuery, onPage }: { view: StrategyListView & Partial<StrategyFilterInfo>; updating?: boolean; worldId: string;
   initialPreview?: StrategyPreviewView | null; onChanged?: () => void; offerQuery?: OfferUiQuery; onOfferQuery?: (q: OfferUiQuery) => void; pageQuery?: ListQuery; onPage?: (q: ListQuery) => void }) {
   const m = useMessages();
   const t = m.ui.strategies;
@@ -190,6 +192,8 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
   const [jobId, setJobId] = useState<string | null>(null);
   /** Шаг 174 (BUG-05): фраза запуска назначения — в карточке задания, пока оно идёт */
   const [started, setStarted] = useState<string | null>(null);
+  /** Шаг R7: точная область назначения — для подтверждения, когда задание завершится (превью к этому времени уже снято) */
+  const [assigned, setAssigned] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Шаг 78: список предложений стратегии раскрывается по ссылке «Show offers» — по умолчанию только сводка по витринам
@@ -230,6 +234,8 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
         : await requestJson<JobCreatedResponse>(worldPath(worldId, 'strategies'), {
           method: 'POST', body: { draft: draftOf(form), ...scopeSelection(), strategyId: form.strategyId, previewJobId, previewToken: preview.previewToken, confirmed: true }, locale: m.locale,
         });
+      // Превью заданий до шага R7 витрин не несёт — тогда без места, а не ошибкой
+      setAssigned(t.assignedDone(assigning ? assigning.name ?? assigning.label : form.name.trim(), preview.shown.of, preview.storefronts ?? []));
       setMessage(null); setStarted(r.message); setJobId(r.jobId); setPreview(null); setPreviewJobId(null); setConfirming(false); setBusy(false); setAssigning(null);
     } catch (e) {
       setConfirming(false); setBusy(false);
@@ -252,10 +258,10 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
 
   return (
     <section>
-      <h2>{t.pageTitle}</h2>
+      <ScreenTitle>{t.pageTitle}</ScreenTitle>
       <p className="subtitle">{m.ui.app.subtitles.strategies}</p>
       {/* Шаг 99 [Р-225]: назначение стратегий файлом — разделом этой страницы, меню не растёт */}
-      <p className="page-actions"><button type="button" onClick={() => document.getElementById('strategy-import')?.scrollIntoView({ block: 'start' })}>{t.importAction}</button></p>
+      <p className="page-actions"><button type="button" onClick={() => jumpTo(document.getElementById('strategy-import'))}>{t.importAction}</button></p>
       <h3>{t.inUse}</h3>
       {/* Задача D шага 34: новый тенант без стратегий и офферов видит объяснение, а не пустой список */}
       {view.strategies.length === 0 ? <p className="notice">{m.ui.onboarding.empty.strategies} <a href={href(view.worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : null}
@@ -404,7 +410,7 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
       ) : null}
       {view.matched !== null && view.matched !== undefined && !review ? <Help className="section-sub" text={m.ui.products.filters.matched(view.matched, view.catalogTotal ?? view.page.total)} /> : null}
       {/* Шаг 189 (#27, пункт 17): строка выбора держится над списком, пока листаются его строки */}
-      <SelectionScope line={<SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={view.matched ?? view.page.total} storefronts={view.filters?.storefronts ?? []}
+      <SelectionScope line={<SelectionBar summary={summary} selection={selection} onSelection={onSelection} filter={filter} matching={view.matched ?? view.page.total} updating={updating} storefronts={view.filters?.storefronts ?? []}
         review={review !== null} onReview={(on) => setReview(on ? { offset: 0, limit: LIST_PAGE_DEFAULT } : null)} disabled={busy} />}>
       {review ? (
         <>
@@ -460,7 +466,7 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
       <p className="field-caption">{t.saveHint}</p>
       </>}
       </FieldGroup>
-      {confirming && preview ? <SaveConfirm offers={preview.rows.length} busy={busy} assign={assigning !== null} onConfirm={() => void save()} onCancel={() => setConfirming(false)} /> : null}
+      {confirming && preview ? <SaveConfirm offers={preview.shown.of} busy={busy} assign={assigning !== null} onConfirm={() => void save()} onCancel={() => setConfirming(false)} /> : null}
       {removing ? (
         <div className="confirm" role="dialog" aria-modal="false" aria-labelledby="strategy-remove-title">
           <h3 id="strategy-remove-title">{t.unassignTitle(removing.unit.label)}</h3>
@@ -475,7 +481,7 @@ export function StrategiesScreenView({ view, worldId, initialPreview = null, onC
       {message ? <p className="notice" role="status">{message}</p> : null}
       {previewJobId ? <JobProgress worldId={worldId} jobId={previewJobId} onFinished={previewReady} /> : null}
       {/* Шаг 174 (BUG-01): назначение завершилось — список стратегий (число предложений, последнее изменение) перечитывается сам */}
-      {jobId ? <JobProgress worldId={worldId} jobId={jobId} started={started} onFinished={(job) => { if (job.status === 'SUCCEEDED') onChanged?.(); }} /> : null}
+      {jobId ? <JobProgress worldId={worldId} jobId={jobId} started={started} onFinished={(job) => { if (job.status !== 'SUCCEEDED') return; if (assigned) showToast(assigned); onChanged?.(); }} /> : null}
       {preview ? <PreviewTable view={preview} worldId={worldId} jobId={previewJobId} /> : null}
       <Gaps gaps={view.gaps} />
       <span id="strategy-import" />
@@ -491,10 +497,10 @@ export function StrategiesScreen({ worldId }: { worldId: string }) {
   const [offerQuery, setOfferQuery] = useState<OfferUiQuery>(NO_OFFER_QUERY);
   const params = new URLSearchParams({ offset: String(query.offset), limit: String(query.limit), ...filterOfUi(offerQuery) });
   // Шаг 174: перечитывание после назначения держит прежний список на экране — редактор с итогом задания не размонтируется
-  const [resource, retry] = useResource<StrategyListView & StrategyFilterInfo>(`${worldPath(worldId, 'strategies')}?${params.toString()}`, m.locale, { keepPrevious: true });
+  const [resource, retry] = useResource<StrategyListView & StrategyFilterInfo>(`${worldPath(worldId, 'strategies')}?${params.toString()}`, m.locale);
   return (
     <Load shape="cards" resource={resource} retry={retry}>
-      {(view) => <StrategiesScreenView view={view} worldId={worldId} onChanged={retry} offerQuery={offerQuery}
+      {(view, { updating }) => <StrategiesScreenView view={view} updating={updating} worldId={worldId} onChanged={retry} offerQuery={offerQuery}
         onOfferQuery={(q) => { setOfferQuery(q); setQuery({ ...query, offset: 0 }); }} pageQuery={query} onPage={setQuery} />}
     </Load>
   );

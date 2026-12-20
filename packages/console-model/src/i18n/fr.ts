@@ -544,7 +544,9 @@ export const fr: Messages = {
       gapsTitle: 'Bon à savoir sur cet écran',
       /** Шаг 84: мини-показатели карточки рабочего пространства — подпись над числом */
       /** Шаг 85: кнопки выдвижной навигации на узких экранах — доступные имена */
-      menu: 'Menu', collapseNav: 'Réduire le menu', expandNav: 'Déplier le menu', closeMenu: 'Fermer le menu',
+      menu: 'Menu', collapseNav: 'Réduire le menu', expandNav: 'Déplier le menu', closeMenu: 'Fermer le menu', closeMessage: 'Fermer le message',
+      /** Шаг R7: обновление экрана без скелета — у заголовка: идёт, затем время последнего ответа в поясе пространства */
+      updating: 'Mise à jour…', updated: (time: string) => `Mis à jour à ${time}`,
       /** Шаг 182 (#38): таблица во всю ширину окна и обратно — доступные имена кнопки в шапке таблицы */
       maximizeTable: 'Agrandir le tableau', restoreTable: 'Rétablir le tableau',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
@@ -600,8 +602,6 @@ export const fr: Messages = {
       },
     },
     server: {
-      stopped: (impact: string) => `Arrêté. ${impact}.`,
-      resumed: 'Tarification reprise.',
       released: 'La suspension du site a été levée.',
       demoBusy: 'La démo ne distribue plus de sessions invité pour le moment — merci de réessayer dans une minute.',
       unauthenticated: 'Connectez-vous d’abord.',
@@ -2015,6 +2015,7 @@ export const fr: Messages = {
       assignVersion: 'Attribuer', assigning: (name: string, version: number) => `Attribuer « ${name} » version ${version} sans nouvelle version`,
       assignConfirmText: 'La version affichée est attribuée telle quelle ; aucune nouvelle version n’est créée.',
       assigned: (version: number, offers: number) => `Version ${version} attribuée à ${offers} ${offers === 1 ? 'offre' : 'offres'}.`,
+      assignedDone: (name: string, n: number, storefronts: readonly string[]) => `« ${name} » attribuée à ${n} ${n === 1 ? 'offre' : 'offres'}${storefronts.length > 0 ? ` sur ${storefronts.join(', ')}` : ''}.`,
       unassign: 'Retirer la stratégie', unassignTitle: (offer: string) => `Retirer la stratégie de ${offer} ?`,
       unassignText: 'L’offre garde son prix actuel ; la tarification automatique étant désactivée, rien n’est calculé. La version elle-même est conservée.',
       unassigned: 'Stratégie retirée.',
@@ -2458,6 +2459,18 @@ export const fr: Messages = {
       noRight: 'Votre rôle peut consulter cet écran, mais pas arrêter ni reprendre la tarification.',
       tenantTitle: 'Tout l’espace de travail', sameCover: (n: number, labels: readonly string[]) => `Ceux-ci couvrent ${n === 1 ? 'la même offre' : `les mêmes ${n} offres`} : ${labels.join(', ')}.`, narrowerTitle: 'N’arrêter qu’un compte de canal ou un site', accountsTitle: 'Comptes des canaux', storefrontsTitle: 'Sites',
       impact: (prices: number, pending: number) => `Tous les prix de ${prices} ${prices === 1 ? 'offre' : 'offres'} cessent de changer${pending ? ` ; ${pending} ${pending === 1 ? 'mise à jour de prix en attente n’est pas envoyée' : 'mises à jour de prix en attente ne sont pas envoyées'}` : ''}`,
+      done: {
+        where: { TENANT: (_label: string) => 'dans tout l’espace de travail', CHANNEL_ACCOUNT: (label: string) => `dans le ${label}`, STOREFRONT: (label: string) => `sur ${label}` },
+        stopped: (n: number, where: string) => `${n === 1 ? '1 offre arrêtée' : `${n} offres arrêtées`} ${where}. Les prix restent.`,
+        stoppedNone: (where: string) => `L’arrêt ${where} est actif. Aucune offre n’y avait de prix automatiques.`,
+        queued: (n: number) => ` ${n} ${n === 1 ? 'mise à jour de prix en attente n’est pas envoyée' : 'mises à jour de prix en attente ne sont pas envoyées'}.`,
+        resumed: (n: number, where: string) => `Les prix automatiques fonctionnent à nouveau pour ${n} ${n === 1 ? 'offre' : 'offres'} ${where}.`,
+        resumedScope: (where: string) => `Les prix automatiques fonctionnent à nouveau ${where}.`,
+        resumedNone: (where: string) => `L’arrêt ${where} est levé. Aucune offre n’y a de prix automatiques.`,
+        lifted: (where: string) => `L’arrêt ${where} est levé, mais les prix restent.`,
+        stillStopped: (labels: readonly string[]) => ` Toujours arrêté : ${labels.join(', ')}.`,
+        halted: (labels: readonly string[]) => ` Les prix qui suivent la concurrence attendent encore : le système a suspendu ${labels.join(', ')}.`,
+      },
       wholeTenant: 'tout l’espace de travail', account: (channel: string) => `compte ${channel}`, storefront: (_channel: string, storefront: string) => storefront,
       unknownMember: 'membre inconnu', you: (role: string) => `${role} (vous)`,
       releasedBy: (when: string, who: string, note: string) => `${when} par ${who}${note ? ` : « ${note} »` : ''}`,

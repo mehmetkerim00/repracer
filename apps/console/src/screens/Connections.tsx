@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { zoneName, type ConnectionAccountView, type ConnectionsView, type Locale } from '@repracer/console-model';
 import { requestJson, useResource, worldPath } from '../api.ts';
 import { Badge, ErrorBox, errorText, href, Intro, Load, MarketContext, useMessages, useOpenBlocks } from '../components.tsx';
@@ -41,8 +41,9 @@ export function ConnectionsScreen({ worldId, embedded = false }: { worldId: stri
       .catch((e: unknown) => setError(errorText(e, m)));
   return (
     <Load shape="cards" resource={view} retry={retry}>
-      {(v) => (
-        <>
+      {(v, { at }) => (
+        // Шаг R7: ответ перечитан без скелета; формы строк (набранное подтверждение, выбор) после действия начинаются заново, как прежде
+        <Fragment key={at}>
           {/* Заголовок страницы — над карточками, как на остальных экранах */}
           {embedded ? <h3>{v.title}</h3> : <h2>{v.title}</h2>}
           <Intro text={v.intro} />
@@ -117,7 +118,7 @@ export function ConnectionsScreen({ worldId, embedded = false }: { worldId: stri
           {/* Как мы храним доступ — пояснением в рамке, а не строкой на фоне страницы */}
           {v.accounts.length > 0 ? <p className="notice">{v.tokenNote}</p> : null}
           <AccountSettings worldId={worldId} />
-        </>
+        </Fragment>
       )}
     </Load>
   );

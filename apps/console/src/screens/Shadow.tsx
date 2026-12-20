@@ -6,6 +6,7 @@ import { PeriodPicker } from '../date-range.tsx';
 import { Field, FormActions } from '../forms.tsx';
 import { NextStepCard } from './Onboarding.tsx';
 import { ShadowHero } from './ShadowHero.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Р-169…Р-171 (шаг 41): экран «Теневой режим». Канал подключён, движок работает целиком, в канал не уходит ничего.
@@ -55,7 +56,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
   // Шаг 96 (II): период — пресет или свой диапазон дат в поясе пространства
   const [period, setPeriod] = useState<Period>({ preset: '7d' });
   // Шаг 139 (BUG-01): «Older →» и смена периода не собирают экран заново — прежние данные видны, пока грузятся новые
-  const [view, retry] = useResource<ShadowView>(`${worldPath(worldId, 'shadow')}?offset=${query.offset}&limit=${query.limit}&${periodSearch(period)}`, m.locale, { keepPrevious: true });
+  const [view, retry] = useResource<ShadowView>(`${worldPath(worldId, 'shadow')}?offset=${query.offset}&limit=${query.limit}&${periodSearch(period)}`, m.locale);
   // Шаг 139 (BUG-01): раскрытие блоков — предпочтение зрителя: переживает листание и возврат с квитанции
   const blocks = useOpenBlocks('shadow');
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +85,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
       {(v) => (
         <>
           {/* Заголовок страницы — над карточками, как на остальных экранах */}
-          <h2>{m.ui.shadow.title}{v.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}</h2>
+          <ScreenTitle>{m.ui.shadow.title}{v.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}</ScreenTitle>
           {/* Вступление говорит «канал подключён» — без аккаунта оно было бы неправдой; пустое состояние ниже объясняет экран само */}
           {v.accounts.length === 0 ? <p className="subtitle">{m.ui.app.subtitles.shadow}</p> : <Intro text={v.intro} />}
           {/* Шаг 79: без аккаунта канала тени нечего показать — пустое состояние с путём, а не таблица без строк */}
@@ -144,7 +145,7 @@ export function ShadowScreen({ worldId, focus = null }: { worldId: string; focus
           {(() => {
             const periods = (
               <div className="stats-period">
-                <PeriodPicker value={period} onChange={(p) => { setPeriod(p); setQuery({ ...query, offset: 0 }); }} />
+                <PeriodPicker deep value={period} onChange={(p) => { setPeriod(p); setQuery({ ...query, offset: 0 }); }} />
                 {v.clipped ? <span className="filters-count">{m.ui.period.clipped(30)}</span> : null}
               </div>
             );

@@ -3,6 +3,7 @@ import { BUYBOX_SHARE_KEEP_DAYS, periodSearch, type CompetitionView, type Compet
 import { useResource, worldPath } from '../api.ts';
 import { Badge, href, Load, NotFound, SellerName, useMessages } from '../components.tsx';
 import { PeriodPicker } from '../date-range.tsx';
+import { ScreenTitle } from '../refresh.tsx';
 
 /**
  * Шаг 97 [Р-219…Р-221]: таблица конкурентов — одна у страницы Competition и у квитанции «Why this price». Наша строка выделена; у квитанции
@@ -73,7 +74,7 @@ export function CompetitionScreenView({ view, period, onPeriod }: { view: Compet
   return (
     <section className="competition">
       <p className="back"><a href={href(view.worldId, 'products')}>{c.back}</a></p>
-      <h2>{c.pageTitle}</h2>
+      <ScreenTitle>{c.pageTitle}</ScreenTitle>
       <p className="subtitle">{view.unit.label} · {c.subtitle}</p>
       {view.state === 'NO_COMPETITOR_DATA' ? <section className="card"><p className="notice">{view.stateText}</p></section> : <>
         {/*
