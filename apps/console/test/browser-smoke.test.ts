@@ -114,6 +114,8 @@ let stockedApi: ReturnType<typeof createStandApi>;
 /** Шаг R7: мир цветов теста назначения стратегии — назначение меняет мир */
 let motionApi: ReturnType<typeof createStandApi>;
 let motionLive: LiveWorld;
+/** Шаг R7 (решение владельца 2026-12-21): мир цветов с источником, назвавшим число, и подключениями; подтверждение записи количества [Р-202] переключает тест */
+let stockOff: { api: ReturnType<typeof createStandApi>; confirm: (on: boolean) => void };
 /** Шаг 177 (#39): мир цветов — 16 предложений на трёх витринах США; на нём выбор переживает смену фильтра */
 let colorsLive: LiveWorld;
 let step109Us: { writeScopeId: string };
@@ -367,6 +369,33 @@ before(async () => {
   await nameFigure(stockedApi, stocked, 59);
   motionLive = colorsWorld(w0.clock, 'r7-motion-tenant');
   motionApi = colorsStand(motionLive);
+  const offLive = colorsWorld(w0.clock, 'r7-stock-off-tenant', { secondAmazon: true });
+  let offConfirmed = false;
+  const offConnect: typeof emptyWorldConnect = {
+    ...smokeConnect,
+    connections: async () => ({
+      accounts: offLive.accounts.map((a) => ({
+        channelAccountId: a.channelAccountId, channel: a.channel, region: null, marketplaces: [...a.marketplaces], externalAccountId: `syn-${a.channelAccountId}`,
+        authStatus: 'ACTIVE' as const, accessBlockers: [], writeMode: 'SHADOW' as const, connectedAt: w0.clock.iso() as never, offers: 16, unmanagedOffers: 0, shadowDecisions24h: 0,
+        credentialObtainedAt: null, credentialVerifiedAt: null, credentialCheckFailures: 0, oauth: false, discoveryCircleStartedAt: null, discoveryCircleCompletedAt: null, catalogSources: [],
+        otherTools: 'NONE' as const, otherToolsAnsweredAt: w0.clock.iso() as never, quantityWritesConfirmed: offConfirmed, externalEdits24h: 0,
+      })),
+      pending: [],
+    }),
+  };
+  const offApi = createStandApi([offLive], {
+    authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([offLive]) }),
+    simulator: identity.simulator,
+  }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE, connect: (worldId) => (worldId === offLive.id ? offConnect : null) });
+  await nameFigure(offApi, offLive, 59);
+  // Стенд в памяти шагов пути остатков не считает (их выводит база) — тест подставляет то, что база сказала бы здесь: источник назвал
+  // число, синхронизация не включена
+  const offStatus = offLive.store.onboardingStatus.bind(offLive.store);
+  Object.assign(offLive.store, {
+    onboardingStatus: async (tenantId: string) => [...await offStatus(tenantId),
+      { step: 'STOCK_SOURCE', doneCount: 1, totalCount: 1, done: true, awaiting: false }, { step: 'STOCK_SYNC', doneCount: 0, totalCount: 16, done: false, awaiting: false }],
+  });
+  stockOff = { api: offApi, confirm: (on) => { offConfirmed = on; } };
   currentApi = euApi;
   // Шаг 96 (Б12): страницы и «×N» вкладки «Prevented by rules» проверяются на синтетическом отчёте о поле — в мире смоука удержаний нет
   // Шаг 219: обёртка смоука передаёт проверку большого тела текущего API — сервер смоука выбирает предел, как в продукте
@@ -9373,6 +9402,72 @@ const REFRESH_SEEN = `(() => { const c = document.querySelector('.world-content'
     near: [...c.querySelectorAll('.refresh-stamp .loading, .updating-note')].some((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom && r.bottom <= innerHeight; }),
     rows: c.querySelectorAll('table tbody tr').length, places: (window.__refreshed ?? []).map((p) => (p.isConnected ? Math.round((p.getBoundingClientRect().top + scrollY) * 10) / 10 : 'rebuilt')).join(),
     chosen: [...c.querySelectorAll('.filters select, form select')].map((s) => s.value) }; })()`;
+
+test('step R7 (track R, owner 2026-12-21): quantity writes off on every account — Inventory says «off for now — we change prices only» in a neutral line, not the amber «Waiting for your decision» card; the card stays on the stock-only path and once writes are confirmed', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const found: Record<string, unknown> = {};
+  type Seen = { cards: Array<{ text: string; waits: boolean }>; line: { text: string; amber: boolean } | null; waiting: boolean };
+  const SEEN = `(() => {
+    const probe = document.createElement('div');
+    probe.style.background = 'var(--warning-soft)';
+    document.body.append(probe);
+    const amber = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const line = document.querySelector('.stock .stock-off');
+    return {
+      cards: [...document.querySelectorAll('.stock .next-step')].map((c) => ({ text: c.querySelector('.next-step-head')?.textContent.trim() ?? '', waits: c.classList.contains('waits') })),
+      line: line ? { text: line.textContent.trim(), amber: getComputedStyle(line).backgroundColor === amber } : null,
+      waiting: (document.querySelector('.stock')?.innerText ?? '').includes(${JSON.stringify(en.ui.onboarding.next.yourDecision)}),
+    };
+  })()`;
+  const syncCard = `${en.ui.onboarding.next.title}: ${en.ui.onboarding.next.todo.STOCK_SYNC}`;
+  try {
+    currentApi = stockOff.api;
+    stockOff.confirm(false);
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    const token = ((await stockOff.api({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } })).body as { accessToken: string }).accessToken;
+    const choose = async (path: string) => {
+      const x = await stockOff.api({ method: 'POST', url: `/api/worlds/${world}/onboarding/path?locale=en`, authorization: `Bearer ${token}`, body: { path } });
+      assert.equal(x.status, 200, `${path}: ${JSON.stringify(x.body)}`);
+    };
+    const look = async (what: string): Promise<Seen> => {
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, true)`);
+      await settled(b, `${what}: offers`);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/inventory`)}, true)`);
+      await settled(b, `${what}: inventory`);
+      await waitFor(b, `!!document.querySelector('.stock .next-step, .stock .stock-off')`, `${what}: the stock step or the line`);
+      return b.evaluate<Seen>(SEEN);
+    };
+    const expect = (what: string, seen: Seen, want: Seen) => { if (JSON.stringify(seen) !== JSON.stringify(want)) found[what] = seen; };
+    // Контроль: путь только остатков — продавец выбрал остатки, и подтверждение записи ждёт его решения, как прежде
+    await choose('STOCK');
+    expect('the stock-only path: the card waits for the owner', await look('stock-only'), { cards: [{ text: syncCard, waits: true }], line: null, waiting: true });
+    // Путь цен, запись количества не подтверждена ни у одного аккаунта — сервис меняет только цены
+    await choose('STOCK_AND_PRICING');
+    for (const width of [1440, 375]) {
+      await b.setViewport(width, 900);
+      expect(`${width}: writes off — one neutral line instead of the card`, await look(`writes off at ${width}`),
+        { cards: [], line: { text: en.ui.onboarding.next.stockOff, amber: false }, waiting: false });
+      if (!(await b.evaluate<boolean>('document.documentElement.scrollWidth <= window.innerWidth'))) found[`${width}: sideways scroll`] = true;
+    }
+    // Контроль: запись подтверждена — синхронизацию можно включить, карточка снова говорит об этом
+    await b.setViewport(1440, 900);
+    stockOff.confirm(true);
+    expect('writes confirmed: the card is back', await look('writes confirmed'), { cards: [{ text: syncCard, waits: false }], line: null, waiting: false });
+  } finally {
+    stockOff.confirm(false);
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, JSON.stringify(found, null, 1));
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
 
 test('step R7 (track R, refresh): a new filter, period or page keeps the shown values — «Updating…» at the title, then «Updated 16:42»; the skeleton is for the first load and for another subject; nothing under the title shifts', async () => {
   const b = browser!;

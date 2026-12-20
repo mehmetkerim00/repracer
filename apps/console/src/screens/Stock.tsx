@@ -48,6 +48,8 @@ export function StockScreen({ worldId }: { worldId: string }) {
   // Шаг R6c: следующий шаг пути остатков экран знает сам — карточка «Next step» и прежняя строка «No stock yet…» не стоят друг под другом
   const [onboarding, retryOnboarding] = useResource<OnboardingView>(worldPath(worldId, 'onboarding'), m.locale);
   const next: StockNext = onboarding.state === 'ready' ? onboarding.data.next.stock : onboarding.state === 'loading' ? 'loading' : null;
+  // Шаг R7 (решение владельца 2026-12-21): запись остатков выключена — нейтральная строка вместо карточки «Waiting for your decision»
+  const stockOff = onboarding.state === 'ready' ? onboarding.data.next.stockOff : null;
   const refresh = () => { retry(); retryDivergences(); retryOnboarding(); };
   const blocks = useOpenBlocks('inventory');
   const post = <T,>(path: string, body: Record<string, unknown>) => requestJson<T>(worldPath(worldId, 'stock', path), { method: 'POST', body, locale: m.locale });
@@ -67,7 +69,7 @@ export function StockScreen({ worldId }: { worldId: string }) {
     <Load shape="table" resource={view} retry={retry}>
       {(v) => (
         <>
-          <StockScreenView view={v} worldId={worldId} query={query} next={next} filter={filter} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
+          <StockScreenView view={v} worldId={worldId} query={query} next={next} stockOff={stockOff} filter={filter} onQuery={setQuery} onFilter={(f) => { setFilter(f); setQuery({ ...query, offset: 0 }); }} />
           {/* Шаг 158 (#26, Р-254): сразу под таблицей — расхождения «у нас / в канале»; пусто — «сходятся» и момент чтения канала */}
           <Load shape="table" resource={divergences} retry={retryDivergences}>{(d) => <StockDivergences view={d} asOf={v.asOfText} noData={v.noDataText} />}</Load>
           {v.canManage ? (
@@ -161,9 +163,9 @@ function stockFilterParams(f: StockFilter): string {
  */
 export type StockNext = NextStep | null | 'loading';
 
-export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, next, filter: chosen = v.filter }: {
+export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, next, stockOff = null, filter: chosen = v.filter }: {
   view: StockView; worldId: string; query: ListQuery; onQuery: (q: ListQuery) => void;
-  onFilter?: (f: StockFilter) => void; next?: StockNext;
+  onFilter?: (f: StockFilter) => void; next?: StockNext; stockOff?: string | null;
   /** Шаг R7: нынешний выбор фильтров; `view.filter` — фильтр показанных строк, пока идёт обновление — прежний */
   filter?: Omit<StockFilter, 'search' | 'withReservations'>;
 }) {
@@ -190,6 +192,7 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
       {/* Шаг R5.2 (разбор владельца, п. 10): следующий шаг пути остатков — здесь, а не на Shadow mode: для пилота он не нужен.
           Шаг R6c (решение владельца 2026-12-19, п. 4): шаг на самом Inventory (нет источника) — кнопка к разделу источников этой страницы */}
       {step ? <NextStepView worldId={worldId} next={step} here="inventory" onHere={{ label: t.sources.jump, run: openSources }} /> : null}
+      {stockOff !== null ? <p className="notice stock-off">{stockOff}</p> : null}
       {/* Шаг 64: у пустого экрана — не строка нулей, а объяснение ниже. Шаг 215 (D-09): и в таблице без источника — «—», а не 0.
           Шаг R6c: карточка следующего шага говорит то же самое — строка не повторяет её */}
       {v.emptyText !== null ? (notice ? <p className="notice">{v.emptyText} <a href={href(worldId, 'channels')}>{m.ui.onboarding.empty.startHere}</a></p> : null) : (

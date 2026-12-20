@@ -665,7 +665,9 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
       ]);
       // Шаг 96: сколько аккаунтов ждут подтверждения записи количества владельцем [Р-202] — путь тогда ждёт только его решения
       const ownerPending = connections.accounts.filter((a) => a.authStatus === 'ACTIVE' && !a.quantityWritesConfirmed).length;
-      return ok(onboardingView({ id: live.id, demo, viewer }, progress, status, accounts, m, ownerPending));
+      // Шаг R7 (решение владельца 2026-12-21): ни одного подтверждения — запись остатков выключена; без подключений число неизвестно
+      const writesOn = offered ? connections.accounts.filter((a) => a.authStatus === 'ACTIVE' && a.quantityWritesConfirmed).length : null;
+      return ok(onboardingView({ id: live.id, demo, viewer }, progress, status, accounts, m, ownerPending, writesOn));
     }
     /**
      * Шаг 43 [Р-175…Р-177]: подключение каналов. Экран читает только аккаунты и запросы согласия — состояние консоли

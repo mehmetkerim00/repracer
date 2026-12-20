@@ -91,7 +91,14 @@ export interface OnboardingView {
    * (`pricing`), Inventory — путь остатков (`stock`); источник остатков для пилота не нужен и «Next step» на Shadow mode не бывает.
    * null — на этой ветке пути делать нечего
    */
-  next: { pricing: NextStep | null; stock: NextStep | null };
+  next: {
+    pricing: NextStep | null; stock: NextStep | null;
+    /**
+     * Шаг R7 (решение владельца 2026-12-21): запись количества не подтверждена ни у одного аккаунта [Р-202] — запись остатков
+     * выключена, и путь цен меняет только цены (пилот). Тогда на Inventory не карточка «Waiting for your decision», а эта строка; `stock` — null
+     */
+    stockOff: string | null;
+  };
 }
 
 export interface NextStep { title: string; hint: string; progress: string | null; goTo: OnboardingStepView['goTo']; waitsForOwner: boolean }
@@ -106,7 +113,7 @@ const GO_TO: Record<Exclude<OnboardingStep, 'TENANT'>, readonly [string, string 
 
 /** От мира экрану пути нужны три поля — не состояние консоли целиком: оно читает все решения тенанта (OQ-214) */
 export function onboardingView(world: Pick<StandWorld, 'id' | 'demo' | 'viewer'>, progress: OnboardingProgressRow | null, status: OnboardingStepStatus[],
-  accounts: ChannelAccountRow[], m: Messages, ownerPending = 0): OnboardingView {
+  accounts: ChannelAccountRow[], m: Messages, ownerPending = 0, writesOn: number | null = null): OnboardingView {
   const t = m.ui.onboarding;
   const byStep = new Map(status.map((s) => [s.step, s]));
   // Р-152: шаги — по выбранному пути; без выбора путь стоит на выборе после тенанта и канала
@@ -153,7 +160,7 @@ export function onboardingView(world: Pick<StandWorld, 'id' | 'demo' | 'viewer'>
     canLead: path === 'STOCK' ? can(world.viewer.role, 'MANAGE_CATALOG') : can(world.viewer.role, 'MANAGE_PRICING'),
     canEnable: can(world.viewer.role, 'ENABLE_REPRICING'),
     enableCount: enable ? enable.totalCount - enable.doneCount : 0,
-    ...ownerDecision(steps, path, ownerPending, m),
+    ...ownerDecision(steps, path, ownerPending, writesOn, m),
   };
 }
 
@@ -162,7 +169,7 @@ export function onboardingView(world: Pick<StandWorld, 'id' | 'demo' | 'viewer'>
  * источником для Channels и карточки «Next step» на Shadow mode. «Только решение владельца» — открыт один шаг синхронизации
  * остатков, и у аккаунта есть неподтверждённая запись количества [Р-202]: её подтверждает владелец на Channels, больше ничего не нужно
  */
-function ownerDecision(steps: readonly OnboardingStepView[], path: OnboardingPath | null, ownerPending: number, m: Messages): Pick<OnboardingView, 'waitsForOwner' | 'collapsedText' | 'next'> {
+function ownerDecision(steps: readonly OnboardingStepView[], path: OnboardingPath | null, ownerPending: number, writesOn: number | null, m: Messages): Pick<OnboardingView, 'waitsForOwner' | 'collapsedText' | 'next'> {
   const t = m.ui.onboarding;
   const open = steps.filter((s) => !s.done);
   const waitsForOwner = ownerPending > 0 && open.length > 0 && open.every((s) => s.step === 'STOCK_SYNC');
@@ -176,9 +183,14 @@ function ownerDecision(steps: readonly OnboardingStepView[], path: OnboardingPat
   // Без выбранного пути он стоит на выборе после канала — Shadow mode ведёт туда, как прежде
   const pricing = path === 'STOCK' ? undefined : path === null ? steps.find((s) => s.step === 'CHANNEL') : open.find((s) => !STOCK_STEPS.has(s.step));
   const stock = path === null ? undefined : open.find((s) => STOCK_STEPS.has(s.step) || s.step === 'CHANNEL');
+  const off = path === 'STOCK_AND_PRICING' && stock?.step === 'STOCK_SYNC' && ownerPending > 0 && writesOn === 0;
   return {
     waitsForOwner,
     collapsedText: waitsForOwner && firstOpen ? t.collapsed(steps.indexOf(firstOpen) + 1, steps.length, firstOpen.title, firstOpen.progress) : null,
-    next: { pricing: card(pricing, false), stock: card(stock, ownerPending > 0 && stock?.step === 'STOCK_SYNC') },
+    // Шаг R7 (решение владельца 2026-12-21): записи количества нет ни у одного аккаунта, а путь — с ценами: синхронизация выключена, решение
+    // не ждёт. Путь только остатков — продавец выбрал остатки, там карточка ждёт его, как прежде; число подтверждённых не передано — прежнее
+    next: off
+      ? { pricing: card(pricing, false), stock: null, stockOff: t.next.stockOff }
+      : { pricing: card(pricing, false), stock: card(stock, ownerPending > 0 && stock?.step === 'STOCK_SYNC'), stockOff: null },
   };
 }
