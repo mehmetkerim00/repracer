@@ -4,7 +4,7 @@
 // offer with a decision: the receipt, the floor page, Competition and «Why didn't my price change?». Nothing is created or changed.
 // Run from the server:
 //   deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/screens.mjs
-const base = 'http://stand:4318/api';
+const base = process.env.PROBE_BASE ?? 'http://stand:4318/api';
 const tok = await fetch(`${base}/stand-issuer/token?locale=en`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role: 'OWNER' }) }).then((r) => r.json());
 const token = tok.token ?? tok.accessToken ?? tok.access_token;
 const H = { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' };

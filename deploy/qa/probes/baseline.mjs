@@ -1,6 +1,6 @@
 // QA-A probe after a deploy (reads only): E1-r01…r10 baseline of «Demo store», D-04 and D-05 on «QA scenarios — Amazon US». Run from the server:
 //   deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/baseline.mjs
-const base = 'http://stand:4318/api';
+const base = process.env.PROBE_BASE ?? 'http://stand:4318/api';
 const tok = await fetch(`${base}/stand-issuer/token?locale=en`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role: 'OWNER' }) }).then((r) => r.json());
 const token = tok.token ?? tok.accessToken ?? tok.access_token;
 const H = { authorization: `Bearer ${token}`, cookie: 'repracer_locale=en' };

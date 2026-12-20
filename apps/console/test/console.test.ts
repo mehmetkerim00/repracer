@@ -16,6 +16,8 @@ import { createStandApi, createStandServer, EVIDENCE_MAX_DAYS, resolveStandIdent
 import type { AddressInfo } from 'node:net';
 import { runJob, runPendingJobs } from './run-jobs.ts';
 import { prepareStep107, SELLER107, SELLER_ID_107 } from './step107-world.ts';
+import { colorsWorld } from './colors-world.ts';
+import { execFile } from 'node:child_process';
 
 /**
  * Интерфейс на мирах стенда (хранилище в памяти): вход через токен поставщика identity [Р-78] (на стенде — имитатор),
@@ -2746,4 +2748,31 @@ test('step 219: a large body only after a verified sign-in on an exact route —
     assert.equal(await post(`/api/worlds/${world}/imports/check/x`, owner.authorization), 413, 'only the exact route');
     assert.notEqual(await post(`/api/worlds/${world}/imports/check`, owner.authorization), 413, 'a verified owner on the exact route sends the file');
   } finally { await new Promise<void>((r) => server.close(() => r())); }
+});
+
+/**
+ * Трек R, регрессия [Р-146]: пробы QA-A читают те же ответы, что экраны, но живут вне типов. Overview сменил форму ответа (R2), и проба фильтров
+ * падала бы на первой выкладке после слияния. Проба идёт против стенда в памяти тем же файлом, которым её запускают на QA-A
+ */
+test('track R, regression: the QA-A probe of the Offers filters runs against the current answers — every numbered link of the status line, Overview and the checklist opens a selection of that number', async () => {
+  const probed = [colorsWorld(worlds[0]!.clock, 'probe-colors-tenant'), worlds.find((w) => w.id === 'amazon/pipeline/console-channel-trust')!];
+  const server = createStandServer(createStandApi(probed, {
+    authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory(probed) }),
+    simulator: { token: (a) => issuer.token(a.subject, { email: a.email, extra: { name: a.displayName } }), expiresInSeconds: 900 },
+  }, { defaultLocale: 'en' }));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { code, out } = await new Promise<{ code: number; out: string }>((resolve) => {
+      execFile(process.execPath, [fileURLToPath(new URL('../../../deploy/qa/probes/offers-filters.mjs', import.meta.url))],
+        { env: { ...process.env, PROBE_BASE: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api` }, timeout: 60_000 },
+        (error, stdout, stderr) => resolve({ code: error ? Number(error.code ?? 1) : 0, out: stdout + stderr }));
+    });
+    assert.equal(code, 0, out.slice(-1500));
+    assert.deepEqual(out.split('\n').filter((l) => l.startsWith('FAIL')), [], 'no failed check');
+    const overview = out.split('\n').filter((l) => /^OK\s.*overview «/.test(l));
+    assert.ok(overview.length >= 2, `the Overview links are followed, not skipped:\n${out.slice(0, 1500)}`);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => { server.close(resolve); });
+  }
 });

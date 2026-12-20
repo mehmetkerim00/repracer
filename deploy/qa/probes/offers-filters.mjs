@@ -2,7 +2,7 @@
 // opens a selection of the same number; filters hold their property row by row; holder filters split the catalog; combined filters are the
 // intersection; search, sorting (empty values last) and pages are catalog-wide. Prints OK/FAIL lines and the failure count. Run from the server:
 //   deploy/qa/compose.sh exec -T bulk-worker node --input-type=module < deploy/qa/probes/offers-filters.mjs
-const base = 'http://stand:4318/api';
+const base = process.env.PROBE_BASE ?? 'http://stand:4318/api';
 const tok = await fetch(`${base}/stand-issuer/token?locale=en`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role: 'OWNER' }) }).then((r) => r.json());
 const H = { authorization: `Bearer ${tok.token ?? tok.accessToken ?? tok.access_token}`, cookie: 'repracer_locale=en' };
 const get = async (path) => { const r = await fetch(`${base}${path}`, { headers: H }); return { status: r.status, body: r.status === 200 ? await r.json() : await r.text() }; };
@@ -31,7 +31,7 @@ for (const w of worlds) {
     if (a) { links.push(['status-line attention', a.target, a.count]); for (const r of a.reasons ?? []) links.push([`status-line ${r.code}`, r.target, r.count]); }
   }
   const overview = await get(`/worlds/${encodeURIComponent(id)}/overview`);
-  if (overview.status === 200) for (const it of [...overview.body.working, ...overview.body.risk.items, ...overview.body.action.items, ...(overview.body.action.worth ?? [])]) if (it?.target?.[0] === 'products' && typeof it.count === 'number') links.push([`overview «${it.text}»`, it.target, it.count]);
+  if (overview.status === 200) for (const it of [...overview.body.needs.items, ...overview.body.worth, ...overview.body.changed.risk.items]) if (it?.target?.[0] === 'products' && typeof it.count === 'number') links.push([`overview «${it.text}»`, it.target, it.count]);
   const readiness = await get(`/worlds/${encodeURIComponent(id)}/readiness`);
   if (readiness.status === 200) for (const acc of readiness.body.accounts ?? []) for (const it of [...acc.blocks, ...acc.advice]) for (const l of it.links) if (l.target[0] === 'products') links.push([`readiness ${it.code}${l.label ? ' ' + l.label : ''}`, l.target, l.count ?? it.count]);
   for (const [name, target, count] of links) {
