@@ -1710,8 +1710,8 @@ export const de: Messages = {
       headlineShadowProposed: (held: string | null, store: string | null) => `Bereits ${held ?? 'früher'} vorgeschlagen, im Schattenmodus zurückgehalten; ${store ? `der Preis in Ihrem Shop bleibt ${store}` : 'der Preis in Ihrem Shop hat sich nicht geändert'}`,
       shadowStore: (price: string) => `Ihr Shoppreis bleibt ${price}.`, shadowStoreUnknown: 'Ihr Shoppreis hat sich nicht geändert.',
       nothingSent: 'An den Kanal wurde nichts gesendet', noReply: 'Keine Antwort erwartet', replyNotShown: 'Die Antwort wird hier nicht mehr angezeigt', writeMissing: 'Der Preis wurde freigegeben; seine Übertragung wird hier nicht mehr gezeigt — abgeschlossene Übertragungen bleiben etwa einen Tag auf dieser Seite',
-      writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,
-      writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; Versuche ${attempts}${sent ? `; gesendet ${sent}` : ''}`,
+      writeDetail: (status: string, sent: string | null) => `${status}${sent ? `; gesendet ${sent}` : ''}`,
+      writeMeta: (version: number, attempts: number) => `Version ${version} · ${attempts} ${attempts === 1 ? 'Versuch' : 'Versuche'}`,
       endReason: 'Beendet, weil', divergence: 'Abweichung',
       channelBoundsHeld: { label: 'Amazon-Preisgrenzen', text: (when: string) => `Für dieses Angebot sind bei Amazon ein minimaler und ein maximaler Preis gesetzt (gesehen ${when}), deren Werte wir nicht lesen konnten: Dieser Preis wird angehalten und nicht gesendet — auch scharf, nicht nur im Schatten.` },
       channelApplied: (price: string, when: string) => `Der Kanal hat ${price} übernommen (angenommen ${when})`,
@@ -2367,7 +2367,7 @@ export const de: Messages = {
       haltManualOnly: (channel: string) => `${channel} liefert keine Wettbewerbsstichprobe: nur eine Person hebt dieses Anhalten auf`,
       // Шаг 157 (#28): строка состояния Stop pricing и одна строка, пока системных остановок нет
       headline: { running: 'Preisänderungen laufen', runningShadow: 'Preisänderungen laufen (Schattenmodus: nichts wird gesendet)', runningSomeShadow: (n: number, total: number) => `Preisänderungen laufen (${n} von ${total} Kanalkonten im Schattenmodus: von ${n === 1 ? 'ihm' : 'ihnen'} wird nichts gesendet)`, stopped: (scope: string, by: string, when: string, note: string) => `Gestoppt: ${scope} — von ${by}, ${when}. Notiz: ${note}`, more: (n: number) => `${n} ${n === 1 ? 'weiterer Stopp' : 'weitere Stopps'}`, halts: (n: number) => `${n} ${n === 1 ? 'Storefront' : 'Storefronts'} vom System angehalten`, distrusts: (n: number) => `${n} ${n === 1 ? 'Kanal' : 'Kanäle'} vom System misstraut` },
-      systemNone: 'Keine vom System angehaltenen Storefronts und keine misstrauten Kanäle.', systemHow: 'Wie das System Preise stoppt',
+      systemNone: 'Das System hat keine Preise gestoppt.', systemHow: 'Wie das System Preise stoppt',
       kindsTitle: 'Drei Arten des Stoppens',
       kindsColumns: { kind: 'Art', holds: 'Was sie hält', setBy: 'Wer sie setzt', release: 'Wie sie endet', active: 'Aktiv' },
       kinds: {

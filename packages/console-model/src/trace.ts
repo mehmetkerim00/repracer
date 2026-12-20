@@ -29,6 +29,8 @@ export type TraceStepKey = 'SNAPSHOT' | 'SANITY' | 'ANCHORS' | 'STRATEGY' | 'GAT
 export interface TraceItem {
   label: string;
   value?: string;
+  /** Шаг R6b: служебная подробность строки (номер версии записи, попытки) — мелко, после значения */
+  detail?: string;
   outcome?: ItemOutcome;
   reason?: HumanReason;
 }
@@ -575,7 +577,8 @@ function writeStep(d: ConsoleDecision, writes: readonly ConsoleWrite[], m: Messa
   }
   const items: TraceItem[] = boundsHeld ? [boundsHeld] : [];
   for (const w of writes) {
-    items.push({ label: t.writeVersion(w.version, money(w.amountMinor)), value: t.writeDetail(status(w.status), w.attemptCount, w.dispatchedAt ? m.when(w.dispatchedAt) : null) });
+    // Шаг R6b (разбор R5): строка начинается с цены и её судьбы; номер версии записи и попытки — подробностью, мелко
+    items.push({ label: money(w.amountMinor), value: t.writeDetail(status(w.status), w.dispatchedAt ? m.when(w.dispatchedAt) : null), detail: t.writeMeta(w.version, w.attemptCount) });
     if (w.endReason) items.push({ label: t.endReason, outcome: 'INFO', reason: describe({ code: w.endReason, params: w.endParams }, m) });
   }
   const last = writes[writes.length - 1]!;

@@ -1765,8 +1765,8 @@ export const es: Messages = {
       headlineShadowProposed: (held: string | null, store: string | null) => `Ya propuesto ${held ?? 'antes'}, retenido en modo sombra; ${store ? `el precio de su tienda sigue en ${store}` : 'el precio de su tienda no cambió'}`,
       shadowStore: (price: string) => `El precio de su tienda sigue en ${price}.`, shadowStoreUnknown: 'El precio de su tienda no cambió.',
       nothingSent: 'No se envió nada al canal', noReply: 'No se espera respuesta', replyNotShown: 'La respuesta ya no se muestra aquí', writeMissing: 'El precio se aprobó; su actualización ya no se muestra aquí: las actualizaciones terminadas permanecen en esta pantalla alrededor de un día',
-      writeVersion: (version: number, price: string) => `Versión ${version}: ${price}`,
-      writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; intentos: ${attempts}${sent ? `; enviado ${sent}` : ''}`,
+      writeDetail: (status: string, sent: string | null) => `${status}${sent ? `; enviado ${sent}` : ''}`,
+      writeMeta: (version: number, attempts: number) => `versión ${version} · ${attempts} ${attempts === 1 ? 'intento' : 'intentos'}`,
       endReason: 'Terminó porque', divergence: 'Discrepancia',
       channelBoundsHeld: { label: 'Límites de precio de Amazon', text: (when: string) => `Esta oferta tiene en Amazon un precio mínimo y uno máximo (visto ${when}) cuyos valores no pudimos leer: este precio se retiene y no se envía, también en vivo, no solo en sombra.` },
       channelApplied: (price: string, when: string) => `El canal aplicó ${price} (aceptado ${when})`,
@@ -2433,7 +2433,7 @@ export const es: Messages = {
       haltManualOnly: (channel: string) => `${channel} no ofrece muestras de la competencia: solo una persona puede levantar esta suspensión`,
       // Шаг 157 (#28): строка состояния Stop pricing и одна строка, пока системных остановок нет
       headline: { running: 'Los precios están funcionando', runningShadow: 'Los precios están funcionando (modo sombra: no se envía nada)', runningSomeShadow: (n: number, total: number) => `Los precios están funcionando (${n} de ${total} cuentas de canal en modo sombra: desde ${n === 1 ? 'ella' : 'ellas'} no se envía nada)`, stopped: (scope: string, by: string, when: string, note: string) => `Detenido: ${scope} — por ${by}, ${when}. Nota: ${note}`, more: (n: number) => `${n} ${n === 1 ? 'detención más' : 'detenciones más'}`, halts: (n: number) => `${n} ${n === 1 ? 'sitio suspendido' : 'sitios suspendidos'} por el sistema`, distrusts: (n: number) => `${n} ${n === 1 ? 'canal no confiable' : 'canales no confiables'} según el sistema` },
-      systemNone: 'Ningún sitio suspendido y ningún canal marcado como no confiable.', systemHow: 'Cómo detiene el sistema los precios',
+      systemNone: 'El sistema no ha detenido ningún precio.', systemHow: 'Cómo detiene el sistema los precios',
       kindsTitle: 'Tres tipos de detención',
       kindsColumns: { kind: 'Tipo', holds: 'Qué retiene', setBy: 'Quién la activa', release: 'Cómo termina', active: 'Activas' },
       kinds: {

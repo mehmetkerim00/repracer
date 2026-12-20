@@ -2651,6 +2651,25 @@ test('step 214 (D-10): the receipt of a price held by shadow mode shows «was �
 });
 
 /**
+ * Шаг R6b (трек R, мелкое из разбора R5): у цены, удержанной тенью, статус уже назван пометкой рядом с ценой («Not sent · shadow mode») —
+ * вторая пилюля «Held in shadow mode» под ней повторяла то же. Пилюля статуса — у всех остальных итогов (контроль: без пометки — она есть)
+ */
+test('step R6b (track R): a receipt held by shadow mode names its status once — the note beside the price, no «Held in shadow mode» pill under it', async () => {
+  const id = 'kaufland/pipeline/happy-path';
+  const owner = await login('OWNER');
+  const approved = (await get<DecisionListView>(owner, api(id, 'decisions'))).items.find((d) => d.outcome === 'Approved for sending')!;
+  const real = await get<DecisionTrace>(owner, api(id, 'decisions', approved.decisionId));
+  const verdict = (h: string) => { const i = h.indexOf('<section class="verdict'); return h.slice(i, h.indexOf('</section>', i)); };
+  const held = verdict(await html('/src/screens/Decisions.tsx', 'TraceView', { trace: { ...real, headlinePrice: '$18.50 → $14.00 (−24.3%)', headlineNote: en.ui.trace.verdictShadow,
+    status: { tone: 'shadow', label: en.ui.statuses.HELD_IN_SHADOW } } }));
+  assert.ok(held.includes(en.ui.trace.verdictShadow), 'the note beside the price');
+  assert.ok(!held.includes('class="badge') && !held.includes(en.ui.statuses.HELD_IN_SHADOW), `no second status pill under the price — ${held.slice(0, 600)}`);
+  // Контроль: без пометки (цена ушла в магазин) — пилюля статуса на месте
+  const sent = verdict(await html('/src/screens/Decisions.tsx', 'TraceView', { trace: { ...real, headlineNote: null } }));
+  assert.ok(sent.includes(`class="badge tone-${real.status.tone}`) && sent.includes(real.status.label), `the status pill of a sent price — ${real.status.label}`);
+});
+
+/**
  * Шаг 214 (D-07): строка состояния «Nothing needs attention» и Overview говорят одно: «What needs action?» — «Nothing needs your action.», а
  * распродажа (намеренный убыток) — ниже, в «Worth knowing», с числом и ссылкой в выборку Offers
  */

@@ -81,7 +81,10 @@ export function TraceView({ trace, embedded = false }: { trace: DecisionTrace; e
         <span className="verdict-icon">{trace.tone === 'shadow' ? <Octicon name="eye" size={22} /> : <Icon name={VERDICT_ICON[trace.tone] ?? 'help'} size={22} />}</span>
         <div className="verdict-body receipt-summary">
           {trace.headlinePrice ? <div className="verdict-price">{trace.headlinePrice}{trace.headlineNote ? <span className="verdict-note"> · {trace.headlineNote}</span> : null}</div> : null}
-          <p className="headline"><Badge tone={trace.status.tone}>{trace.status.label}</Badge>{trace.dangerous ? <> <Badge tone="stop">{t.dangerousBadge}</Badge></> : null}{trace.clearance ? <> <Badge tone="warn">{trace.clearance.pill}</Badge></> : null}</p>
+          {/* Шаг R6b (разбор R5): пометка рядом с ценой («Not sent · shadow mode») уже называет статус — вторая пилюля под ней не рисуется */}
+          {!trace.headlineNote || trace.dangerous || trace.clearance ? (
+            <p className="headline">{trace.headlineNote ? null : <Badge tone={trace.status.tone}>{trace.status.label}</Badge>}{trace.dangerous ? <> <Badge tone="stop">{t.dangerousBadge}</Badge></> : null}{trace.clearance ? <> <Badge tone="warn">{trace.clearance.pill}</Badge></> : null}</p>
+          ) : null}
           {write ? <p className="verdict-fate">{s.sending}</p> : null}
           {trace.clearance ? <p className="clearance-line">{trace.clearance.line}</p> : null}
         </div>
@@ -116,6 +119,7 @@ export function TraceView({ trace, embedded = false }: { trace: DecisionTrace; e
                         <span className={`mark outcome-${item.outcome ?? 'INFO'}`}>{t.marks[item.outcome ?? 'INFO']}</span>{' '}
                         <span className="label">{item.label}</span>
                         {item.value ? <span>{m.colon}{item.value}</span> : null}
+                        {item.detail ? <span className="muted small item-detail"> · {item.detail}</span> : null}
                         {item.reason ? <ReasonLine reason={item.reason} /> : null}
                       </li>
                     ))}

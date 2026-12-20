@@ -1765,8 +1765,8 @@ export const fr: Messages = {
       headlineShadowProposed: (held: string | null, store: string | null) => `Déjà proposé ${held ?? 'plus tôt'}, retenu en mode fantôme ; ${store ? `le prix de votre boutique reste ${store}` : 'le prix de votre boutique n’a pas changé'}`,
       shadowStore: (price: string) => `Le prix de votre boutique reste ${price}.`, shadowStoreUnknown: 'Le prix de votre boutique n’a pas changé.',
       nothingSent: 'Rien n’a été envoyé au canal', noReply: 'Aucune réponse attendue', replyNotShown: 'La réponse n’est plus affichée ici', writeMissing: 'Le prix a été approuvé ; sa mise à jour n’est plus affichée ici — les mises à jour terminées restent sur cet écran environ une journée',
-      writeVersion: (version: number, price: string) => `Version ${version} : ${price}`,
-      writeDetail: (status: string, attempts: number, sent: string | null) => `${status} ; tentatives ${attempts}${sent ? ` ; envoyé le ${sent}` : ''}`,
+      writeDetail: (status: string, sent: string | null) => `${status}${sent ? ` ; envoyé le ${sent}` : ''}`,
+      writeMeta: (version: number, attempts: number) => `version ${version} · ${attempts} ${attempts <= 1 ? 'tentative' : 'tentatives'}`,
       endReason: 'Terminé parce que', divergence: 'Écart',
       channelBoundsHeld: { label: 'Limites de prix Amazon', text: (when: string) => `Cette offre a sur Amazon des prix minimum et maximum (constatés le ${when}) dont nous n’avons pas pu lire les valeurs : ce prix est retenu et n’est pas envoyé, en réel aussi, pas seulement en fantôme.` },
       channelApplied: (price: string, when: string) => `Le canal a appliqué ${price} (accepté le ${when})`,
@@ -2433,7 +2433,7 @@ export const fr: Messages = {
       haltManualOnly: (channel: string) => `${channel} ne fournit pas d’échantillon de concurrents : seule une personne peut lever cette suspension`,
       // Шаг 157 (#28): строка состояния Stop pricing и одна строка, пока системных остановок нет
       headline: { running: 'Les prix fonctionnent', runningShadow: 'Les prix fonctionnent (mode fantôme : rien n’est envoyé)', runningSomeShadow: (n: number, total: number) => `Les prix fonctionnent (${n} ${n === 1 ? 'compte de canal' : 'comptes de canal'} sur ${total} en mode fantôme : rien n’en est envoyé)`, stopped: (scope: string, by: string, when: string, note: string) => `Arrêté : ${scope} — par ${by}, ${when}. Note : ${note}`, more: (n: number) => `${n} ${n === 1 ? 'autre arrêt' : 'autres arrêts'}`, halts: (n: number) => `${n} ${n === 1 ? 'site suspendu' : 'sites suspendus'} par le système`, distrusts: (n: number) => `${n} ${n === 1 ? 'canal en défiance' : 'canaux en défiance'} par le système` },
-      systemNone: 'Aucun site suspendu et aucun canal en défiance.', systemHow: 'Comment le système arrête les prix',
+      systemNone: 'Le système n’a arrêté aucun prix.', systemHow: 'Comment le système arrête les prix',
       kindsTitle: 'Trois types d’arrêt',
       kindsColumns: { kind: 'Type', holds: 'Ce qu’il bloque', setBy: 'Qui le pose', release: 'Comment il prend fin', active: 'Actifs' },
       kinds: {

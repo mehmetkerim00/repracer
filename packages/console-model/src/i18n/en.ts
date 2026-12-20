@@ -1787,8 +1787,8 @@ export const en = {
       headlineShadowProposed: (held: string | null, store: string | null) => `Already proposed ${held ?? 'earlier'}, held in shadow mode; ${store ? `your store price stays ${store}` : 'your store price did not change'}`,
       shadowStore: (price: string) => `Your store price stays ${price}.`, shadowStoreUnknown: 'Your store price did not change.',
       nothingSent: 'Nothing was sent to the channel', noReply: 'No reply expected', replyNotShown: 'The reply is no longer shown here', writeMissing: 'The price was approved; its update is no longer shown here — finished updates stay on this screen for about a day',
-      writeVersion: (version: number, price: string) => `Version ${version}: ${price}`,
-      writeDetail: (status: string, attempts: number, sent: string | null) => `${status}; attempts ${attempts}${sent ? `; sent ${sent}` : ''}`,
+      writeDetail: (status: string, sent: string | null) => `${status}${sent ? `; sent ${sent}` : ''}`,
+      writeMeta: (version: number, attempts: number) => `version ${version} · ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`,
       endReason: 'Ended because', divergence: 'Divergence',
       // Шаг 127 [Р-250] (П1): у предложения рамки Amazon без прочитанных значений — цена удержана и в бою
       channelBoundsHeld: { label: 'Amazon price bounds', text: (when: string) => `Amazon minimum/maximum prices are set on this offer (seen ${when}), and we could not read their values: this price is held and not sent — in live too, not only in the shadow.` },
@@ -2464,7 +2464,7 @@ export const en = {
       haltManualOnly: (channel: string) => `${channel} gives no competitor sample: only a person releases this halt`,
       // Шаг 157 (#28): строка состояния Stop pricing и одна строка, пока системных остановок нет
       headline: { running: 'Pricing is running', runningShadow: 'Pricing is running (shadow mode: nothing is sent)', runningSomeShadow: (n: number, total: number) => `Pricing is running (${n} of ${total} channel accounts in shadow mode: nothing is sent from ${n === 1 ? 'it' : 'them'})`, stopped: (scope: string, by: string, when: string, note: string) => `Stopped: ${scope} — by ${by}, ${when}. Note: ${note}`, more: (n: number) => `${n} more ${n === 1 ? 'stop' : 'stops'}`, halts: (n: number) => `${n} storefront ${n === 1 ? 'halt' : 'halts'} by the system`, distrusts: (n: number) => `${n} ${n === 1 ? 'channel' : 'channels'} distrusted by the system` },
-      systemNone: 'No storefront halts and no distrusted channels.', systemHow: 'How the system stops prices',
+      systemNone: 'The system has not stopped any prices.', systemHow: 'How the system stops prices',
       kindsTitle: 'Three kinds of stop',
       kindsColumns: { kind: 'Kind', holds: 'What it holds', setBy: 'Who sets it', release: 'How it ends', active: 'Active' },
       kinds: {

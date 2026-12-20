@@ -39,4 +39,31 @@ source (file or Inbound API)» (R5.2) и прежняя строка «No stock 
 **Проверено.** R6c зелёный; `console.test.ts` 74 из 74 (шаг 215 — строка в отрисовке без загрузки осталась), модель и словари 220 из 220,
 смоуки 85, 96, 96.1, 96.2, 107, 158, R1c, R5.2 — зелёные; типы 0.
 
+## R6b — квитанция и Stop pricing: мелкое из разбора R5
+
+**Спека.** Разбор владельца после R5 («мелочи в R6/R7»), три правки только текстом и разметкой:
+1. Квитанция цены, удержанной тенью: пометка рядом с ценой «Not sent · shadow mode» (D-10) уже называет статус — вторая пилюля
+   «Held in shadow mode» под ней не рисуется. У всех остальных итогов пилюля статуса словарём Р-252 остаётся; пилюли «dangerous» и
+   распродажи — тоже.
+2. Строка записи на станции «Not sent (shadow mode)» / отправки: была «Version 43: $14.00: held by shadow mode (not sent); attempts 0», стала
+   «$14.00: held by shadow mode (not sent) · version 43 · 0 attempts» — цена и её судьба, номер версии записи и попытки мелкой подробностью
+   (`TraceItem.detail`). EN/DE/ES/FR.
+3. Stop pricing без системных остановок: «No storefront halts and no distrusted channels.» → «The system has not stopped any prices.»
+   (DE «Das System hat keine Preise gestoppt.», ES «El sistema no ha detenido ningún precio.», FR «Le système n’a arrêté aucun prix.»).
+   Что такое остановка витрины и недоверие каналу — по-прежнему по раскрытию «How the system stops prices».
+
+**Красное сначала.** Модель (`r6b-receipt.test.ts`): строка записи — «Version 1: $14.00» вместо «$14.00», подробности нет; тихая строка
+Stop pricing на немецком — «angehaltenen Storefronts … misstrauten Kanäle». Отрисовка (`console.test.ts`, «step R6b»): у квитанции с пометкой
+тени — пилюля `badge tone-shadow` под ценой; контроль — у отправленной цены пилюля статуса на месте.
+
+**Проверено.** Модель и словари 222 из 222, `console.test.ts` 75 из 75, смоуки 86/98 (четыре языка, ни одной английской строки на ES/FR),
+96.2, 147 (квитанция), 153, 157 (Stop pricing), 169, R1a, R5.1 — зелёные; типы 0.
+
+## R6d — Price changes без дублирующих баннеров
+
+**Проверено, правки нет.** Спека 1.3 — убрать баннер «Trial week» и абзац «Not sent… shadow mode» с Price changes — сделано в R1b; держит
+смоук R1b (`browser-smoke.test.ts`, «Price changes still has the Trial week banner», обе темы). Снимок «до» R6
+(`review/R6-before-2026-12-19/price-changes-1440-light-01.jpg`): под строкой состояния — заголовок, подзаголовок, фильтры и таблица, баннеров
+нет.
+
 Миграций нет.
