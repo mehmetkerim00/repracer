@@ -212,6 +212,28 @@ test('step 99: rights — the inventory manager imports stock but not unit costs
   assert.equal(again.status, 'FAILED');
 });
 
+/**
+ * Шаг 223: ноль в файле у товара, о котором источник молчал, — изменение: «нет записи» становится посчитанным нулём, и этот ноль канал
+ * получит. До шага примерка считала такую строку «без изменений», и продавец не мог сказать «посчитано, нет ни одной»
+ */
+test('step 223: a 0 in the stock file for a product without a figure is a change — «no record» becomes a counted zero; the second check changes nothing', async () => {
+  const inventory = await login('INVENTORY_MANAGER');
+  const source = await call(inventory, 'POST', api('stock', 'sources'), { mode: 'INTERNAL_POOL', name: 'Counted' });
+  const stockSourceId = (source.body as { stockSourceId: string }).stockSourceId;
+  type Row = { sku: string; counts: { onHand: string } };
+  const rows = async () => ((await call(inventory, 'GET', `${api('stock')}?limit=200`)).body as { rows: Row[] }).rows;
+  const silent = (await rows()).find((r) => r.counts.onHand === '—');
+  assert.ok(silent, 'precondition: a product the source says nothing about');
+  const file = b64(`sku,quantity\n${silent.sku},0`);
+  const checked = await check(inventory, 'STOCK', file, { stockSourceId });
+  assert.deepEqual([checked.view.counts.changed, checked.view.counts.unchanged, checked.view.counts.rejected], [1, 0, 0], JSON.stringify(checked.view.errors));
+  const done = await job(await apply(inventory, 'STOCK', checked));
+  assert.equal(done.status, 'SUCCEEDED', done.error ?? '');
+  assert.equal((await rows()).find((r) => r.sku === silent.sku)!.counts.onHand, '0', 'a counted zero, not «—»');
+  const again = await check(inventory, 'STOCK', file, { stockSourceId });
+  assert.deepEqual([again.view.counts.changed, again.view.counts.unchanged], [0, 1], 'the same 0 again changes nothing');
+});
+
 test('step 99: an apply is the apply of one\'s own check — another member\'s check or a forged token is refused', async () => {
   const owner = await login('OWNER');
   const manager = await login('MANAGER');

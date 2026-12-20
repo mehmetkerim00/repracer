@@ -225,6 +225,8 @@ export const DISPATCH_REASON_CODES = [
   'WRITE_LIVE_WRITES_FORBIDDEN',
   // Шаг 192 [Р-258]: запись создана до остановки, снятой с тех пор, — не уходит; цену решает заново пересчёт
   'WRITE_SUPERSEDED_BY_STOP',
+  // Шаг 223: действующий источник остатков не назвал числа товару — количество в канал не уходит
+  'STOCK_FIGURE_MISSING',
 ] as const;
 export type DispatchReasonCode = (typeof DISPATCH_REASON_CODES)[number];
 
@@ -246,6 +248,7 @@ export const WRITE_END_REASON_CODES = [
   'QUANTITY_WRITES_REVOKED',
   'WRITE_LIVE_WRITES_FORBIDDEN',
   'WRITE_SUPERSEDED_BY_STOP',
+  'STOCK_FIGURE_MISSING',
 ] as const satisfies readonly AnyReasonCode[];
 export type WriteEndReasonCode = (typeof WRITE_END_REASON_CODES)[number];
 
@@ -654,6 +657,8 @@ export const REASON_PARAMS: Readonly<Record<AnyReasonCode, ParamSchema>> = {
   WRITE_LIVE_WRITES_FORBIDDEN: { channelAccountId: id('TENANT') },
   // Шаг 192 [Р-258]: отказ стража отправки называет вид и идентификатор остановки, снятой после создания записи
   WRITE_SUPERSEDED_BY_STOP: { stopKind: oneOf(STOP_KINDS, 'TENANT'), stopId: id('TENANT') },
+  // Шаг 223: отказ стража отправки называет товар
+  STOCK_FIGURE_MISSING: { productId: id('TENANT') },
   // Р-116: отправленная цена — наша, применённая — прочитана из канала
   CHANNEL_PRICE_BASIS_MISMATCH: {
     basisError: oneOf(BASIS_MISMATCH_DIRECTIONS, 'TENANT'), vatRateBp: bp('TENANT'), sentMinor: money('TENANT'), observedMinor: money('CHANNEL'),

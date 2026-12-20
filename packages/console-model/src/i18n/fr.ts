@@ -38,7 +38,7 @@ const titles: Record<AnyReasonCode, string> = {
   HALT_AUTO_RELEASED: 'Suspension levée automatiquement', HALT_REVIEW_FAILED: 'Suspension prolongée', HALT_MANUALLY_RELEASED: 'Suspension levée manuellement',
   MARGIN_WITHOUT_COST: 'Marge sans coût', STRATEGY_MISSING: 'Aucune stratégie', WRITE_SUPERSEDED_BY_NEWER_VERSION: 'Remplacé par un prix plus récent', WRITE_RETRIES_EXHAUSTED: 'Tentatives épuisées',
   WRITE_PRICING_MODE_CHANGED: 'Mode de tarification modifié', WRITE_EDIT_BUDGET_EXHAUSTED: 'Budget de modifications épuisé', WRITE_QUEUED_BEHIND_IN_FLIGHT: 'En attente de la mise à jour précédente',
-  WRITE_RETRY_SCHEDULED: 'Nouvelle tentative prévue', WRITE_OUTCOME_RECONCILED: 'Résultat vérifié', WRITE_SCOPE_BLOCKED: 'Offre bloquée', WRITE_BUDGET_DAY_UNCONFIRMED: 'Journée du site non confirmée', QUANTITY_WRITES_REVOKED: 'Mises à jour du stock révoquées', WRITE_HELD_IN_SHADOW: 'Retenu par le mode fantôme', WRITE_LIVE_WRITES_FORBIDDEN: 'Envois réels désactivés dans cet environnement', WRITE_SUPERSEDED_BY_STOP: 'Décidé avant un arrêt — décidé à nouveau',
+  WRITE_RETRY_SCHEDULED: 'Nouvelle tentative prévue', WRITE_OUTCOME_RECONCILED: 'Résultat vérifié', WRITE_SCOPE_BLOCKED: 'Offre bloquée', WRITE_BUDGET_DAY_UNCONFIRMED: 'Journée du site non confirmée', QUANTITY_WRITES_REVOKED: 'Mises à jour du stock révoquées', STOCK_FIGURE_MISSING: 'Aucun chiffre de la source de stock', WRITE_HELD_IN_SHADOW: 'Retenu par le mode fantôme', WRITE_LIVE_WRITES_FORBIDDEN: 'Envois réels désactivés dans cet environnement', WRITE_SUPERSEDED_BY_STOP: 'Décidé avant un arrêt — décidé à nouveau',
   CHANNEL_PRICE_BASIS_MISMATCH: 'Mauvaise base de prix — défiance envers le canal',
   CHANNEL_DISTRUSTED: 'Défiance envers le canal — tous les prix bloqués',
 };
@@ -237,6 +237,7 @@ const reasons: Record<AnyReasonCode, Template> = {
     return `Non envoyé : ce prix a été décidé avant ${before}. Un prix décidé avant un arrêt n’arrive jamais dans votre boutique après celui-ci — le prix est décidé à nouveau à partir des données actuelles.`;
   },
   QUANTITY_WRITES_REVOKED: (f) => `Non envoyé : les mises à jour du stock pour le compte du canal ${f.raw('channelAccountId')} ont été révoquées ; aucun stock n’est donc envoyé à votre boutique. La synchronisation du stock ne se réactive qu’après une nouvelle confirmation qu’aucun autre outil ne gère le stock sur ce canal.`,
+  STOCK_FIGURE_MISSING: () => `Non envoyé : aucune source de stock active ne donne de chiffre pour ce produit ; aucune quantité n’est donc envoyée à votre boutique, pas même 0. Elle le sera dès que la source indiquera un nombre ; 0 en est un.`,
   WRITE_BUDGET_DAY_UNCONFIRMED: (f) => `Non envoyé : la nouvelle tentative a besoin du budget de modifications du jour en cours, mais la limite de journée du site ${f.raw('marketplace')} n’est pas confirmée. Cette mise à jour a été abandonnée ; une nouvelle décision de prix sera possible une fois le fuseau horaire du site confirmé.`,
   CHANNEL_DISTRUSTED: (f) => `Tous les prix bloqués (${f.value('stage')}) : nous ne faisons pas confiance à la façon dont le canal applique nos prix${opt(f, 'distrustReason', () => ` — ${f.value('distrustReason')}`)}${opt(f, 'detectedAt', () => ` depuis ${f.when('detectedAt')}`)}. Un prix fixe ou à marge prendrait le même chemin défaillant. Seule une personne peut lever ce blocage.`,
   CHANNEL_PRICE_BASIS_MISMATCH: (f) => `Tous les prix du site ${f.raw('marketplace')} sont suspendus : nous avons envoyé ${f.money('sentMinor')}, les acheteurs voient ${f.money('observedMinor')} — exactement le taux de TVA ${f.bp('vatRateBp')} ${f.value('basisError')}. Le canal utilise une autre base de prix que la nôtre ; chaque prix suivant serait faux de la même proportion. Vérifiez les réglages de prix du compte du canal et levez la défiance manuellement.`,
@@ -802,7 +803,7 @@ export const fr: Messages = {
         none: 'Aucun produit ne correspond à la recherche ou au filtre.',
       },
       channel: {
-        states: { off: 'synchro désactivée', awaiting: 'confirmation requise', diverged: 'écart', shadow: 'retenu par le mode fantôme', synced: 'synchronisé', sending: 'en attente de confirmation', idle: 'rien d’envoyé' },
+        states: { off: 'synchro désactivée', awaiting: 'confirmation requise', diverged: 'écart', shadow: 'retenu par le mode fantôme', synced: 'synchronisé', sending: 'en attente de confirmation', idle: 'rien d’envoyé', unknown: 'aucun chiffre de stock' },
         published: (n: number) => `à publier : ${n}`,
         sent: (n: number, status: string, when: string) => `envoyé ${n} (${status}, ${when})`,
         notSent: 'rien d’envoyé pour l’instant',
@@ -815,6 +816,8 @@ export const fr: Messages = {
         managedByChannel: (channel: string, marketplace: string, n: number, when: string) => `géré par ${channel} · ${marketplace} : ${n} (${when}) — affiché seulement, nous ne le modifions jamais`,
         // Шаг 96.1: строка — коротко; что значит состояние и на какой момент — один раз над таблицей
         toPublish: (n: number) => `${n} à publier`,
+        // Шаг 223: источник остатков о товаре ничего не прислал — это не ноль, и в канал не уходит ничего
+        noFigure: 'aucun chiffre de votre source de stock — rien n’est envoyé',
         // Шаг 138 (INV-01): к публикации — с расчётом; источник каждой удержанной штуки на строке
         toPublishCalc: (x: { published: number; available: number; buffer: number; afterBuffer: number; cap: number | null; min: number | null }) => `${x.published} à publier = ${x.available} disponibles − réserve ${x.buffer}${x.cap !== null ? `, plafonné au maximum publié ${x.cap}` : ''}${x.min !== null ? ` = ${x.afterBuffer}, sous le minimum pour publier ${x.min}` : ''}`,
         channelShows: (n: number) => `le canal affiche ${n}`,
@@ -827,6 +830,7 @@ export const fr: Messages = {
           idle: 'Rien d’envoyé — le nombre à publier est calculé, aucune mise à jour n’a été envoyée.',
           diverged: 'Écart — la dernière mise à jour s’est terminée par une erreur ou le canal affiche un autre nombre ; la ligne sous le produit précise lequel.',
           awaiting: 'Confirmation requise — la synchronisation démarre dès que vous confirmez l’effet de bord du canal, sous le tableau.',
+          unknown: 'Aucun chiffre de stock — votre source n’a donné aucun chiffre pour ce produit, rien n’est donc envoyé au canal.',
           off: 'Synchro désactivée — rien n’est envoyé à ce canal.',
           managed: 'Géré par le canal (par exemple Amazon FBA) — affiché seulement, nous ne le modifions jamais.',
         },
@@ -898,6 +902,11 @@ export const fr: Messages = {
         done: (r: { scopes: number; created: number; awaitingAck: number; writes: number }) => r.awaitingAck > 0
           ? `La synchronisation ne tourne PAS encore pour ${r.awaitingAck} offres sur ${r.scopes} : elles attendent votre confirmation de l’effet de bord (${r.created} nouvelles, mises à jour du stock à envoyer : ${r.writes}).`
           : `Synchronisation activée pour ${r.scopes} offres (${r.created} nouvelles). Mises à jour du stock à envoyer : ${r.writes}.`,
+        // Шаг 223: по товару без числа источника остатков в канал не уходит ничего — итог включения называет, сколько таких
+        doneWithoutFigure: (n: number) => `Rien n’est envoyé pour ${n} d’entre elles : votre source de stock n’a pas de chiffre.`,
+        // Шаг 223: без источника остатков и по товару без числа источника в канал не отправляется ничего
+        noSource: 'Ajoutez d’abord une source de stock : sans elle, il n’y a aucun chiffre à envoyer.',
+        previewWithoutFigure: (n: number) => `${n} ${n === 1 ? 'produit n’a' : 'produits n’ont'} aucun chiffre de votre source de stock : rien n’est envoyé pour ${n === 1 ? 'lui' : 'eux'}.`,
         noOffers: 'Ce compte n’a aucune offre dont nous gérons le stock.',
         // Шаг 60 [Р-202]: запись количества выключена до подтверждения владельца на экране подключений
         notConfirmed: (otherToolManagesStock: boolean): string => otherToolManagesStock
@@ -2043,6 +2052,7 @@ export const fr: Messages = {
       queueFull: 'Trop d’opérations groupées sont en attente. Attendez qu’elles se terminent ou annulez-en une.', noFile: 'Cette opération n’a pas de fichier.',
       attempts: (n: number) => (n > 1 ? `Tentatives : ${n}` : ''),
       errors: {
+        NO_SOURCE: 'l’espace de travail n’a aucune source de stock active',
         PLAN_CHANGED: 'les données ont changé après l’aperçu', COLUMNS_MISSING: 'il manque des colonnes dans le fichier',
         NO_ROWS: 'aucune ligne à appliquer', BAD_REQUEST: 'la requête est incomplète', BAD_DRAFT: 'le brouillon de stratégie est incomplet',
         BAD_SCOPES: 'aucune offre sélectionnée', CONFLICT: 'les limites ont changé entre-temps',

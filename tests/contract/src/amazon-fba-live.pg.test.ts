@@ -53,5 +53,5 @@ test('step 53: Amazon FBA quantity goes from discovery through the database to t
   const fbm = page.items.find((r) => r.sku === 'SYN-FBM-5301');
   assert.deepEqual(fba?.channelManaged?.map((c) => [c.channel, c.marketplace, c.quantity]), [['AMAZON', DE, 12]], 'FBA: managed by Amazon, 12');
   assert.equal(fbm?.channelManaged, undefined, 'FBM: our quantity, nothing managed by the channel');
-  assert.deepEqual([fba?.onHand, fba?.available, fba?.channels.length], [0, 0, 0], 'not our stock, no quantity write scope');
+  assert.deepEqual([fba?.onHand, fba?.available, fba?.channels.length], [null, null, 0], 'not our stock: our source says nothing about it, and there is no quantity write scope (step 223)');
 });

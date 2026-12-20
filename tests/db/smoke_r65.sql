@@ -99,6 +99,8 @@ SELECT pg_temp.ok('a shadow budgeted write needs no confirmed day boundary and g
     w uuid := gen_random_uuid();
     r record;
   BEGIN
+    -- Число источника база ищет в пределах тенанта сессии (шаг 223) — как у любой настоящей записи количества
+    PERFORM set_config('app.tenant_id', 'a0000000-0000-0000-0000-00000000000a', true);
     INSERT INTO tenant_data.channel_write (tenant_id, channel_write_id, write_scope_id, field, quantity, version, origin, budget_scope_key, budget_day)
     VALUES ('a0000000-0000-0000-0000-00000000000a', w, 'a6000000-0000-0000-0000-000000000003', 'QUANTITY', 2, 188, 'STOCK_RECALC', 'L1', (now() AT TIME ZONE 'Europe/Berlin')::date);
     SELECT final_status, budget_day, would_spend_budget INTO r FROM tenant_data.channel_write_history WHERE channel_write_id = w;

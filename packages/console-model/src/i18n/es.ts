@@ -38,7 +38,7 @@ const titles: Record<AnyReasonCode, string> = {
   HALT_AUTO_RELEASED: 'Suspensión levantada automáticamente', HALT_REVIEW_FAILED: 'Suspensión prolongada', HALT_MANUALLY_RELEASED: 'Suspensión levantada manualmente',
   MARGIN_WITHOUT_COST: 'Margen sin costo', STRATEGY_MISSING: 'Sin estrategia', WRITE_SUPERSEDED_BY_NEWER_VERSION: 'Reemplazado por un precio más reciente', WRITE_RETRIES_EXHAUSTED: 'Reintentos agotados',
   WRITE_PRICING_MODE_CHANGED: 'Modo de precios cambiado', WRITE_EDIT_BUDGET_EXHAUSTED: 'Presupuesto de ediciones agotado', WRITE_QUEUED_BEHIND_IN_FLIGHT: 'Esperando la actualización anterior',
-  WRITE_RETRY_SCHEDULED: 'Reintento programado', WRITE_OUTCOME_RECONCILED: 'Resultado verificado', WRITE_SCOPE_BLOCKED: 'Oferta bloqueada', WRITE_BUDGET_DAY_UNCONFIRMED: 'Día del sitio sin confirmar', QUANTITY_WRITES_REVOKED: 'Actualizaciones de inventario revocadas', WRITE_HELD_IN_SHADOW: 'Retenido por el modo sombra', WRITE_LIVE_WRITES_FORBIDDEN: 'Envíos reales desactivados en este entorno', WRITE_SUPERSEDED_BY_STOP: 'Decidido antes de una detención — se decide de nuevo',
+  WRITE_RETRY_SCHEDULED: 'Reintento programado', WRITE_OUTCOME_RECONCILED: 'Resultado verificado', WRITE_SCOPE_BLOCKED: 'Oferta bloqueada', WRITE_BUDGET_DAY_UNCONFIRMED: 'Día del sitio sin confirmar', QUANTITY_WRITES_REVOKED: 'Actualizaciones de inventario revocadas', STOCK_FIGURE_MISSING: 'Sin cifra de la fuente de inventario', WRITE_HELD_IN_SHADOW: 'Retenido por el modo sombra', WRITE_LIVE_WRITES_FORBIDDEN: 'Envíos reales desactivados en este entorno', WRITE_SUPERSEDED_BY_STOP: 'Decidido antes de una detención — se decide de nuevo',
   CHANNEL_PRICE_BASIS_MISMATCH: 'Base de precio incorrecta — canal no confiable',
   CHANNEL_DISTRUSTED: 'Canal no confiable — todos los precios retenidos',
 };
@@ -237,6 +237,7 @@ const reasons: Record<AnyReasonCode, Template> = {
     return `No enviado: este precio se decidió antes de que ${before}. Un precio decidido antes de una detención nunca llega a su tienda después de ella: el precio se decide de nuevo con datos actuales.`;
   },
   QUANTITY_WRITES_REVOKED: (f) => `No enviado: se revocaron las actualizaciones de inventario de la cuenta del canal ${f.raw('channelAccountId')}, así que no se envía inventario a su tienda. La sincronización de inventario se vuelve a activar solo con una nueva confirmación de que ninguna otra herramienta gestiona el inventario allí.`,
+  STOCK_FIGURE_MISSING: () => `No enviado: ninguna fuente de inventario activa da una cifra para este producto, así que no se envía ninguna cantidad a su tienda, ni siquiera 0. Se enviará cuando la fuente indique un número; 0 también cuenta.`,
   WRITE_BUDGET_DAY_UNCONFIRMED: (f) => `No enviado: el reintento necesita el presupuesto de ediciones del día en curso, pero el límite del día del sitio ${f.raw('marketplace')} no está confirmado. Esta actualización se descartó; podrá haber una nueva decisión de precio cuando se confirme la zona horaria del sitio.`,
   CHANNEL_DISTRUSTED: (f) => `Todos los precios retenidos (${f.value('stage')}): no confiamos en cómo el canal aplica nuestros precios${opt(f, 'distrustReason', () => ` — ${f.value('distrustReason')}`)}${opt(f, 'detectedAt', () => ` desde ${f.when('detectedAt')}`)}. Un precio fijo o basado en margen seguiría el mismo camino defectuoso. Solo una persona puede levantar esta retención.`,
   CHANNEL_PRICE_BASIS_MISMATCH: (f) => `Todos los precios del sitio ${f.raw('marketplace')} suspendidos: enviamos ${f.money('sentMinor')} y los compradores ven ${f.money('observedMinor')}, exactamente la tasa de IVA de ${f.bp('vatRateBp')} ${f.value('basisError')}. El canal usa otra base de precio distinta de la nuestra; cada precio siguiente tendría el mismo error proporcional. Revise la configuración de precios de la cuenta del canal y levante la desconfianza manualmente.`,
@@ -802,7 +803,7 @@ export const es: Messages = {
         none: 'Ningún producto coincide con la búsqueda o el filtro.',
       },
       channel: {
-        states: { off: 'sincronización desactivada', awaiting: 'requiere su confirmación', diverged: 'con discrepancia', shadow: 'retenido por el modo sombra', synced: 'sincronizado', sending: 'esperando confirmación', idle: 'nada enviado aún' },
+        states: { off: 'sincronización desactivada', awaiting: 'requiere su confirmación', diverged: 'con discrepancia', shadow: 'retenido por el modo sombra', synced: 'sincronizado', sending: 'esperando confirmación', idle: 'nada enviado aún', unknown: 'sin cifra de inventario' },
         published: (n: number) => `para publicar: ${n}`,
         sent: (n: number, status: string, when: string) => `enviado ${n} (${status}, ${when})`,
         notSent: 'nada enviado aún',
@@ -815,6 +816,8 @@ export const es: Messages = {
         managedByChannel: (channel: string, marketplace: string, n: number, when: string) => `gestionado por ${channel} · ${marketplace}: ${n} (${when}); solo se muestra, nunca lo cambiamos`,
         // Шаг 96.1: строка — коротко; что значит состояние и на какой момент — один раз над таблицей
         toPublish: (n: number) => `${n} para publicar`,
+        // Шаг 223: источник остатков о товаре ничего не прислал — это не ноль, и в канал не уходит ничего
+        noFigure: 'sin cifra de su fuente de inventario: no se envía nada',
         // Шаг 138 (INV-01): к публикации — с расчётом; источник каждой удержанной штуки на строке
         toPublishCalc: (x: { published: number; available: number; buffer: number; afterBuffer: number; cap: number | null; min: number | null }) => `${x.published} para publicar = ${x.available} disponibles − colchón ${x.buffer}${x.cap !== null ? `, limitado al máximo publicado ${x.cap}` : ''}${x.min !== null ? ` = ${x.afterBuffer}, por debajo del mínimo para publicar ${x.min}` : ''}`,
         channelShows: (n: number) => `el canal muestra ${n}`,
@@ -827,6 +830,7 @@ export const es: Messages = {
           idle: 'Nada enviado aún: la cifra para publicar está calculada, pero no se envió ninguna actualización.',
           diverged: 'Con discrepancia: la última actualización terminó con un error o el canal muestra otra cifra; la línea bajo el producto indica cuál.',
           awaiting: 'Requiere su confirmación: la sincronización empieza cuando confirme el efecto secundario del canal, debajo de la tabla.',
+          unknown: 'Sin cifra de inventario: su fuente no indicó ninguna cifra para este producto, así que no se envía nada al canal.',
           off: 'Sincronización desactivada: no se envía nada a este canal.',
           managed: 'Gestionado por el canal (por ejemplo, Amazon FBA): solo se muestra, nunca lo cambiamos.',
         },
@@ -898,6 +902,11 @@ export const es: Messages = {
         done: (r: { scopes: number; created: number; awaitingAck: number; writes: number }) => r.awaitingAck > 0
           ? `La sincronización AÚN NO funciona para ${r.awaitingAck} de ${r.scopes} ofertas: esperan su confirmación del efecto secundario (${r.created} nuevas, actualizaciones de inventario por enviar: ${r.writes}).`
           : `Sincronización activada para ${r.scopes} ofertas (${r.created} nuevas). Actualizaciones de inventario por enviar: ${r.writes}.`,
+        // Шаг 223: по товару без числа источника остатков в канал не уходит ничего — итог включения называет, сколько таких
+        doneWithoutFigure: (n: number) => `Para ${n} de ellas no se envía nada: su fuente de inventario no tiene cifra.`,
+        // Шаг 223: без источника остатков и по товару без числа источника в канал не отправляется ничего
+        noSource: 'Primero agregue una fuente de inventario: sin ella no hay cifra que enviar.',
+        previewWithoutFigure: (n: number) => `${n} ${n === 1 ? 'producto no tiene' : 'productos no tienen'} cifra de su fuente de inventario: no se envía nada para ${n === 1 ? 'él' : 'ellos'}.`,
         noOffers: 'Esta cuenta no tiene ofertas cuyo inventario gestionemos.',
         // Шаг 60 [Р-202]: запись количества выключена до подтверждения владельца на экране подключений
         notConfirmed: (otherToolManagesStock: boolean): string => otherToolManagesStock
@@ -2043,6 +2052,7 @@ export const es: Messages = {
       queueFull: 'Hay demasiadas operaciones masivas en espera. Espere a que terminen o cancele una.', noFile: 'Esta operación no tiene archivo.',
       attempts: (n: number) => (n > 1 ? `Intentos: ${n}` : ''),
       errors: {
+        NO_SOURCE: 'el espacio de trabajo no tiene una fuente de inventario activa',
         PLAN_CHANGED: 'los datos cambiaron después de la vista previa', COLUMNS_MISSING: 'faltan columnas en el archivo',
         NO_ROWS: 'no hay filas que aplicar', BAD_REQUEST: 'la solicitud está incompleta', BAD_DRAFT: 'el borrador de la estrategia está incompleto',
         BAD_SCOPES: 'no hay ofertas seleccionadas', CONFLICT: 'los límites cambiaron mientras tanto',

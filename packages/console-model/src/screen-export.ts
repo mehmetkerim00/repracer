@@ -258,14 +258,15 @@ export function competitorExportRows(m: Messages, timeZone: string | null,
 
 /**
  * Inventory — товары страницы остатков в её порядке; по каналу — витрины, посчитанное к публикации, отправленное и подтверждённое. Шаг 215
- * (D-09): у пространства без источника остатков чисел нет — ячейки физического остатка, резерваций и доступного пустые, как «—» экрана [Р-229]
+ * (D-09): у пространства без источника остатков чисел нет — ячейки физического остатка, резерваций и доступного пустые, как «—» экрана [Р-229].
+ * Шаг 223 (вариант Б): то же — у товара, о котором источник ничего не прислал
  */
 export function stockExportRows(m: Messages, items: readonly StockRow[], opts: { noSource?: boolean } = {}): string[][] {
-  const figure = (n: number) => (opts.noSource ? '' : String(n));
+  const figure = (r: StockRow, n: number | null) => (opts.noSource || r.onHand === null || n === null ? '' : String(n));
   return items.map((r) => [
-    r.productId, r.sku, r.title ?? '', r.color ?? '', r.gtin ?? '', figure(r.onHand), figure(r.reserved), figure(r.available),
+    r.productId, r.sku, r.title ?? '', r.color ?? '', r.gtin ?? '', figure(r, r.onHand), figure(r, r.reserved), figure(r, r.available),
     String((r.channelManaged ?? []).reduce((sum, c) => sum + c.quantity, 0)),
-    r.channels.map((c) => `${c.marketplaces.map((mk) => storefrontName(c.channel, mk, m)).join('+')}: published ${c.published}, sent ${c.sent?.quantity ?? '-'}, confirmed ${c.confirmed?.quantity ?? '-'}`).join('; '),
+    r.channels.map((c) => `${c.marketplaces.map((mk) => storefrontName(c.channel, mk, m)).join('+')}: published ${c.published ?? '-'}, sent ${c.sent?.quantity ?? '-'}, confirmed ${c.confirmed?.quantity ?? '-'}`).join('; '),
   ]);
 }
 

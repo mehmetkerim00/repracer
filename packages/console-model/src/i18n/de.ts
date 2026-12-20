@@ -38,7 +38,7 @@ const titles: Record<AnyReasonCode, string> = {
   HALT_AUTO_RELEASED: 'Anhalten automatisch aufgehoben', HALT_REVIEW_FAILED: 'Anhalten verlängert', HALT_MANUALLY_RELEASED: 'Anhalten manuell aufgehoben',
   MARGIN_WITHOUT_COST: 'Marge ohne Stückkosten', STRATEGY_MISSING: 'Keine Strategie', WRITE_SUPERSEDED_BY_NEWER_VERSION: 'Durch neueren Preis ersetzt', WRITE_RETRIES_EXHAUSTED: 'Wiederholungen ausgeschöpft',
   WRITE_PRICING_MODE_CHANGED: 'Preismodus geändert', WRITE_EDIT_BUDGET_EXHAUSTED: 'Änderungsbudget aufgebraucht', WRITE_QUEUED_BEHIND_IN_FLIGHT: 'Wartet auf vorherige Übertragung',
-  WRITE_RETRY_SCHEDULED: 'Wiederholung geplant', WRITE_OUTCOME_RECONCILED: 'Ergebnis abgeglichen', WRITE_SCOPE_BLOCKED: 'Angebot blockiert', WRITE_BUDGET_DAY_UNCONFIRMED: 'Tagesgrenze der Storefront unbestätigt', QUANTITY_WRITES_REVOKED: 'Bestandsaktualisierungen widerrufen', WRITE_HELD_IN_SHADOW: 'Vom Schattenmodus zurückgehalten', WRITE_LIVE_WRITES_FORBIDDEN: 'Senden in dieser Umgebung abgeschaltet', WRITE_SUPERSEDED_BY_STOP: 'Vor einem Stopp entschieden — neu entschieden',
+  WRITE_RETRY_SCHEDULED: 'Wiederholung geplant', WRITE_OUTCOME_RECONCILED: 'Ergebnis abgeglichen', WRITE_SCOPE_BLOCKED: 'Angebot blockiert', WRITE_BUDGET_DAY_UNCONFIRMED: 'Tagesgrenze der Storefront unbestätigt', QUANTITY_WRITES_REVOKED: 'Bestandsaktualisierungen widerrufen', STOCK_FIGURE_MISSING: 'Keine Zahl aus der Bestandsquelle', WRITE_HELD_IN_SHADOW: 'Vom Schattenmodus zurückgehalten', WRITE_LIVE_WRITES_FORBIDDEN: 'Senden in dieser Umgebung abgeschaltet', WRITE_SUPERSEDED_BY_STOP: 'Vor einem Stopp entschieden — neu entschieden',
   CHANNEL_PRICE_BASIS_MISMATCH: 'Falsche Preisbasis — Kanal nicht vertrauenswürdig',
   CHANNEL_DISTRUSTED: 'Kanal nicht vertrauenswürdig — alle Preise angehalten',
 };
@@ -236,6 +236,7 @@ const reasons: Record<AnyReasonCode, Template> = {
     return `Nicht gesendet: dieser Preis wurde entschieden, bevor ${before}. Ein vor einem Stopp entschiedener Preis kommt danach nie in Ihrem Shop an — der Preis wird mit aktuellen Daten neu entschieden.`;
   },
   QUANTITY_WRITES_REVOKED: (f) => `Nicht gesendet: Bestandsaktualisierungen für das Kanalkonto ${f.raw('channelAccountId')} wurden widerrufen, es wird kein Bestand an Ihren Shop gesendet. Die Bestandssynchronisation lässt sich erst nach einer neuen Bestätigung wieder einschalten, dass kein anderes Werkzeug dort Bestände pflegt.`,
+  STOCK_FIGURE_MISSING: () => `Nicht gesendet: keine aktive Bestandsquelle nennt eine Zahl für dieses Produkt, daher geht kein Bestand an Ihren Shop – auch keine 0. Gesendet wird, sobald die Quelle eine Zahl nennt; auch 0 ist eine Zahl.`,
   WRITE_BUDGET_DAY_UNCONFIRMED: (f) => `Nicht gesendet: die Wiederholung braucht das Änderungsbudget des aktuellen Tages, aber die Tagesgrenze der Storefront ${f.raw('marketplace')} ist nicht bestätigt. Die Übertragung wurde beendet; eine neue Preisentscheidung ist möglich, sobald die Zeitzone der Storefront bestätigt ist.`,
   CHANNEL_DISTRUSTED: (f) => `Alle Preise angehalten (${f.value('stage')}): wir vertrauen nicht, wie der Kanal unsere Preise anwendet${opt(f, 'distrustReason', () => ` — ${f.value('distrustReason')}`)}${opt(f, 'detectedAt', () => ` seit ${f.when('detectedAt')}`)}. Ein Fest- oder Margenpreis nähme denselben fehlerhaften Weg. Nur eine Person kann das aufheben.`,
   CHANNEL_PRICE_BASIS_MISMATCH: (f) => `Alle Preise der Storefront ${f.raw('marketplace')} angehalten: gesendet ${f.money('sentMinor')}, Käufer sehen ${f.money('observedMinor')} — genau der Umsatzsteuersatz ${f.bp('vatRateBp')} ${f.value('basisError')}. Der Kanal verwendet eine andere Preisbasis als wir; jeder weitere Preis wäre um denselben Anteil falsch. Prüfen Sie die Preiseinstellungen des Kanalkontos und heben Sie das Misstrauen manuell auf.`,
@@ -771,7 +772,7 @@ export const de: Messages = {
         none: 'Kein Produkt passt zur Suche oder zum Filter.',
       },
       channel: {
-        states: { off: 'Abgleich aus', awaiting: 'braucht Ihre Bestätigung', diverged: 'abweichend', shadow: 'im Schattenmodus zurückgehalten', synced: 'abgeglichen', sending: 'wartet auf Bestätigung', idle: 'noch nichts gesendet' },
+        states: { off: 'Abgleich aus', awaiting: 'braucht Ihre Bestätigung', diverged: 'abweichend', shadow: 'im Schattenmodus zurückgehalten', synced: 'abgeglichen', sending: 'wartet auf Bestätigung', idle: 'noch nichts gesendet', unknown: 'keine Bestandszahl' },
         published: (n: number) => `zu veröffentlichen: ${n}`,
         sent: (n: number, status: string, when: string) => `gesendet ${n} (${status}, ${when})`,
         notSent: 'noch nichts gesendet',
@@ -784,6 +785,8 @@ export const de: Messages = {
         managedByChannel: (channel: string, marketplace: string, n: number, when: string) => `verwaltet ${channel} · ${marketplace}: ${n} (${when}) — nur Anzeige, wir ändern es nie`,
         // Шаг 96.1: строка — коротко; что значит состояние и на какой момент — один раз над таблицей
         toPublish: (n: number) => `${n} zu veröffentlichen`,
+        // Шаг 223: источник остатков о товаре ничего не прислал — это не ноль, и в канал не уходит ничего
+        noFigure: 'keine Zahl aus Ihrer Bestandsquelle — es wird nichts gesendet',
         // Шаг 138 (INV-01): к публикации — с расчётом; источник каждой удержанной штуки на строке
         toPublishCalc: (x: { published: number; available: number; buffer: number; afterBuffer: number; cap: number | null; min: number | null }) => `${x.published} zu veröffentlichen = ${x.available} verfügbar − Puffer ${x.buffer}${x.cap !== null ? `, begrenzt auf höchstens ${x.cap}` : ''}${x.min !== null ? ` = ${x.afterBuffer}, unter dem Mindestbestand zum Listen ${x.min}` : ''}`,
         channelShows: (n: number) => `Kanal zeigt ${n}`,
@@ -796,6 +799,7 @@ export const de: Messages = {
           idle: 'Noch nichts gesendet — die zu veröffentlichende Zahl ist berechnet, eine Aktualisierung wurde noch nicht gesendet.',
           diverged: 'Abweichend — die letzte Aktualisierung endete mit einem Fehler oder der Kanal zeigt eine andere Zahl; die Zeile unter dem Produkt sagt, welche.',
           awaiting: 'Braucht Ihre Bestätigung — der Abgleich beginnt, sobald Sie die Nebenwirkung des Kanals unter der Tabelle bestätigen.',
+          unknown: 'Keine Bestandszahl — Ihre Bestandsquelle hat für dieses Produkt keine Zahl genannt, deshalb wird nichts an den Kanal gesendet.',
           off: 'Abgleich aus — an diesen Kanal wird nichts gesendet.',
           managed: 'Vom Kanal verwaltet (zum Beispiel Amazon FBA) — nur Anzeige, wir ändern es nie.',
         },
@@ -862,6 +866,11 @@ export const de: Messages = {
         done: (r: { scopes: number; created: number; awaitingAck: number; writes: number }) => r.awaitingAck > 0
           ? `Der Abgleich läuft für ${r.awaitingAck} von ${r.scopes} Angeboten NOCH NICHT: sie warten auf Ihre Bestätigung der Nebenwirkung (${r.created} neu, zu sendende Bestandsaktualisierungen: ${r.writes}).`
           : `Abgleich für ${r.scopes} Angebote eingeschaltet (${r.created} neu). Zu sendende Bestandsaktualisierungen: ${r.writes}.`,
+        // Шаг 223: по товару без числа источника остатков в канал не уходит ничего — итог включения называет, сколько таких
+        doneWithoutFigure: (n: number) => `Für ${n} davon wird nichts gesendet: Ihre Bestandsquelle hat dazu keine Zahl.`,
+        // Шаг 223: без источника остатков и по товару без числа источника в канал не отправляется ничего
+        noSource: 'Zuerst eine Bestandsquelle hinzufügen: ohne sie gibt es keine Zahl zum Senden.',
+        previewWithoutFigure: (n: number) => `Für ${n} ${n === 1 ? 'Produkt' : 'Produkte'} gibt es keine Zahl aus Ihrer Bestandsquelle: dafür wird nichts gesendet.`,
         noOffers: 'Dieses Konto hat keine Angebote, deren Bestand wir führen.',
         // Шаг 60 [Р-202]: запись количества выключена до подтверждения владельца на экране подключений
         notConfirmed: (otherToolManagesStock: boolean): string => otherToolManagesStock
@@ -1987,6 +1996,7 @@ export const de: Messages = {
       queueFull: 'Zu viele Massenvorgänge warten. Warten Sie, bis sie fertig sind, oder brechen Sie einen ab.', noFile: 'Zu diesem Vorgang gehört keine Datei.',
       attempts: (n: number) => (n > 1 ? `Versuche: ${n}` : ''),
       errors: {
+        NO_SOURCE: 'der Arbeitsbereich hat keine aktive Bestandsquelle',
         PLAN_CHANGED: 'die Daten haben sich seit der Vorschau geändert', COLUMNS_MISSING: 'in der Datei fehlen Spalten',
         NO_ROWS: 'keine anwendbaren Zeilen', BAD_REQUEST: 'die Anfrage ist unvollständig', BAD_DRAFT: 'der Strategieentwurf ist unvollständig',
         BAD_SCOPES: 'keine Angebote ausgewählt', CONFLICT: 'die Grenzen haben sich inzwischen geändert',

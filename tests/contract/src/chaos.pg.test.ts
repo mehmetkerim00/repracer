@@ -549,7 +549,7 @@ async function invariants(round: number): Promise<string[]> {
   const published = new Map<string, number>();
   for (let offset = 0; ; offset += 100) {
     const page = await live.stock!.stockPage(t, { offset, limit: 100 });
-    for (const item of page.items) for (const c of item.channels) published.set(c.writeScopeId, c.published);
+    for (const item of page.items) for (const c of item.channels) if (c.published !== null) published.set(c.writeScopeId, c.published);
     if (offset + 100 >= page.total) break;
   }
   for (const s of scopes) {

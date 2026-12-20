@@ -144,8 +144,10 @@ export class InMemoryStockStore implements StockStore {
     const productIds: string[] = [];
     for (const r of input.rows) {
       let pool = this.pools.find((p) => p.stockSourceId === stockSourceId && p.productId === r.productId);
+      // Шаг 223: первый ноль товара — тоже изменение, как в базе
+      if (!pool || pool.onHand !== r.quantity) productIds.push(r.productId);
       if (!pool) { pool = { stockSourceId, mode: 'INTERNAL_POOL', productId: r.productId, onHand: 0, asOf: null }; this.pools.push(pool); }
-      if (pool.onHand !== r.quantity) { pool.onHand = r.quantity; productIds.push(r.productId); }
+      pool.onHand = r.quantity;
     }
     // Журнал импортов в памяти ведёт хранилище цен: строку пишет обработчик задания (`run` здесь не записывается)
     return { status: 'APPLIED', changed: productIds.length, productIds };
@@ -257,6 +259,8 @@ export class InMemoryStockStore implements StockStore {
     const offers = this.offers.filter((o) => o.channelAccountId === channelAccountId);
     if (offers.length === 0) return { status: 'NO_OFFERS' };
     if (!this.quantityWritesConfirmed.has(channelAccountId)) return { status: 'NOT_CONFIRMED', otherTools: this.otherTools.get(channelAccountId) ?? null };
+    // Шаг 223: как в базе (0246) — без источника остатков отправлять нечего
+    if (![...this.sources.values()].some(({ row }) => row.status === 'ACTIVE')) return { status: 'NO_SOURCE' };
     this.allocations.set(channelAccountId, { bufferUnits: input.bufferUnits, maxQuantity: input.maxQuantity, minQuantityToList: input.minQuantityToList });
     let created = 0; let awaitingAck = 0;
     for (const offer of offers) {
@@ -270,23 +274,28 @@ export class InMemoryStockStore implements StockStore {
     return { status: 'ENABLED', scopes: offers.length, created, awaitingAck };
   }
 
-  private availableOfProduct(productId: string): { onHand: number; reserved: number; available: number } {
-    const onHand = this.pools.filter((p) => p.productId === productId).reduce((a, p) => a + p.onHand, 0);
+  /** Шаг 223: нет ни одного пула товара — источник о нём молчит, остаток неизвестен (`null`), а не ноль */
+  private availableOfProduct(productId: string): { onHand: number | null; reserved: number; available: number | null } {
+    // Только действующие источники: число выключенного источника числом не считается — как в базе
+    const pools = this.pools.filter((p) => p.productId === productId && this.sources.get(p.stockSourceId)?.row.status === 'ACTIVE');
+    const onHand = pools.length === 0 ? null : pools.reduce((a, p) => a + p.onHand, 0);
     // Шаг 59 [Р-200]: отгруженное по Inbound API вычитается, пока источник не пришлёт остаток с asOf позже подтверждения заказа — как в базе
     const inbound = this.pools.find((p) => p.productId === productId && p.mode === 'INBOUND_API');
     const held = (r: Reservation) => r.status === 'CONSUMED' && inbound !== undefined && r.stockSourceId === inbound.stockSourceId
       && (inbound.asOf === null || r.confirmedAt === undefined || Date.parse(inbound.asOf) <= Date.parse(r.confirmedAt));
     const reserved = [...this.reservations.values()].filter((r) => r.productId === productId && (r.status === 'OPEN' || held(r))).reduce((a, r) => a + r.quantity, 0);
-    return { onHand, reserved, available: availableOf(onHand, reserved) };
+    return { onHand, reserved, available: onHand === null ? null : availableOf(onHand, reserved) };
   }
 
   async recalculate(_tenantId: string, productIds: readonly string[] | null, now: Instant): Promise<RecalculationOutcome> {
-    const out: RecalculationOutcome = { writes: [], unchanged: 0 };
+    const out: RecalculationOutcome = { writes: [], unchanged: 0, withoutFigure: 0 };
     for (const scope of this.scopes.values()) {
       if (!scope.enabled || (productIds && !productIds.includes(scope.offer.productId))) continue;
       const allocation = this.allocations.get(scope.offer.channelAccountId);
       if (!allocation) continue;
-      const q = publishedQuantity(this.availableOfProduct(scope.offer.productId).available, allocation);
+      const { available } = this.availableOfProduct(scope.offer.productId);
+      if (available === null) { out.withoutFigure += 1; continue; } // шаг 223: источник о товаре молчит — записи нет
+      const q = publishedQuantity(available, allocation);
       if (scope.lastSent === q) { out.unchanged += 1; continue; }
       scope.version += 1; scope.lastSent = q;
       this.writes.push({ writeScopeId: scope.writeScopeId, quantity: q, version: scope.version, status: 'PENDING', at: now, errorCode: null });
@@ -350,6 +359,7 @@ export class InMemoryStockStore implements StockStore {
     const last = own[0] ?? null;
     const confirmed = own.find((w) => w.status === 'APPLIED') ?? null;
     const allocation = this.allocations.get(scope.offer.channelAccountId) ?? { bufferUnits: 0, maxQuantity: null, minQuantityToList: 0 };
+    const { available } = this.availableOfProduct(scope.offer.productId);
     // Расхождение — ОДНО правило на все три места, где оно показывается (строка, список, счётчик); в PostgreSQL то же
     // правило записано один раз в `PgStockStore.DIVERGED_SQL`: ПОСЛЕДНЯЯ запись завершена не применением и повтора нет. Шаг 64:
     // удержанное тенью в канал не уходило — это не расхождение
@@ -357,7 +367,7 @@ export class InMemoryStockStore implements StockStore {
     const diverged = !inFlight && last !== null && !IN_FLIGHT.includes(last.status) && !NOT_DIVERGED.includes(last.status) ? last : null;
     return {
       writeScopeId: scope.writeScopeId, channelAccountId: scope.offer.channelAccountId, channel: scope.offer.channel, marketplaces: scope.offer.marketplaces,
-      syncEnabled: scope.enabled, published: publishedQuantity(this.availableOfProduct(scope.offer.productId).available, allocation),
+      syncEnabled: scope.enabled, published: available === null ? null : publishedQuantity(available, allocation),
       // Шаг 138 (INV-01): настройки аккаунта, по которым посчитано число; без строки настроек — null, как в PostgreSQL
       allocation: this.allocations.get(scope.offer.channelAccountId) ?? null,
       sent: last ? { quantity: last.quantity, status: last.status, at: last.at, version: last.version } : null,
@@ -389,7 +399,7 @@ export class InMemoryStockStore implements StockStore {
     return {
       items: matched.slice(query.offset, query.offset + query.limit), total: matched.length,
       summary: {
-        products: rows.length, withStock: rows.filter((r) => r.onHand > 0).length, synced: channelRows.filter((c) => c.syncEnabled).length,
+        products: rows.length, withStock: rows.filter((r) => (r.onHand ?? 0) > 0).length, synced: channelRows.filter((c) => c.syncEnabled).length,
         pendingWrites: this.writes.filter((w) => IN_FLIGHT.includes(w.status)).length,
         diverged: channelRows.filter((c) => c.divergence !== null).length,
         openReservations: [...this.reservations.values()].filter((r) => r.status === 'OPEN').length,

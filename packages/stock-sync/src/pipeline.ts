@@ -99,7 +99,7 @@ export function createStockPipeline(deps: StockPipelineDeps): StockPipeline {
       // Шаг 52 (п. 8): и товары, чья запись упёрлась в бюджет правок прошлого дня, — после смены суток значение уходит снова
       const rolledOver = (await deps.store.budgetRolledOverProducts?.(ctx.tenantId, ctx.channelAccountId)) ?? [];
       const products = [...new Set([...recorded.productIds, ...rolledOver])];
-      const recalculated = products.length > 0 ? await deps.store.recalculate(ctx.tenantId, products, deps.now()) : { writes: [], unchanged: 0 };
+      const recalculated = products.length > 0 ? await deps.store.recalculate(ctx.tenantId, products, deps.now()) : { writes: [], unchanged: 0, withoutFigure: 0 };
       await dispatch(ctx.tenantId, recalculated.writes.map((w) => w.writeScopeId));
       // Шаг 59 [Р-200]: источник Inbound API, молчащий сутки после подтверждения отгруженного заказа, — наружу, алерт поднимает работа
       const silentSources = (await deps.store.markSilentInboundSources?.(ctx.tenantId)) ?? [];

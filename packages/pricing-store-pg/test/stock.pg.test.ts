@@ -429,7 +429,8 @@ test('step 52: the channel managed quantity of a channel fulfilled offer reaches
   const page = await store.stockPage(world.tenantId, { offset: 0, limit: 50 });
   const fbk = page.items.find((r) => r.sku === 'SYN-FBK-52')!;
   assert.deepEqual(fbk.channelManaged?.map((c) => [c.channel, c.marketplace, c.quantity]), [['KAUFLAND', 'de', 12]]);
-  assert.deepEqual([fbk.onHand, fbk.available, fbk.channels.length], [0, 0, 0], 'not our stock, no quantity write scope');
+  // Шаг 223: остаток исполнения каналом — не наш: источник продавца о нём ничего не прислал, поэтому «нет числа», а не 0
+  assert.deepEqual([fbk.onHand, fbk.available, fbk.channels.length], [null, null, 0], 'not our stock, no quantity write scope');
   assert.equal(page.items.filter((r) => (r.channelManaged ?? []).length > 0).length, 1, 'only the channel fulfilled offer');
 });
 
@@ -457,8 +458,8 @@ test('step 159 (#26): the stock page filters by offer channel and «needs attent
   }
   assert.ok(all.every((r) => (r.offerChannels ?? []).length > 0), 'every product of this world has an offer channel');
   const byReserved = (await store.stockPage(world.tenantId, { offset: 0, limit: 500, sort: 'RESERVED' })).items;
-  const ruleOrder = [...all].sort((a, b) => b.reserved - a.reserved || b.available - a.available || (a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0));
-  assert.deepEqual(byReserved.map((r) => r.sku), ruleOrder.map((r) => r.sku), 'sorted by reserved, then available, then SKU');
+  const ruleOrder = [...all].sort((a, b) => b.reserved - a.reserved || (b.available ?? -1) - (a.available ?? -1) || (a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0));
+  assert.deepEqual(byReserved.map((r) => r.sku), ruleOrder.map((r) => r.sku), 'sorted by reserved, then available (unknown after a counted zero), then SKU');
 });
 
 /**

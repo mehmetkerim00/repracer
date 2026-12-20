@@ -37,7 +37,7 @@ const titles: Record<AnyReasonCode, string> = {
   HALT_AUTO_RELEASED: 'Halt released automatically', HALT_REVIEW_FAILED: 'Halt extended', HALT_MANUALLY_RELEASED: 'Halt released manually',
   MARGIN_WITHOUT_COST: 'Margin without cost', STRATEGY_MISSING: 'No strategy', WRITE_SUPERSEDED_BY_NEWER_VERSION: 'Replaced by a newer price', WRITE_RETRIES_EXHAUSTED: 'Retries exhausted',
   WRITE_PRICING_MODE_CHANGED: 'Pricing mode changed', WRITE_EDIT_BUDGET_EXHAUSTED: 'Edit budget used up', WRITE_QUEUED_BEHIND_IN_FLIGHT: 'Waiting for the previous update',
-  WRITE_RETRY_SCHEDULED: 'Retry scheduled', WRITE_OUTCOME_RECONCILED: 'Outcome reconciled', WRITE_SCOPE_BLOCKED: 'Offer blocked', WRITE_BUDGET_DAY_UNCONFIRMED: 'Storefront day not confirmed', QUANTITY_WRITES_REVOKED: 'Stock updates revoked', WRITE_HELD_IN_SHADOW: 'Held by shadow mode', WRITE_LIVE_WRITES_FORBIDDEN: 'Live writes off on this database', WRITE_SUPERSEDED_BY_STOP: 'Decided before a stop — decided again',
+  WRITE_RETRY_SCHEDULED: 'Retry scheduled', WRITE_OUTCOME_RECONCILED: 'Outcome reconciled', WRITE_SCOPE_BLOCKED: 'Offer blocked', WRITE_BUDGET_DAY_UNCONFIRMED: 'Storefront day not confirmed', QUANTITY_WRITES_REVOKED: 'Stock updates revoked', STOCK_FIGURE_MISSING: 'No figure from the stock source', WRITE_HELD_IN_SHADOW: 'Held by shadow mode', WRITE_LIVE_WRITES_FORBIDDEN: 'Live writes off on this database', WRITE_SUPERSEDED_BY_STOP: 'Decided before a stop — decided again',
   CHANNEL_PRICE_BASIS_MISMATCH: 'Wrong price basis — channel distrusted',
   CHANNEL_DISTRUSTED: 'Channel distrusted — all prices held',
 };
@@ -237,6 +237,7 @@ const reasons: Record<AnyReasonCode, Template> = {
     return `Not sent: this price was decided before ${before}. A price decided before a stop never reaches your store after it — the price is decided again from current data.`;
   },
   QUANTITY_WRITES_REVOKED: (f) => `Not sent: stock updates for the channel account ${f.raw('channelAccountId')} were revoked, so no stock is sent to your store. Stock sync switches on again only after a new confirmation that no other tool manages stock there.`,
+  STOCK_FIGURE_MISSING: () => `Not sent: no active stock source gives a figure for this product, so no quantity goes to your store — not even 0. It is sent once the source names a number; 0 counts as a number.`,
   WRITE_BUDGET_DAY_UNCONFIRMED: (f) => `Not sent: the retry needs the edit budget of the current day, but the day boundary of storefront ${f.raw('marketplace')} is not confirmed. This update was dropped; a new price decision is possible once the storefront time zone is confirmed.`,
   CHANNEL_DISTRUSTED: (f) => `All prices held (${f.value('stage')}): we do not trust how the channel applies our prices${opt(f, 'distrustReason', () => ` — ${f.value('distrustReason')}`)}${opt(f, 'detectedAt', () => ` since ${f.when('detectedAt')}`)}. A fixed or margin price would take the same broken path. Only a person can release this.`,
   CHANNEL_PRICE_BASIS_MISMATCH: (f) => `All prices on storefront ${f.raw('marketplace')} halted: we sent ${f.money('sentMinor')}, buyers see ${f.money('observedMinor')} — exactly the VAT rate ${f.bp('vatRateBp')} ${f.value('basisError')}. The channel uses a different price basis than ours; every further price would be wrong by the same share. Check the price settings of the channel account and release the distrust manually.`,
@@ -808,7 +809,7 @@ export const en = {
         none: 'No product matches the search or the filter.',
       },
       channel: {
-        states: { off: 'sync off', awaiting: 'needs your confirmation', diverged: 'diverged', shadow: 'held by shadow mode', synced: 'in sync', sending: 'awaiting confirmation', idle: 'nothing sent yet' },
+        states: { off: 'sync off', awaiting: 'needs your confirmation', diverged: 'diverged', shadow: 'held by shadow mode', synced: 'in sync', sending: 'awaiting confirmation', idle: 'nothing sent yet', unknown: 'no stock figure' },
         published: (n: number) => `to publish: ${n}`,
         sent: (n: number, status: string, when: string) => `sent ${n} (${status}, ${when})`,
         notSent: 'nothing sent yet',
@@ -821,6 +822,8 @@ export const en = {
         managedByChannel: (channel: string, marketplace: string, n: number, when: string) => `managed by ${channel} · ${marketplace}: ${n} (${when}) — shown only, we never change it`,
         // Шаг 96.1: строка — коротко; что значит состояние и на какой момент — один раз над таблицей
         toPublish: (n: number) => `${n} to publish`,
+        // Шаг 223: источник остатков о товаре ничего не прислал — это не ноль, и в канал не уходит ничего
+        noFigure: 'no figure from your stock source — nothing is sent',
         // Шаг 138 (INV-01): к публикации — с расчётом; источник каждой удержанной штуки на строке
         toPublishCalc: (x: { published: number; available: number; buffer: number; afterBuffer: number; cap: number | null; min: number | null }) => `${x.published} to publish = ${x.available} available − buffer ${x.buffer}${x.cap !== null ? `, capped at the maximum published ${x.cap}` : ''}${x.min !== null ? ` = ${x.afterBuffer}, below the minimum to list ${x.min}` : ''}`,
         channelShows: (n: number) => `channel shows ${n}`,
@@ -833,6 +836,7 @@ export const en = {
           idle: 'Nothing sent yet — the number to publish is computed, no update has been sent.',
           diverged: 'Diverged — the last update ended with an error or the channel shows another number; the line under the product says which.',
           awaiting: 'Needs your confirmation — sync starts once you confirm the side effect of the channel below the table.',
+          unknown: 'No stock figure — your stock source has not named a number for this product, so nothing is sent to the channel.',
           off: 'Sync off — nothing is sent to this channel.',
           managed: 'Managed by the channel (for example Amazon FBA) — shown only, we never change it.',
         },
@@ -904,6 +908,11 @@ export const en = {
         done: (r: { scopes: number; created: number; awaitingAck: number; writes: number }) => r.awaitingAck > 0
           ? `Synchronization is NOT running yet for ${r.awaitingAck} of ${r.scopes} offers: they wait for your confirmation of the side effect (${r.created} new, stock updates to send: ${r.writes}).`
           : `Synchronization enabled for ${r.scopes} offers (${r.created} new). Stock updates to send: ${r.writes}.`,
+        // Шаг 223: по товару без числа источника остатков в канал не уходит ничего — итог включения называет, сколько таких
+        doneWithoutFigure: (n: number) => `Nothing is sent for ${n} of them: your stock source has no figure for ${n === 1 ? 'that product' : 'those products'}.`,
+        // Шаг 223: без источника остатков и по товару без числа источника в канал не отправляется ничего
+        noSource: 'Add a stock source first: without one there is no number to send.',
+        previewWithoutFigure: (n: number) => `${n} ${n === 1 ? 'product has' : 'products have'} no figure from your stock source: nothing is sent for ${n === 1 ? 'it' : 'them'}.`,
         noOffers: 'This account has no offers whose stock we manage.',
         // Шаг 60 [Р-202]: запись количества выключена до подтверждения владельца на экране подключений
         notConfirmed: (otherToolManagesStock: boolean): string => otherToolManagesStock
@@ -2064,6 +2073,7 @@ export const en = {
       queueFull: 'Too many bulk operations are waiting. Wait for them to finish or cancel one.', noFile: 'This operation has no file.',
       attempts: (n: number) => (n > 1 ? `Attempts: ${n}` : ''),
       errors: {
+        NO_SOURCE: 'the workspace has no active stock source',
         PLAN_CHANGED: 'the data changed after the preview', COLUMNS_MISSING: 'the file is missing columns',
         NO_ROWS: 'no rows to apply', BAD_REQUEST: 'the request is incomplete', BAD_DRAFT: 'the strategy draft is incomplete',
         BAD_SCOPES: 'no offers selected', CONFLICT: 'the bounds changed in the meantime',

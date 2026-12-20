@@ -82,7 +82,8 @@ export function StockScreen({ worldId }: { worldId: string }) {
                 })()}
                 {/* Ловушки каналов — плашкой: канал и пилюля, суть в одну-две строки, подробности — по раскрытию [Р-153] */}
                 {v.traps.map((t) => {
-                  const why = t.requiresAck && !ack ? m.ui.forms.why.confirmSideEffect : job !== null ? m.ui.forms.why.jobRunning : null;
+                  // Шаг 223: без источника остатков отправлять нечего — кнопка неактивна и говорит почему
+                  const why = v.noSource ? m.ui.stock.enable.noSource : t.requiresAck && !ack ? m.ui.forms.why.confirmSideEffect : job !== null ? m.ui.forms.why.jobRunning : null;
                   return (
                     <Banner key={t.channelAccountId} title={t.title} badge={<Badge tone="warn">{m.ui.stock.traps.title}</Badge>} summary={t.summary} details={t.text}>
                       {t.requiresAck ? <CheckField label={t.acknowledgeLabel} caption={m.ui.stock.enable.acknowledgeCaption} checked={ack} onChange={setAck} /> : null}

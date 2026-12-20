@@ -91,6 +91,8 @@ const SMOKE_BUILD = { sha: '0123abc', builtAt: '2026-11-11T10:00:00.000Z' };
 /** Шаг 107 [Р-232, Р-233]: своё пространство Amazon — продавцы с SellerId в снимке и рамки цены канала у двух предложений */
 let step107Api: ReturnType<typeof createStandApi>;
 let step109: { writeScopeId: string };
+/** Шаг 223: свой мир остатков — сначала без источника, затем с источником, который назвал число товару (шаг 160) */
+let step223: { api: ReturnType<typeof createStandApi>; nameFigure: () => Promise<void> };
 // Шаг 109.1: мир Amazon стенда с единицей amazon.com в долларах — профиль us
 let step109UsApi: ReturnType<typeof createStandApi>;
 /** Шаг 176 [Р-256]: развёртывание «клиентский интерфейс — только Amazon US» — клиентские миры (пустой и amazon.com) */
@@ -284,6 +286,26 @@ before(async () => {
   }, { defaultLocale: 'en', market: 'eu', people: STAND_PEOPLE });
   const token107 = await step107Api({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } });
   step107 = await prepareStep107(amazon107[0]!, step107Api, { authorization: `Bearer ${(token107.body as { accessToken: string }).accessToken}`, cookie: 'repracer_locale=en' });
+  // Шаг 223: источник — тем же запросом, что у продавца; остаток одного товара — импортом в хранилище мира
+  const stock223 = await buildStandWorlds({ filter: (sc) => sc.id === 'kaufland/pipeline/happy-path' });
+  const api223 = createStandApi(stock223, {
+    authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory(stock223) }),
+    simulator: identity.simulator,
+  }, { defaultLocale: 'en', market: 'eu', people: STAND_PEOPLE });
+  let named223: Promise<void> | null = null;
+  const nameFigure = async () => {
+    const token = await api223({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } });
+    const auth = { authorization: `Bearer ${(token.body as { accessToken: string }).accessToken}`, cookie: 'repracer_locale=en' };
+    const stock = `/api/worlds/${encodeURIComponent(stock223[0]!.id)}/stock`;
+    const view = (await api223({ method: 'GET', url: stock, body: undefined, ...auth })).body as { rows: Array<{ sku: string }> };
+    const source = await api223({ method: 'POST', url: `${stock}/sources`, body: { mode: 'INTERNAL_POOL', name: 'Warehouse' }, ...auth });
+    assert.equal(source.status, 200, JSON.stringify(source.body));
+    const live = stock223[0]!;
+    const actor = { userId: STAND_USERS[0]!.membershipId, membershipId: STAND_USERS[0]!.membershipId, mfa: true };
+    const named = await live.stock.importStock(live.tenantId, (source.body as { stockSourceId: string }).stockSourceId, [{ sku: view.rows[0]!.sku, quantity: 59 }], actor);
+    assert.deepEqual((named as { unmatched: unknown[] }).unmatched, [], JSON.stringify(named));
+  };
+  step223 = { api: api223, nameFigure: () => (named223 ??= nameFigure()) };
   // Шаг 109: последняя сводка конкурентов — у предложения «рамки шире наших» (его страницу Competition шаг 107 не смотрит)
   step109 = await prepareStep109(amazon107[0]!, step107.insideScopeId);
   // Шаг 109.1: профиль us — единица amazon.com в долларах; в сводке ещё предложение в евро, которое блок не печатает
@@ -4697,17 +4719,61 @@ test('step 161 (#29): every Stop pricing card opens with one header — title, s
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
+/**
+ * Шаг 223 в настоящем браузере: у пространства без источника остатков включить синхронизацию нельзя — кнопка неактивна и говорит, чего не
+ * хватает, а предпросмотр не обещает ноль: канал не получит ничего. Источник назвал число одному товару — кнопка работает, число в
+ * предпросмотре, товары без числа названы
+ */
+test('step 223: without a stock source «Enable synchronization» is off and says why, the preview sends nothing; once the source names a figure, it works', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  currentApi = step223.api;
+  const e = en.ui.stock.enable;
+  const read = async () => {
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'the only workspace opens');
+    await settled(b, 'first screen');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/inventory`)}, true)`);
+    await settled(b, 'inventory');
+    await waitFor(b, `!!document.querySelector('.stock-sync .sync-preview')`, 'the preview');
+    return b.evaluate<{ disabled: boolean; title: string; text: string; lines: string[]; summary: string; figures: string[] }>(`(() => {
+      const button = [...document.querySelectorAll('.stock-sync button')].find((x) => x.textContent.trim() === ${JSON.stringify(e.submit)});
+      const p = document.querySelector('.stock-sync .sync-preview');
+      return { disabled: button.disabled, title: button.title, text: document.querySelector('.stock-sync').textContent,
+        lines: [...p.querySelectorAll('li')].map((li) => li.textContent.trim()), summary: p.querySelector('p.muted').textContent.trim(),
+        figures: [...document.querySelectorAll('table.stock-table tbody tr')].map((tr) => tr.children[1].textContent.trim()) }; })()`);
+  };
+  await b.setViewport(1440, 900);
+  const without = await read();
+  assert.deepEqual([without.disabled, without.title], [true, e.noSource], 'no source — the button is off, the reason is its hint');
+  assert.ok(without.text.includes(e.noSource), 'the reason stands next to the button');
+  assert.deepEqual([...new Set(without.figures)], ['—'], 'no figures without a source');
+  assert.ok(without.lines.length > 0 && without.lines.every((l) => l.endsWith(en.ui.stock.channel.noFigure)), `the preview sends nothing: ${JSON.stringify(without.lines)}`);
+  assert.ok(without.summary.endsWith(e.previewWithoutFigure(without.lines.length)), without.summary);
+  await step223.nameFigure();
+  const named = await read();
+  assert.equal(named.disabled, false, `a source that named a figure — the button works: ${named.title}`);
+  assert.ok(!named.text.includes(e.noSource));
+  assert.equal(named.figures[0], '59', `the figure of the source: ${named.figures.join(' ')}`);
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
 test('step 160 (#26): before enabling, Inventory previews what a channel would get with the entered buffer — the calculation of the rows; no preview for a wrong value', async () => {
   const b = browser!;
   const before = b.errors().length;
-  currentApi = euApi;
+  // Шаг 223: предпросмотр считает то, что назвал источник остатков, — мир с источником и числом 59
+  currentApi = step223.api;
+  await step223.nameFigure();
   const e = en.ui.stock.enable;
   await b.setViewport(1440, 900);
   await b.open(pageUrl);
   await b.waitText(en.ui.app.login.roleCan.OWNER);
   await b.click(en.ui.app.login.asAccount(en.values.OWNER));
-  await b.waitText(en.ui.app.worlds);
-  await b.click(await b.evaluate<string>(`document.querySelector('h3 a').textContent.trim()`));
+  // Одно пространство — после входа сразу в него (шаг 100)
+  await waitFor(b, `location.hash.startsWith('#/w/')`, 'the only workspace opens');
   await settled(b, 'first screen');
   const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
   await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/inventory`)}, true)`);
@@ -4725,6 +4791,7 @@ test('step 160 (#26): before enabling, Inventory previews what a channel would g
   assert.ok(zero && zero.title === e.previewTitle && zero.lines.length > 0, `the preview is there with buffer 0: ${JSON.stringify(zero)}`);
   await type('2');
   const two = await preview();
+  assert.ok(zero.lines[0]!.includes('59'), `the figure of the source: ${zero.lines[0]}`);
   assert.ok(two && two.lines.some((l) => /buffer 2/.test(l)) && JSON.stringify(two) !== JSON.stringify(zero), `buffer 2 changes the preview with the row calculation: ${JSON.stringify(two)}`);
   await type('-1');
   assert.equal(await preview(), null, 'a wrong value — no preview');

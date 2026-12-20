@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JobCreatedResponse, StandToken } from '../src/api-types.ts';
+import { messagesFor } from '@repracer/console-model';
 import type { BulkJobView, ConnectionsView, ImportCheckView, OnboardingView, StockDivergencesView, StockReturnsView, StockView } from '@repracer/console-model';
 import { STAND_AUDIENCE, STAND_ISSUER, type LiveWorld } from '@repracer/contract-tests/stand';
 import { demoWorld, nextNineUtc, DEMO_OFFERS, type DemoWorld } from '@repracer/contract-tests/live';
@@ -299,6 +300,19 @@ test('Р-152: путь «только остатки» — от выбора п�
   assert.match(connection.quantityWrites.text, /an —/, connection.quantityWrites.text);
   const [journal] = (await observer.query(`SELECT count(*)::int AS n, min(typed_confirmation) AS typed FROM tenant_data.channel_quantity_writes_confirmation WHERE channel_account_id = $1`, [accountId])).rows;
   assert.deepEqual([journal.n, journal.typed], [1, 'matched'], 'одна строка журнала подтверждения; набранное хранится отметкой');
+
+  /**
+   * Шаг 223: источник остатков выключен — включать нечего: отказ сервера до задания, словами. Запись количества уже подтверждена, поэтому
+   * причина именно в источнике. Источник возвращается — и включение проходит
+   */
+  const sourceStatus = (status: string) => db.superuser(`UPDATE tenant_data.stock_source SET status = '${status}' WHERE tenant_id = '${demo.live.seeded.tenantId}'`);
+  await sourceStatus('DISABLED');
+  const noSource = await step<Failure>('включение без действующего источника', 'POST', api('stock', 'enable'), enableBody);
+  assert.deepEqual([noSource.status, noSource.body.error?.code], [409, 'STOCK_SOURCE_REQUIRED']);
+  assert.equal(noSource.body.error.message, messagesFor('de').ui.stock.enable.noSource);
+  const [noJob] = (await observer.query(`SELECT count(*)::int AS n FROM tenant_data.bulk_job WHERE tenant_id = $1 AND kind = 'STOCK_SYNC_ENABLE'`, [demo.live.seeded.tenantId])).rows;
+  assert.equal(noJob.n, 0, 'отказ — до задания');
+  await sourceStatus('ACTIVE');
 
   const enableJob = await step<JobCreatedResponse>('включение синхронизации (задание)', 'POST', api('stock', 'enable'),
     { channelAccountId: demo.live.seeded.channelAccountId, bufferUnits: 2, maxQuantity: null, minQuantityToList: 0 });

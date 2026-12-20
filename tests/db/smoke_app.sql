@@ -1147,7 +1147,9 @@ INSERT INTO tenant_data.stock_allocation (tenant_id, scope_type, channel_account
 VALUES (:tA, 'CHANNEL_ACCOUNT', 'a4000000-0000-0000-0000-000000000002', 2, 1, :mA);
 -- ---------------------------------------------------------------- Шаг 60 [Р-202]: внешние писатели канала
 -- Запись количества по умолчанию выключена: без подтверждения владельца синхронизацию количества не включить
--- Отказ должен идти ТОЛЬКО от стража подтверждения: подтверждение побочных эффектов (INV-11) дано, остальное — как у разрешённой записи
+-- Отказ должен идти ТОЛЬКО от стража подтверждения: подтверждение побочных эффектов (INV-11) дано, источник остатков действует (шаг 223),
+-- остальное — как у разрешённой записи
+INSERT INTO tenant_data.stock_source (tenant_id, stock_source_id, mode, name) VALUES (:tA, 'aa000000-0000-0000-0000-000000000001', 'INTERNAL_POOL', 'Warehouse');
 SELECT pg_temp.expect_fail('quantity sync on an account without the owner confirmation (Р-202)', $q$
   INSERT INTO tenant_data.write_scope (tenant_id, channel_account_id, channel, field, product_id, capability_id, capability_version, scope_kind, scope_key, requires_side_effects_ack, quantity_sync_enabled, side_effects_ack_at, side_effects_ack_membership_id)
   VALUES ('a0000000-0000-0000-0000-00000000000a', 'a4000000-0000-0000-0000-000000000002', 'AMAZON', 'QUANTITY', 'a5000000-0000-0000-0000-000000000001',
@@ -1190,6 +1192,23 @@ SELECT pg_temp.expect_fail('another tool declared for stock after quantity write
 SELECT pg_temp.expect_fail('an answer about other tools that does not exist (Р-202)', $q$
   UPDATE tenant_data.channel_account SET other_tools = 'SOMETIMES' WHERE channel_account_id = 'a4000000-0000-0000-0000-000000000002' $q$,
   'channel_account_other_tools_known');
+-- ---------------------------------------------------------------- Шаг 223: синхронизация количества — только при действующем источнике остатков
+-- Источник есть, но выключен: подтверждение владельца, побочный эффект и буфер даны — отказывает только правило об источнике. Дальше он включён
+UPDATE tenant_data.stock_source SET status = 'DISABLED' WHERE tenant_id = :tA AND stock_source_id = 'aa000000-0000-0000-0000-000000000001';
+SELECT pg_temp.expect_fail('quantity sync without an active stock source (шаг 223)', $q$
+  INSERT INTO tenant_data.write_scope (tenant_id, channel_account_id, channel, field, product_id, capability_id, capability_version, scope_kind, scope_key, requires_side_effects_ack, quantity_sync_enabled, side_effects_ack_at, side_effects_ack_membership_id)
+  VALUES ('a0000000-0000-0000-0000-00000000000a', 'a4000000-0000-0000-0000-000000000002', 'AMAZON', 'QUANTITY', 'a5000000-0000-0000-0000-000000000001',
+          'c0000000-0000-0000-0000-000000000003', 1, 'ACCOUNT_REGION_SKU', '["EU", "A-1"]', true, true, now(), 'a2000000-0000-0000-0000-00000000000a') $q$, 'the workspace has no active stock source');
+-- Правило — только о включении: единица количества с выключенной синхронизацией источника не требует (вставка откатывается здесь же)
+SELECT pg_temp.ok('a quantity write scope with the sync off needs no stock source (шаг 223)', $q$
+  DO $d$ BEGIN
+    INSERT INTO tenant_data.write_scope (tenant_id, channel_account_id, channel, field, product_id, capability_id, capability_version, scope_kind, scope_key, requires_side_effects_ack, quantity_sync_enabled)
+    VALUES ('a0000000-0000-0000-0000-00000000000a', 'a4000000-0000-0000-0000-000000000002', 'AMAZON', 'QUANTITY', 'a5000000-0000-0000-0000-000000000001',
+            'c0000000-0000-0000-0000-000000000003', 1, 'ACCOUNT_REGION_SKU', '["EU", "A-1"]', true, false);
+    RAISE EXCEPTION 'accepted' USING ERRCODE = 'RS002';
+  EXCEPTION WHEN SQLSTATE 'RS002' THEN NULL;
+  END $d$ $q$);
+UPDATE tenant_data.stock_source SET status = 'ACTIVE' WHERE tenant_id = :tA AND stock_source_id = 'aa000000-0000-0000-0000-000000000001';
 SELECT pg_temp.expect_fail('Amazon EU quantity sync without side-effects ack (INV-11)', $q$
   INSERT INTO tenant_data.write_scope (tenant_id, channel_account_id, channel, field, product_id, capability_id, capability_version, scope_kind, scope_key, requires_side_effects_ack, quantity_sync_enabled)
   VALUES ('a0000000-0000-0000-0000-00000000000a', 'a4000000-0000-0000-0000-000000000002', 'AMAZON', 'QUANTITY', 'a5000000-0000-0000-0000-000000000001',
@@ -1244,7 +1263,6 @@ ROLLBACK;
 
 BEGIN;
 SELECT set_config('app.tenant_id', :tA, true), set_config('app.user_id', :uA, true) \gset
-INSERT INTO tenant_data.stock_source (tenant_id, stock_source_id, mode, name) VALUES (:tA, 'aa000000-0000-0000-0000-000000000001', 'INTERNAL_POOL', 'Warehouse');
 SELECT pg_temp.expect_fail('ERP_MIRROR source in Release 1.0 (Р-15)', $q$
   INSERT INTO tenant_data.stock_source (tenant_id, mode, name) VALUES ('a0000000-0000-0000-0000-00000000000a', 'ERP_MIRROR', 'ERP') $q$, 'stock_source_release_1_0_modes');
 INSERT INTO tenant_data.stock_pool (tenant_id, stock_pool_id, stock_source_id, source_mode, product_id)
@@ -1361,6 +1379,24 @@ SELECT pg_temp.expect_fail('channel fulfilled offer keeps a quantity write scope
     'FIXED_PRICE', 'MIGRATED', 'CHANNEL', 'a6000000-0000-0000-0000-000000000003') $q$, 'offer_mapping_check7');
 INSERT INTO tenant_data.channel_write (tenant_id, channel_write_id, write_scope_id, field, quantity, version, origin, budget_scope_key, budget_day)
 VALUES (:tA, 'a9000000-0000-0000-0000-000000000011', 'a6000000-0000-0000-0000-000000000003', 'QUANTITY', 5, 1, 'STOCK_RECALC', 'L1', (now() AT TIME ZONE 'Europe/Berlin')::date);
+-- Шаг 223: источник ничего не прислал о товаре A-9 (строки пула нет) — запись количества не создаётся, ноль в канал не уходит
+SELECT pg_temp.expect_fail('a quantity write for a product the stock source says nothing about (шаг 223)', $q$
+  DO $d$ BEGIN
+    INSERT INTO tenant_data.write_scope (tenant_id, write_scope_id, channel_account_id, channel, field, product_id, capability_id, capability_version, scope_kind, scope_key, quantity_sync_enabled)
+    VALUES ('a0000000-0000-0000-0000-00000000000a', 'a6223000-0000-4000-8000-000000000001', 'a4000000-0000-0000-0000-000000000001', 'KAUFLAND', 'QUANTITY', 'a5000000-0000-0000-0000-000000000009',
+            'c0000000-0000-0000-0000-000000000011', 1, 'ACCOUNT_OFFER', '["a4000000-0000-0000-0000-000000000001", "OFF-223"]', true);
+    -- Буфер канала дан: без него отказ шёл бы от правила о буфере, а не от «источник молчит» [Р-94]
+    INSERT INTO tenant_data.stock_allocation (tenant_id, scope_type, channel_account_id, buffer_units, version, created_by_membership_id)
+    VALUES ('a0000000-0000-0000-0000-00000000000a', 'CHANNEL_ACCOUNT', 'a4000000-0000-0000-0000-000000000001', 0, 1, 'a2000000-0000-0000-0000-00000000000a');
+    INSERT INTO tenant_data.channel_write (tenant_id, write_scope_id, field, quantity, version, origin)
+    VALUES ('a0000000-0000-0000-0000-00000000000a', 'a6223000-0000-4000-8000-000000000001', 'QUANTITY', 0, 1, 'STOCK_RECALC');
+  END $d$ $q$, 'the stock source has no figure for product');
+-- Последний рубеж: источник выключен, пока запись ждала, — перед отправкой база спрашивает о числе заново, и запись не уходит
+SELECT pg_temp.expect_fail('dispatch of a quantity write whose stock source is switched off (шаг 223)', $q$
+  DO $d$ BEGIN
+    UPDATE tenant_data.stock_source SET status = 'DISABLED' WHERE stock_source_id = 'aa000000-0000-0000-0000-000000000001';
+    UPDATE tenant_data.channel_write SET status = 'DISPATCHED', attempt_count = 1 WHERE channel_write_id = 'a9000000-0000-0000-0000-000000000011';
+  END $d$ $q$, 'the stock source has no figure for product');
 SELECT pg_temp.expect_fail('increase uses reserved margin (241 > 240) (Р-19)', $q$
   UPDATE tenant_data.channel_write SET status = 'DISPATCHED', attempt_count = 241 WHERE channel_write_id = 'a9000000-0000-0000-0000-000000000011' $q$, 'edit_budget_quantity_limit');
 UPDATE tenant_data.channel_write SET status = 'DISPATCHED', attempt_count = 200 WHERE channel_write_id = 'a9000000-0000-0000-0000-000000000011';

@@ -644,11 +644,10 @@ test('Р-153: остатки на 10 000 предложений — файл, в
   const lines = ['Artikelnummer;Bestand', ...Array.from({ length: OFFERS }, (_, i) => `SKU-${i + 1};${(i * 7) % 50}`)];
   const content = Buffer.from(lines.join('\r\n'), 'utf8').toString('base64');
   const checked = await checkFile('imports/check STOCK (10 000 строк)', 'STOCK', { fileName: 'bestand.csv', content, stockSourceId: source.body.stockSourceId }, `файл ${Math.round(Buffer.byteLength(content) / 1024)} КБ в base64`);
-  // Товаров с нулевым остатком движение не создаёт: строка «0» у пустого пула ничего не меняет
-  const zeros = Array.from({ length: OFFERS }, (_, i) => (i * 7) % 50).filter((q) => q === 0).length;
-  assert.deepEqual([checked.view.counts.changed, checked.view.counts.unchanged, checked.view.counts.rejected], [OFFERS - zeros, zeros, 0], JSON.stringify(checked.view.counts));
+  // Шаг 223: первый ноль товара — тоже изменение: «нет записи» становится посчитанным нулём, и он уходит в канал, как любое число
+  assert.deepEqual([checked.view.counts.changed, checked.view.counts.unchanged, checked.view.counts.rejected], [OFFERS, 0, 0], JSON.stringify(checked.view.counts));
   const imported = await runBulkOperation('imports/apply STOCK (10 000 строк)', api('imports', 'apply'), applyBody('STOCK', checked));
-  assert.match(imported.headline, new RegExp(`^Fertig: ${OFFERS - zeros} Zeilen in \\d+(,\\d)? s angewendet\\.$`), imported.headline);
+  assert.match(imported.headline, new RegExp(`^Fertig: ${OFFERS} Zeilen in \\d+(,\\d)? s angewendet\\.$`), imported.headline);
   // Шаг 60 [Р-202]: запись количества — после подтверждения владельца на экране подключений, как у продавца
   await confirmQuantityWritesAsOwner((method, url, body) => measure(`connections ${method}`, method, url, body), api('connections'), world.channelAccountId);
   const enabledJob = await runBulkOperation('stock/enable (10 000 единиц)', api('stock', 'enable'), { channelAccountId: world.channelAccountId, bufferUnits: 1, maxQuantity: null, minQuantityToList: 0 });
@@ -657,7 +656,7 @@ test('Р-153: остатки на 10 000 предложений — файл, в
   const stock = await measure<StockView>('stock (первая страница)', 'GET', api('stock'));
   assert.equal(stock.status, 200);
   assert.deepEqual([stock.body.summary.products, stock.body.summary.synced, stock.body.summary.pendingWrites, stock.body.rows.length], [OFFERS, OFFERS, OFFERS, 50]);
-  assert.ok(stock.body.rows.every((r) => r.channels.length === 1 && r.channels[0]!.syncEnabled && r.channels[0]!.published === Math.max(0, r.available - 1)), 'у каждой строки — единица канала с посчитанным количеством');
+  assert.ok(stock.body.rows.every((r) => r.channels.length === 1 && r.channels[0]!.syncEnabled && r.channels[0]!.published === Math.max(0, r.available! - 1)), 'у каждой строки — единица канала с посчитанным количеством');
   const last = await measure<StockView>('stock (последняя страница)', 'GET', api('stock', undefined, '?offset=9950&limit=50'));
   assert.equal(last.body.rows.length, 50);
   const divergences = await measure<{ items: unknown[] }>('stock/divergences', 'GET', api('stock', 'divergences'));

@@ -135,7 +135,8 @@ function outcomeText(job: BulkJobRow, m: Messages): string {
     case 'PRICE_EVIDENCE': return t.doneEvidence(n(r.rows), n(r.bytes));
     case 'REPRICING_ENABLE': return t.doneEnable(n(r.enabled), n(r.already), n(r.skipped));
     case 'STOCK_IMPORT': return m.ui.stock.importFile.result({ matched: n(r.matched), changed: n(r.changed), unmatched: n(r.unmatched), writes: n(r.writes) });
-    case 'STOCK_SYNC_ENABLE': return m.ui.stock.enable.done({ scopes: n(r.scopes), created: n(r.created), awaitingAck: n(r.awaitingAck), writes: n(r.writes) });
+    case 'STOCK_SYNC_ENABLE': return [m.ui.stock.enable.done({ scopes: n(r.scopes), created: n(r.created), awaitingAck: n(r.awaitingAck), writes: n(r.writes) }),
+      ...(n(r.withoutFigure) > 0 ? [m.ui.stock.enable.doneWithoutFigure(n(r.withoutFigure))] : [])].join(' ');
     case 'IMPORT_TEMPLATE': return t.doneTemplate(n(r.rows));
     case 'IMPORT_CHECK': return t.doneCheck({ total: n(r.total), changed: n(r.changed), rejected: n(r.rejected) });
     case 'SCREEN_EXPORT': return t.doneScreenExport(n(r.rows), n(r.bytes));

@@ -105,7 +105,30 @@ test('step 84.1: the stock page opens with products that have something to sell 
   const store = new InMemoryStockStore(offers, { roleOf: () => 'OWNER' });
   const actor = { membershipId: 'm', userId: 'u', mfa: true };
   const source = await store.createStockSource('t', { mode: 'INTERNAL_POOL', name: 'L' }, actor) as { stockSourceId: string };
-  await store.importStock('t', source.stockSourceId, [{ sku: 'C-STOCK', quantity: 3 }, { sku: 'D-MORE', quantity: 12 }], actor);
+  // Шаг 223: «B-ZERO» источник назвал нулём, об «A-ZERO» — ни слова: посчитанный ноль раньше неизвестного, хотя SKU у него дальше
+  await store.importStock('t', source.stockSourceId, [{ sku: 'C-STOCK', quantity: 3 }, { sku: 'D-MORE', quantity: 12 }, { sku: 'B-ZERO', quantity: 0 }], actor);
   const page = await store.stockPage('t', { offset: 0, limit: 10 });
-  assert.deepEqual(page.items.map((r) => [r.sku, r.available]), [['D-MORE', 12], ['C-STOCK', 3], ['A-ZERO', 0], ['B-ZERO', 0]]);
+  assert.deepEqual(page.items.map((r) => [r.sku, r.available]), [['D-MORE', 12], ['C-STOCK', 3], ['B-ZERO', 0], ['A-ZERO', null]]);
+});
+
+test('step 223: no stock source — sync is refused; a product without a figure gets no write, a counted zero does (in memory, as the database)', async () => {
+  const offers = ['S-1', 'S-2', 'S-3'].map((sku, i) => ({ productId: `p-${i}`, sku, channelAccountId: 'acc', channel: 'KAUFLAND', marketplaces: ['de'], externalOfferId: `OFFER-${sku}` }));
+  const store = new InMemoryStockStore(offers, { roleOf: () => 'OWNER' });
+  const actor = { membershipId: 'm', userId: 'u', mfa: true };
+  await store.answerOtherTools('t', 'acc', 'NONE', actor);
+  await store.confirmQuantityWrites('t', 'acc', 'acc', actor);
+  const sync = { bufferUnits: 1, maxQuantity: null, minQuantityToList: 0, acknowledgeSideEffects: false };
+  assert.deepEqual(await store.enableStockSync('t', 'acc', sync, actor), { status: 'NO_SOURCE' });
+  assert.deepEqual(await store.recalculate('t', null, '2026-12-20T12:00:00.000Z'), { writes: [], unchanged: 0, withoutFigure: 0 }, 'nothing is sent after the refusal');
+  const source = await store.createStockSource('t', { mode: 'INTERNAL_POOL', name: 'L' }, actor) as { stockSourceId: string };
+  await store.importStock('t', source.stockSourceId, [{ sku: 'S-1', quantity: 5 }, { sku: 'S-2', quantity: 0 }], actor);
+  assert.equal((await store.enableStockSync('t', 'acc', sync, actor)).status, 'ENABLED');
+  const out = await store.recalculate('t', null, '2026-12-20T12:00:00.000Z');
+  assert.deepEqual([out.writes.map((w) => w.quantity), out.withoutFigure], [[4, 0], 1], 'five minus the buffer, the counted zero, and one product the source is silent about');
+  const page = await store.stockPage('t', { offset: 0, limit: 10 });
+  assert.deepEqual(page.items.map((r) => [r.sku, r.onHand, r.channels[0]!.published]), [['S-1', 5, 4], ['S-2', 0, 0], ['S-3', null, null]]);
+  // Первый ноль файла у товара без записи — изменение: он становится посчитанным и уходит в канал
+  const applied = await store.applyStockImport('t', source.stockSourceId, { rows: [{ productId: 'p-2', quantity: 0, expectedOnHand: null }] }, actor);
+  assert.deepEqual(applied, { status: 'APPLIED', changed: 1, productIds: ['p-2'] });
+  assert.deepEqual((await store.recalculate('t', ['p-2'], '2026-12-20T12:00:00.000Z')).writes.map((w) => w.quantity), [0]);
 });

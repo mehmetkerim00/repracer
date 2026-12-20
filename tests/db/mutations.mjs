@@ -3544,4 +3544,23 @@ export const STEP195_ROWS = [
           'step 196.1 (cause): the database refuses to resume a block the seller cannot resolve', '^resumed$')),
     ],
   },
+  {
+    // Шаг 223 (0246): «нет записи источника остатков» — не ноль: отправлять по такому товару нечего
+    row: 'шаг 223 (остатки: источник обязателен, товар без числа источника в канал не отправляется)', critical: true,
+    invariant: 'синхронизация количества включается только у тенанта с действующим источником остатков; запись количества создаётся и отправляется только по товару, о котором действующий источник прислал число: проверка — при создании и перед каждой отправкой',
+    mutations: [
+      m(dropTrigger('a4_write_scope_stock_source_required', 'tenant_data.write_scope'), smoke('quantity sync without an active stock source (шаг 223)')),
+      // Выключенный источник считался бы источником
+      m(replaceInFunction('tenant_data.write_scope_stock_source_required()', "AND s.status = 'ACTIVE'", ''), smoke('quantity sync without an active stock source (шаг 223)')),
+      // Правило — о включении, а не о единице: без условия источника требовала бы и единица с выключенной синхронизацией
+      m(replaceInFunction('tenant_data.write_scope_stock_source_required()', "IF NEW.field <> 'QUANTITY' OR NOT coalesce(NEW.quantity_sync_enabled, false) THEN", "IF NEW.field <> 'QUANTITY' THEN"),
+        smoke('a quantity write scope with the sync off needs no stock source (шаг 223)')),
+      m(dropTrigger('bg_channel_write_stock_figure_required', 'tenant_data.channel_write'), smoke('a quantity write for a product the stock source says nothing about (шаг 223)')),
+      // Последний рубеж: правило только о создании записи не видит источника, выключенного, пока запись ждала отправки
+      m(replaceInFunction('tenant_data.channel_write_stock_figure_required()', "IF TG_OP = 'UPDATE' AND NOT (NEW.status = 'DISPATCHED' AND OLD.status IS DISTINCT FROM 'DISPATCHED') THEN", "IF TG_OP = 'UPDATE' THEN"),
+        smoke('dispatch of a quantity write whose stock source is switched off (шаг 223)')),
+      m(replaceInFunction('tenant_data.channel_write_stock_figure_required()', " AND s.status = 'ACTIVE'", ''),
+        smoke('dispatch of a quantity write whose stock source is switched off (шаг 223)')),
+    ],
+  },
 ];

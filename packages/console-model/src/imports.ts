@@ -339,10 +339,10 @@ export function buildImportPlan(kind: ImportKind, sheet: Pick<Sheet, 'rows' | 'l
       if (raw === '') { candidates.push({ line, key, target: t.productId, row: null }); continue; }
       const q = quantityCell(raw);
       if (!q.ok) { fail('QUANTITY_INVALID', { field: 'quantity', raw }); continue; }
-      const now = t.onHand ?? 0;
       candidates.push({
         line, key, target: t.productId,
-        row: q.n === now ? null : { line, key, target: t.productId, set: { quantity: q.n }, expected: { onHand: t.onHand }, changes: [{ field: 'quantity', from: t.onHand, to: q.n }] },
+        // Шаг 223: товар без записи источника и ноль в файле — изменение («нет записи» → посчитанный ноль), а не «без изменений»
+        row: q.n === t.onHand ? null : { line, key, target: t.productId, set: { quantity: q.n }, expected: { onHand: t.onHand }, changes: [{ field: 'quantity', from: t.onHand, to: q.n }] },
       });
       continue;
     }

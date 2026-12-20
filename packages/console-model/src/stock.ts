@@ -21,7 +21,8 @@ export interface StockChannelCell {
   /** Одно значение на все эти витрины (Kaufland: id_offer; Amazon: регион) */
   sharedText: string | null;
   syncEnabled: boolean;
-  published: number;
+  /** Шаг 223: `null` — источник о товаре ничего не прислал, в канал не отправляется ничего */
+  published: number | null;
   sentText: string;
   confirmedText: string;
   /**
@@ -33,7 +34,7 @@ export interface StockChannelCell {
   differsText: string | null;
   detailText: string;
   /** Состояние — для общей строки-легенды над таблицей */
-  state: 'off' | 'awaiting' | 'diverged' | 'shadow' | 'synced' | 'sending' | 'idle';
+  state: 'off' | 'awaiting' | 'diverged' | 'shadow' | 'synced' | 'sending' | 'idle' | 'unknown';
   /** Последний момент, о котором говорит строка (отправка или подтверждение) — для «as of» над таблицей */
   at: string | null;
   divergedText: string | null;
@@ -49,13 +50,13 @@ export interface StockRowView {
   label: string;
   sku: string;
   gtin: string | null;
-  onHand: number;
+  /** Шаг 223: `null` — источник остатков о товаре ничего не прислал */
+  onHand: number | null;
   reserved: number;
-  available: number;
+  available: number | null;
   /**
    * Шаг 215 (D-09, решение владельца — вариант А): числа строки словами для таблицы. У пространства без источника остатков чисел нет —
-   * «—», а не 0: «нет записи» и «посчитано ноль» не путаются. API не меняется (страница отдаёт 0); различать товар без записи при источнике —
-   * вариант Б, в отложенном
+   * «—», а не 0: «нет записи» и «посчитано ноль» не путаются. Шаг 223 (вариант Б): так же у товара, о котором источник ничего не прислал
    */
   counts: { onHand: string; reserved: string; available: string };
   channels: StockChannelCell[];
@@ -146,6 +147,7 @@ const storefronts = (channel: string, marketplaces: readonly string[], m: Messag
 function toPublishWithCalc(c: StockChannelRow, available: number | null, m: Messages): string {
   const s = m.ui.stock.channel;
   const a = c.allocation;
+  if (c.published === null) return s.noFigure;
   if (!a || available === null) return s.toPublish(c.published);
   const afterBuffer = Math.max(0, available - a.bufferUnits);
   const capped = a.maxQuantity !== null && afterBuffer > a.maxQuantity;
@@ -156,9 +158,10 @@ function toPublishWithCalc(c: StockChannelRow, available: number | null, m: Mess
 /**
  * Шаг 160 (#26): превью синхронизации до включения — что получит канал при введённых буфере, потолке и пороге: по первым товарам страницы
  * той же фразой расчёта, что строка (шаг 138), и итог по странице. Правило — `publishedQuantity`; неверный ввод (не целое, отрицательное) —
- * превью нет. Пустой потолок — без потолка
+ * превью нет. Пустой потолок — без потолка. Шаг 223: товар, о котором источник остатков молчит (`available: null`), в канал не отправляется —
+ * строка так и говорит, в сумму он не входит, итог называет, сколько таких
  */
-export function syncPreview(rows: ReadonlyArray<{ label: string; available: number }>, input: { buffer: string; maxQuantity: string; minToList: string }, m: Messages,
+export function syncPreview(rows: ReadonlyArray<{ label: string; available: number | null }>, input: { buffer: string; maxQuantity: string; minToList: string }, m: Messages,
   shown = 5): { lines: string[]; summary: string } | null {
   const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : null);
   const bufferUnits = whole(input.buffer);
@@ -168,15 +171,20 @@ export function syncPreview(rows: ReadonlyArray<{ label: string; available: numb
   const a = { bufferUnits, maxQuantity, minQuantityToList };
   const s = m.ui.stock.channel;
   const calc = rows.map((r) => {
-    const published = publishedQuantity(r.available, a);
-    const afterBuffer = Math.max(0, r.available - bufferUnits);
+    const available = r.available;
+    if (available === null) return { published: 0, text: `${r.label}: ${s.noFigure}` };
+    const published = publishedQuantity(available, a);
+    const afterBuffer = Math.max(0, available - bufferUnits);
     const capped = maxQuantity !== null && afterBuffer > maxQuantity;
     const belowMin = !capped && afterBuffer < minQuantityToList;
-    return { r, published, text: `${r.label}: ${s.toPublishCalc({ published, available: r.available, buffer: bufferUnits, afterBuffer, cap: capped ? maxQuantity : null, min: belowMin ? minQuantityToList : null })}` };
+    return { published, text: `${r.label}: ${s.toPublishCalc({ published, available, buffer: bufferUnits, afterBuffer, cap: capped ? maxQuantity : null, min: belowMin ? minQuantityToList : null })}` };
   });
+  const known = rows.flatMap((r) => (r.available === null ? [] : [r.available]));
+  const t = m.ui.stock.enable;
   return {
     lines: calc.slice(0, shown).map((x) => x.text),
-    summary: m.ui.stock.enable.previewSummary(rows.length, calc.reduce((n, x) => n + x.published, 0), rows.filter((r) => belowMinimumToList(r.available, a)).length),
+    summary: [t.previewSummary(known.length, calc.reduce((n, x) => n + x.published, 0), known.filter((n) => belowMinimumToList(n, a)).length),
+      ...(known.length < rows.length ? [t.previewWithoutFigure(rows.length - known.length)] : [])].join(' '),
   };
 }
 
@@ -188,7 +196,9 @@ export function channelCell(c: StockChannelRow, m: Messages, world: Pick<StandWo
   const sentText = !c.sent ? s.notSent : c.sent.status === 'SHADOW_HELD' ? s.heldInShadow(c.sent.quantity, m.when(c.sent.at)) : s.sent(c.sent.quantity, status(c.sent.status), m.when(c.sent.at));
   const confirmedText = c.confirmed ? `${s.confirmed(c.confirmed.quantity, m.when(c.confirmed.at))}${c.confirmed.ownRecordOnly ? ` — ${m.ui.ownRecordConfirmation}` : ''}` : s.notConfirmed;
   const sharedText = c.marketplaces.length > 1 ? s.shared(storefronts(c.channel, c.marketplaces, m)) : null;
-  const state: StockChannelCell['state'] = !c.syncEnabled ? (awaitingAck ? 'awaiting' : 'off') : c.divergence ? 'diverged' : c.sent?.status === 'SHADOW_HELD' ? 'shadow'
+  // Шаг 223: синхронизация включена, но источник о товаре молчит и в канал ещё ничего не уходило — «нет числа», а не «ещё не отправлено»
+  const noFigure = c.syncEnabled && c.published === null && c.sent === null && c.divergence === null;
+  const state: StockChannelCell['state'] = noFigure ? 'unknown' : !c.syncEnabled ? (awaitingAck ? 'awaiting' : 'off') : c.divergence ? 'diverged' : c.sent?.status === 'SHADOW_HELD' ? 'shadow'
     : c.sent && c.confirmed && c.sent.quantity === c.confirmed.quantity ? 'synced' : c.sent ? 'sending' : 'idle';
   const times = [c.sent?.at, c.confirmed?.at].filter((t): t is NonNullable<typeof t> => !!t).map(String).sort();
   return {
@@ -201,21 +211,22 @@ export function channelCell(c: StockChannelRow, m: Messages, world: Pick<StandWo
     sentText,
     // Р-190 (находка 9 ревью шага 49): подтверждение только нашей записью у канала названо словами
     confirmedText,
-    toPublishText: c.syncEnabled ? toPublishWithCalc(c, available, m) : null,
-    differsText: c.syncEnabled && c.confirmed && c.confirmed.quantity !== c.published ? s.channelShows(c.confirmed.quantity) : null,
-    detailText: [sharedText, c.syncEnabled ? `${c.allocation && available !== null ? toPublishWithCalc(c, available, m) : s.published(c.published)}; ${sentText}; ${confirmedText}` : awaitingAck ? s.awaitingAck : s.off].filter(Boolean).join('; '),
+    // Шаг 223: числа нет — пилюля «no stock figure» и строка-легенда говорят это один раз, а не каждая строка [Р-146, шаг 96.1]
+    toPublishText: c.syncEnabled && c.published !== null ? toPublishWithCalc(c, available, m) : null,
+    differsText: c.syncEnabled && c.published !== null && c.confirmed && c.confirmed.quantity !== c.published ? s.channelShows(c.confirmed.quantity) : null,
+    detailText: [sharedText, noFigure ? s.noFigure : c.syncEnabled ? `${c.published === null ? s.noFigure : c.allocation && available !== null ? toPublishWithCalc(c, available, m) : s.published(c.published)}; ${sentText}; ${confirmedText}` : awaitingAck ? s.awaitingAck : s.off].filter(Boolean).join('; '),
     state, at: times.at(-1) ?? null,
     divergedText: c.divergence ? s.diverged(status(c.divergence.status), m.when(c.divergence.since)) : null,
     awaitingAck,
     // Шаг 79: удержанное тенью — янтарным, как тень на всех экранах
     tone: !c.syncEnabled ? (awaitingAck ? 'warn' : 'off') : c.divergence ? 'stop' : c.sent?.status === 'SHADOW_HELD' ? 'warn'
       : c.sent && c.confirmed && c.sent.quantity === c.confirmed.quantity ? 'ok' : c.sent ? 'progress' : 'off',
-    statusText: !c.syncEnabled ? (awaitingAck ? s.states.awaiting : s.states.off) : c.divergence ? s.states.diverged : c.sent?.status === 'SHADOW_HELD' ? s.states.shadow
+    statusText: noFigure ? s.states.unknown : !c.syncEnabled ? (awaitingAck ? s.states.awaiting : s.states.off) : c.divergence ? s.states.diverged : c.sent?.status === 'SHADOW_HELD' ? s.states.shadow
       : c.sent && c.confirmed && c.sent.quantity === c.confirmed.quantity ? s.states.synced : c.sent ? s.states.sending : s.states.idle,
   };
 }
 
-/** Шаг 215 (D-09): числа нет — источника остатков у пространства нет */
+/** Шаг 215 (D-09): числа нет — источника остатков у пространства нет; шаг 223 — или источник ничего не прислал о товаре */
 const NO_FIGURE = '—';
 
 export function stockView(world: StandWorld, page: StockPage, query: ListQuery, sources: readonly StockSourceRow[], m: Messages,
@@ -225,9 +236,9 @@ export function stockView(world: StandWorld, page: StockPage, query: ListQuery, 
   const filtered = search !== '' || filter.withReservations === true || (filter.channel ?? null) !== null || filter.attention === true;
   const channelName = (channel: string) => (m.values as Record<string, string | undefined>)[channel] ?? channel;
   const noSource = sources.length === 0;
-  const figure = (n: number) => (noSource ? NO_FIGURE : String(n));
+  const figure = (r: StockRow, n: number | null) => (noSource || r.onHand === null || n === null ? NO_FIGURE : String(n));
   const rows = page.items.map((r: StockRow): StockRowView => ({ productId: r.productId, label: r.title ?? r.sku, sku: r.sku, gtin: r.gtin, onHand: r.onHand, reserved: r.reserved, available: r.available,
-    counts: { onHand: figure(r.onHand), reserved: figure(r.reserved), available: figure(r.available) },
+    counts: { onHand: figure(r, r.onHand), reserved: figure(r, r.reserved), available: figure(r, r.available) },
     attention: stockNeedsAttention(r), channels: r.channels.map((c) => channelCell(c, m, world, r.available)),
     channelManaged: (r.channelManaged ?? []).map((c) => ({
       text: t.channel.managedShort(channelName(c.channel), storefrontName(c.channel, c.marketplace, m), c.quantity),
@@ -263,7 +274,7 @@ export function stockView(world: StandWorld, page: StockPage, query: ListQuery, 
 function stockLegend(page: StockPage, rows: readonly StockRowView[], m: Messages): { legend: string[]; asOfText: string | null } {
   const l = m.ui.stock.channel.legend;
   const cells = rows.flatMap((r) => r.channels);
-  const order: Array<StockChannelCell['state']> = ['shadow', 'synced', 'sending', 'idle', 'diverged', 'awaiting', 'off'];
+  const order: Array<StockChannelCell['state']> = ['shadow', 'synced', 'sending', 'idle', 'diverged', 'awaiting', 'unknown', 'off'];
   const present = new Set(cells.map((c) => c.state));
   const legend = order.filter((st) => present.has(st)).map((st) => l[st]);
   const managedAt = page.items.flatMap((r) => (r.channelManaged ?? []).map((c) => String(c.observedAt)));

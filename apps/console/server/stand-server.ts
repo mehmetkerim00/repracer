@@ -1000,7 +1000,9 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
         try {
           const page = await live.stock.stockPage(w.tenantId, { offset: 0, limit: 20, search: scope.sku });
           const row = page.items.find((i) => i.productId === scope.productId);
-          return row ? row.available + (row.channelManaged ?? []).reduce((sum, c) => sum + c.quantity, 0) : null;
+          // Шаг 223: источник о товаре молчит и канал остатком не управляет — сколько штук, неизвестно
+          if (!row || (row.available === null && (row.channelManaged ?? []).length === 0)) return null;
+          return (row.available ?? 0) + (row.channelManaged ?? []).reduce((sum, c) => sum + c.quantity, 0);
         } catch {
           return null;
         }
@@ -1774,6 +1776,8 @@ export function createStandApi(worlds: readonly LiveWorld[], identity: StandIden
         if (writes && !writes.confirmed) {
           return fail(409, 'QUANTITY_WRITES_NOT_CONFIRMED', m.ui.stock.enable.notConfirmed(writes.otherTools === 'STOCK' || writes.otherTools === 'STOCK_AND_PRICES'));
         }
+        // Шаг 223: без действующего источника остатков отправлять нечего — отказ до задания; база откажет так же (0246)
+        if (!(await live.stock.stockSources(world.tenantId)).some((x) => x.status === 'ACTIVE')) return fail(409, 'STOCK_SOURCE_REQUIRED', m.ui.stock.enable.noSource);
         return createJob('STOCK_SYNC_ENABLE', { channelAccountId: account.channelAccountId, bufferUnits, maxQuantity, minQuantityToList, acknowledgeSideEffects: body.acknowledgeSideEffects === true },
           status.totalCount, m.ui.stock.importFile.enableCreated);
       }

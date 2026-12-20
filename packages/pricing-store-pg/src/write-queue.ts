@@ -93,6 +93,9 @@ function dispatchRefusal(error: unknown, write: Row):{ status: 'DISCARDED_STALE'
    */
   m = /quantity writes of channel account (\S+) are not confirmed by the owner: no quantity is sent/.exec(message);
   if (m) return { status: 'DISCARDED_STALE', reason: { code: 'QUANTITY_WRITES_REVOKED', params: { channelAccountId: m[1]! } } };
+  // Шаг 223: действующий источник остатков не назвал числа товару — последний рубеж перед каналом (0246): количество не уходит
+  m = /the stock source has no figure for product ([0-9a-f-]{36}): nothing is sent/.exec(message);
+  if (m) return { status: 'DISCARDED_STALE', reason: { code: 'STOCK_FIGURE_MISSING', params: { productId: m[1]! } } };
   /**
    * Шаг 119 (P0-09): база закрыта для боевых записей (QA), а аккаунт тенанта не демо боевой — копия боевой базы или бой, включённый до
    * стража. Запись завершается своей причиной; без этой строки обход диспетчера падал бы на каждом круге (находка 7 шага 15)

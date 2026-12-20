@@ -509,7 +509,7 @@ export function bulkJobHandlers(options: BulkJobWorldOptions): BulkJobHandlers {
           if (enabled.status !== 'ENABLED') throw Object.assign(new Error(enabled.status), { cause: enabled.status });
           await progress(enabled.scopes, 'APPLYING');
           const recalculated = await stock.recalculate(ctx.tenantId, null, (await options.world(ctx)).now as never);
-          const view = { scopes: enabled.scopes, created: enabled.created, awaitingAck: enabled.awaitingAck, writes: recalculated.writes.length };
+          const view = { scopes: enabled.scopes, created: enabled.created, awaitingAck: enabled.awaitingAck, writes: recalculated.writes.length, withoutFigure: recalculated.withoutFigure };
           return { ...view, view };
         },
       };

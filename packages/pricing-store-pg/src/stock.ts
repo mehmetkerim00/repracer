@@ -232,7 +232,9 @@ export class PgStockStore implements StockStore {
             [tenantId, moves.map((m) => m.poolId), moves.map((m) => m.delta), actor.membershipId]);
         }
         const run = input.run && actor.bulkJobId ? await insertImportRun(tx, tenantId, input.run, actor.bulkJobId, actor) : undefined;
-        return { status: 'APPLIED' as const, changed: moves.length, productIds: moves.map((m) => m.productId), ...(run ? { run } : {}) };
+        // Шаг 223: первый ноль товара — тоже изменение: строка пула появилась, хотя движения нет
+        const changed = input.rows.filter((r) => !onHand.has(r.productId) || onHand.get(r.productId) !== r.quantity).map((r) => r.productId);
+        return { status: 'APPLIED' as const, changed: changed.length, productIds: changed, ...(run ? { run } : {}) };
       }, actor.userId, { mfa: actor.mfa, ...(actor.bulkJobId ? { bulkJobId: actor.bulkJobId } : {}) });
     } catch (error) {
       if ((error as { code?: string }).code === '42501') return { status: 'FORBIDDEN' };
@@ -288,6 +290,9 @@ export class PgStockStore implements StockStore {
         if (!acc) return { status: 'NO_OFFERS' as const };
         // Шаг 60 [Р-202]: запись количества выключена, пока владелец не подтвердил, что другие инструменты количество здесь не ведут (страж — база)
         if (!acc.quantity_writes_confirmed) return { status: 'NOT_CONFIRMED' as const, otherTools: (acc.other_tools as OtherTools | null) ?? null };
+        // Шаг 223: без действующего источника остатков отправлять нечего (страж — база, 0246)
+        const { rows: [source] } = await tx.query(`SELECT 1 FROM tenant_data.stock_source WHERE tenant_id = $1 AND status = 'ACTIVE' LIMIT 1`, [tenantId]);
+        if (!source) return { status: 'NO_SOURCE' as const };
         const { rows: [cap] } = await tx.query(
           `SELECT capability_id, version, write_scope_kind, write_scope_key_template, budget_scope_attribute, requires_side_effects_ack
              FROM platform.channel_capability WHERE channel = $1 AND field = 'QUANTITY' AND status = 'ACTIVE' ORDER BY valid_from DESC LIMIT 1`, [acc.channel]);
@@ -415,9 +420,17 @@ export class PgStockStore implements StockStore {
        AND NOT EXISTS (SELECT 1 FROM tenant_data.stock_pool sp WHERE sp.tenant_id = r.tenant_id AND sp.stock_pool_id = r.stock_pool_id
                          AND sp.source_as_of > r.confirmed_at))`;
 
+  /**
+   * Шаг 223: число остатка — только у пула ДЕЙСТВУЮЩЕГО источника; так же спрашивает база перед каждой отправкой (0246). Одно условие — во
+   * всех местах, где складывается физический остаток: иначе пересчёт ставил бы записи, которые база не пропустит
+   */
+  private static activeSource(pool: string): string {
+    return `JOIN tenant_data.stock_source src ON src.tenant_id = ${pool}.tenant_id AND src.stock_source_id = ${pool}.stock_source_id AND src.status = 'ACTIVE'`;
+  }
+
   private static readonly TARGETS_SQL = `
     WITH stock AS (
-      SELECT p.product_id, coalesce(sum(p.on_hand), 0)::int AS on_hand FROM tenant_data.stock_pool p WHERE p.tenant_id = $1 GROUP BY p.product_id
+      SELECT p.product_id, sum(p.on_hand)::int AS on_hand FROM tenant_data.stock_pool p ${PgStockStore.activeSource('p')} WHERE p.tenant_id = $1 GROUP BY p.product_id
     ), reserved AS (
       SELECT r.product_id, coalesce(sum(r.quantity), 0)::int AS reserved FROM channel_data.reservation r
        WHERE r.tenant_id = $1 AND ${PgStockStore.RESERVED_SQL} GROUP BY r.product_id
@@ -426,7 +439,8 @@ export class PgStockStore implements StockStore {
         FROM tenant_data.stock_allocation a WHERE a.tenant_id = $1 AND a.scope_type = 'CHANNEL_ACCOUNT' ORDER BY a.channel_account_id, a.version DESC
     )
     SELECT s.write_scope_id, s.product_id, s.channel_account_id, s.quantity_sync_enabled,
-           coalesce(st.on_hand, 0) AS on_hand, coalesce(rv.reserved, 0) AS reserved,
+           -- Шаг 223: NULL — источник не прислал о товаре ни одного числа; это не ноль, и записи по такому товару нет
+           st.on_hand, coalesce(rv.reserved, 0) AS reserved,
            a.buffer_units, a.max_quantity, a.min_quantity_to_list, a.is_active AS allocation_active,
            ss.last_sent_quantity, ss.latest_version_created, ss.in_flight_write_id,
            -- Последнее СОЗДАННОЕ значение (ждущее или ушедшее): повторный пересчёт без изменений не плодит версий.
@@ -473,6 +487,7 @@ export class PgStockStore implements StockStore {
   /**
    * Публикуемое количество в SQL — то же правило, что `publishedQuantity` (§3.27); равенство двух записей правила
    * утверждает тест хранилища: у каждой единицы страницы `published` (код) равен количеству созданной записи (SQL).
+   * Шаг 223: считается только при известном остатке (`on_hand IS NOT NULL`) — GREATEST базы NULL пропускает и дал бы ноль.
    */
   private static readonly PUBLISHED_SQL = `
     CASE WHEN least(greatest(0, greatest(0, on_hand - reserved) - buffer_units), coalesce(max_quantity, 2147483647)) < min_quantity_to_list THEN 0
@@ -502,7 +517,7 @@ export class PgStockStore implements StockStore {
       // Одним оператором на все изменившиеся единицы: новая версия вытесняет ждущую сама (триггеры channel_write) [Р-64]
       const { rows } = await tx.query(
         `WITH t AS (${PgStockStore.TARGETS_SQL} AND s.quantity_sync_enabled AND ($2::uuid[] IS NULL OR s.product_id = ANY($2))),
-         target AS (SELECT t.write_scope_id, t.last_quantity, coalesce(t.latest_version_created, 0) + 1 AS version, ${PgStockStore.PUBLISHED_SQL} AS q FROM t WHERE t.allocation_active),
+         target AS (SELECT t.write_scope_id, t.last_quantity, coalesce(t.latest_version_created, 0) + 1 AS version, ${PgStockStore.PUBLISHED_SQL} AS q FROM t WHERE t.allocation_active AND t.on_hand IS NOT NULL),
          created AS (
            INSERT INTO tenant_data.channel_write (tenant_id, write_scope_id, field, quantity, version, origin, idempotency_key, budget_scope_key, budget_day)
            -- Время строки ставит триггер channel_write_before_insert часами базы
@@ -530,10 +545,12 @@ export class PgStockStore implements StockStore {
            ORDER BY g.write_scope_id
            RETURNING write_scope_id, quantity, version)
          SELECT (SELECT json_agg(json_build_object('writeScopeId', c.write_scope_id, 'quantity', c.quantity, 'version', c.version)) FROM created c) AS writes,
-                (SELECT count(*) FROM target g WHERE g.last_quantity = g.q)::int AS unchanged`,
+                (SELECT count(*) FROM target g WHERE g.last_quantity = g.q)::int AS unchanged,
+                -- Шаг 223: включённые единицы товаров, о которых источник ничего не прислал, — записи по ним нет, и продавцу это говорится числом
+                (SELECT count(*) FROM t WHERE t.allocation_active AND t.on_hand IS NULL)::int AS without_figure`,
         [tenantId, productIds ? [...productIds] : null]);
       const r = rows[0]!;
-      return { writes: ((r.writes ?? []) as Array<{ writeScopeId: string; quantity: number; version: number }>).map((w) => ({ ...w, quantity: Number(w.quantity), version: Number(w.version) })), unchanged: Number(r.unchanged) };
+      return { writes: ((r.writes ?? []) as Array<{ writeScopeId: string; quantity: number; version: number }>).map((w) => ({ ...w, quantity: Number(w.quantity), version: Number(w.version) })), unchanged: Number(r.unchanged), withoutFigure: Number(r.without_figure) };
     });
   }
 
@@ -597,7 +614,7 @@ export class PgStockStore implements StockStore {
          -- Ревью шага 55, находка 7: цели — только кандидатов (внутри подзапроса, а не по всему каталогу тенанта) и только с включённым
          -- распределением: при выключенном пересчёт (recalculate) записи не создаёт, и товар возвращался бы каждые 5 минут бессрочно
          SELECT DISTINCT t.product_id FROM (${PgStockStore.TARGETS_SQL} AND s.write_scope_id IN (SELECT write_scope_id FROM candidates)) t
-          WHERE t.allocation_active AND t.in_flight_write_id IS NULL
+          WHERE t.allocation_active AND t.on_hand IS NOT NULL AND t.in_flight_write_id IS NULL
             AND t.last_quantity IS DISTINCT FROM (${PgStockStore.PUBLISHED_SQL})`, [tenantId, channelAccountId]);
       return rows.map((r) => String(r.product_id));
     });
@@ -934,7 +951,7 @@ export class PgStockStore implements StockStore {
               FROM tenant_data.stock_allocation a WHERE a.tenant_id = $1 AND a.scope_type = 'CHANNEL_ACCOUNT' ORDER BY a.channel_account_id, a.version DESC) al
         ON al.channel_account_id = s.channel_account_id
       CROSS JOIN LATERAL (SELECT greatest(
-          coalesce((SELECT sum(sp.on_hand) FROM tenant_data.stock_pool sp WHERE sp.tenant_id = s.tenant_id AND sp.product_id = s.product_id), 0)
+          coalesce((SELECT sum(sp.on_hand) FROM tenant_data.stock_pool sp ${PgStockStore.activeSource('sp')} WHERE sp.tenant_id = s.tenant_id AND sp.product_id = s.product_id), 0)
         - coalesce((SELECT sum(r.quantity) FROM channel_data.reservation r WHERE r.tenant_id = s.tenant_id AND r.product_id = s.product_id AND ${PgStockStore.RESERVED_SQL}), 0), 0) AS available) av
      WHERE s.tenant_id = $1 AND s.field = 'QUANTITY' AND s.status <> 'RETIRED' AND s.quantity_sync_enabled AND al.min_quantity_to_list > 0
        AND least(coalesce(al.max_quantity, 2147483647), greatest(av.available - al.buffer_units, 0)) BETWEEN 1 AND al.min_quantity_to_list - 1`;
@@ -956,7 +973,7 @@ export class PgStockStore implements StockStore {
     return {
       writeScopeId: r.write_scope_id, channelAccountId: r.channel_account_id, channel: r.channel, marketplaces: (r.marketplaces ?? []) as string[],
       syncEnabled: r.quantity_sync_enabled === true,
-      published: publishedQuantity(availableOf(Number(r.on_hand), Number(r.reserved)), allocation),
+      published: r.on_hand === null || r.on_hand === undefined ? null : publishedQuantity(availableOf(Number(r.on_hand), Number(r.reserved)), allocation),
       // Шаг 138 (INV-01): настройки аккаунта, по которым посчитано число, — у строки, чтобы экран показал расчёт
       allocation: r.buffer_units === null || r.buffer_units === undefined ? null : allocation,
       sent: r.sent_quantity === null || r.sent_quantity === undefined ? null : { quantity: Number(r.sent_quantity), status: r.sent_status, at: iso(r.sent_at), version: Number(r.sent_version) },
@@ -996,7 +1013,8 @@ export class PgStockStore implements StockStore {
        */
       if (query.sort === 'TO_PUBLISH' && !query.channel) throw new Error(TO_PUBLISH_NEEDS_CHANNEL);
       const toPublish = query.sort !== 'TO_PUBLISH' ? 'NULL::int' : `(
-        SELECT CASE WHEN count(*) = 1 THEN min(CASE
+        -- Шаг 223: остаток неизвестен (NULL) — числа нет: GREATEST пропускает NULL и дал бы ноль
+        SELECT CASE WHEN count(*) = 1 AND q.on_hand IS NOT NULL THEN min(CASE
                  WHEN least(greatest(0, greatest(0, q.on_hand - q.reserved) - coalesce(al.buffer_units, 0)), coalesce(al.max_quantity, 2147483647)) < coalesce(al.min_quantity_to_list, 0) THEN 0
                  ELSE least(greatest(0, greatest(0, q.on_hand - q.reserved) - coalesce(al.buffer_units, 0)), coalesce(al.max_quantity, 2147483647)) END) END
           FROM tenant_data.write_scope s
@@ -1005,9 +1023,11 @@ export class PgStockStore implements StockStore {
                               WHERE a.tenant_id = s.tenant_id AND a.scope_type = 'CHANNEL_ACCOUNT' AND a.channel_account_id = s.channel_account_id
                               ORDER BY a.version DESC LIMIT 1) al ON true
          WHERE s.tenant_id = $1 AND s.product_id = q.product_id AND s.field = 'QUANTITY' AND s.status <> 'RETIRED' AND s.quantity_sync_enabled AND ca.channel = $4)`;
-      const order = query.sort === 'RESERVED' ? 'z.reserved DESC, greatest(z.on_hand - z.reserved, 0) DESC'
-        : query.sort === 'TO_PUBLISH' ? '(z.to_publish IS NULL), z.to_publish DESC, greatest(z.on_hand - z.reserved, 0) DESC, z.reserved DESC'
-        : 'greatest(z.on_hand - z.reserved, 0) DESC, z.reserved DESC';
+      // Шаг 223: товар, о котором источник молчит, — после товаров с посчитанным нулём (`compareStockRows`)
+      const byAvailable = '(z.on_hand IS NULL), greatest(z.on_hand - z.reserved, 0) DESC';
+      const order = query.sort === 'RESERVED' ? `z.reserved DESC, ${byAvailable}`
+        : query.sort === 'TO_PUBLISH' ? `(z.to_publish IS NULL), z.to_publish DESC, ${byAvailable}, z.reserved DESC`
+        : `${byAvailable}, z.reserved DESC`;
       /**
        * Шаг 84.1: сначала товары, которые есть чем продавать, — по убыванию доступного, при равенстве — по резервам, затем по SKU; нули —
        * вниз (у демо прежний порядок по SKU ставил наверх товары США без остатка, и экран открывался строками нулей). Остаток и резервы —
@@ -1016,7 +1036,7 @@ export class PgStockStore implements StockStore {
       const { rows: products } = await tx.query(
         `SELECT z.* FROM (SELECT q.*, ${toPublish} AS to_publish FROM (
            SELECT p.product_id, p.sku, p.title, p.color, p.gtin,
-                  coalesce((SELECT sum(sp.on_hand) FROM tenant_data.stock_pool sp WHERE sp.tenant_id = p.tenant_id AND sp.product_id = p.product_id), 0)::int AS on_hand,
+                  (SELECT sum(sp.on_hand) FROM tenant_data.stock_pool sp ${PgStockStore.activeSource('sp')} WHERE sp.tenant_id = p.tenant_id AND sp.product_id = p.product_id)::int AS on_hand,
                   coalesce((SELECT sum(r.quantity) FROM channel_data.reservation r WHERE r.tenant_id = p.tenant_id AND r.product_id = p.product_id AND ${PgStockStore.RESERVED_SQL}), 0)::int AS reserved
              FROM tenant_data.product p WHERE ${matches}) q) z
           ORDER BY ${order}, z.sku, z.product_id
@@ -1048,14 +1068,14 @@ export class PgStockStore implements StockStore {
       const managedOf = new Map<string, NonNullable<StockRow['channelManaged']>>();
       for (const m of managed) managedOf.set(m.product_id, [...(managedOf.get(m.product_id) ?? []), { channel: m.channel, marketplace: m.marketplace, quantity: Number(m.quantity), observedAt: iso(m.observed_at) }]);
       const items: StockRow[] = products.map((p) => ({
-        productId: p.product_id, sku: p.sku, title: p.title ?? null, color: p.color ?? null, gtin: p.gtin ?? null, onHand: Number(p.on_hand), reserved: Number(p.reserved), available: availableOf(Number(p.on_hand), Number(p.reserved)),
+        productId: p.product_id, sku: p.sku, title: p.title ?? null, color: p.color ?? null, gtin: p.gtin ?? null, onHand: p.on_hand === null ? null : Number(p.on_hand), reserved: Number(p.reserved), available: p.on_hand === null ? null : availableOf(Number(p.on_hand), Number(p.reserved)),
         channels: byProduct.get(p.product_id) ?? [],
         offerChannels: channelsOf.get(p.product_id) ?? [],
         ...(managedOf.has(p.product_id) ? { channelManaged: managedOf.get(p.product_id)! } : {}),
       }));
       const { rows: [s] } = await tx.query(
         `SELECT (SELECT count(*) FROM tenant_data.product p WHERE p.tenant_id = $1)::int AS products,
-                (SELECT count(DISTINCT sp.product_id) FROM tenant_data.stock_pool sp WHERE sp.tenant_id = $1 AND sp.on_hand > 0)::int AS with_stock,
+                (SELECT count(DISTINCT sp.product_id) FROM tenant_data.stock_pool sp ${PgStockStore.activeSource('sp')} WHERE sp.tenant_id = $1 AND sp.on_hand > 0)::int AS with_stock,
                 (SELECT count(*) FROM tenant_data.write_scope s WHERE s.tenant_id = $1 AND s.field = 'QUANTITY' AND s.status <> 'RETIRED' AND s.quantity_sync_enabled)::int AS synced,
                 (SELECT count(*) FROM tenant_data.channel_write w WHERE w.tenant_id = $1 AND w.field = 'QUANTITY' AND w.status IN ('PENDING', 'DISPATCHED', 'ACCEPTED', 'FAILED', 'BLOCKED'))::int AS pending,
                 (SELECT count(*) FROM channel_data.reservation r WHERE r.tenant_id = $1 AND r.status IN ('CREATED', 'CONFIRMED_BY_SOURCE'))::int AS open_reservations,

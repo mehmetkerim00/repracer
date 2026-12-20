@@ -213,7 +213,7 @@ test('Р-151, Р-153 (задача D): демо показывает остат�
   assert.deepEqual([stock.body.summary.products, stock.body.summary.synced], [DEMO_OFFERS, DEMO_OFFERS]);
   assert.equal(stock.body.summary.openReservations, Number(r.open), 'открытые резервации на экране — из базы');
   // Отгрузки списали пул: суммарный физический остаток меньше посеянного ровно на отгруженное
-  const onHand = stock.body.rows.reduce((a, x) => a + x.onHand, 0);
+  const onHand = stock.body.rows.reduce((a, x) => a + x.onHand!, 0);
   assert.equal(onHand, DEMO_OFFERS * DEMO_ON_HAND - Number(r.consumed), `физический остаток после отгрузок: ${onHand}`);
   // Изменение разошлось по каналу: у каждой единицы канал подтвердил ровно «доступное минус буфер», и симулятор показывает то же
   const units = new Map((demo.live.simulator.dump() as { units: Array<{ idUnit: number; amount: number }> }).units.map((u) => [`syn-prod-de-340${u.idUnit}`, u.amount]));

@@ -45,5 +45,5 @@ export function belowMinimumToList(available: number, a: StockAllocation): boole
  */
 export function stockNeedsAttention(row: Pick<StockRow, 'available' | 'channels' | 'channelManaged'>): boolean {
   if ((row.channelManaged ?? []).length > 0) return true;
-  return row.channels.some((c) => c.divergence !== null || (c.syncEnabled && c.allocation != null && belowMinimumToList(row.available, c.allocation)));
+  return row.channels.some((c) => c.divergence !== null || (c.syncEnabled && c.allocation != null && row.available !== null && belowMinimumToList(row.available, c.allocation)));
 }

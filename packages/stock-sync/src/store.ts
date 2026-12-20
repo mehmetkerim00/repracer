@@ -110,6 +110,8 @@ export interface EnableStockSyncInput {
 export type EnableStockSyncResult =
   | { status: 'ENABLED'; scopes: number; created: number; awaitingAck: number }
   | { status: 'NO_OFFERS' }
+  /** Шаг 223: действующего источника остатков нет — отправлять в канал нечего, синхронизация не включается */
+  | { status: 'NO_SOURCE' }
   | { status: 'FORBIDDEN' }
   /** Шаг 60 [Р-202]: владелец не подтвердил, что количество в этом канале не ведут другие инструменты — запись количества выключена */
   | { status: 'NOT_CONFIRMED'; otherTools: OtherTools | null };
@@ -136,6 +138,8 @@ export interface RecalculationOutcome {
   writes: Array<{ writeScopeId: string; quantity: number; version: number }>;
   /** Единицы, у которых значение не изменилось — записи нет */
   unchanged: number;
+  /** Шаг 223: включённые единицы товаров, о которых источник остатков ничего не прислал, — записи нет, ноль не отправляется */
+  withoutFigure: number;
 }
 
 export interface OrderLinesOutcome {
@@ -181,8 +185,8 @@ export interface StockChannelRow {
   /** Витрины, которые делят это значение (Kaufland: все витрины одного id_offer) */
   marketplaces: string[];
   syncEnabled: boolean;
-  /** Что мы посчитали к публикации по правилу буфера — ещё до записи */
-  published: number;
+  /** Что мы посчитали к публикации по правилу буфера — ещё до записи. Шаг 223: `null` — источник о товаре ничего не прислал, записи нет */
+  published: number | null;
   /**
    * Шаг 138 (INV-01): сохранённые настройки аккаунта, по которым посчитано `published`, — экран называет источник каждой удержанной
    * штуки (буфер, потолок, порог выставления). Нет строки настроек — null
@@ -206,9 +210,13 @@ export interface StockRow {
   /** Шаг 112 [Р-238]: цвет товара словом продавца — колонкой выгрузки Inventory */
   color?: string | null;
   gtin: string | null;
-  onHand: number;
+  /**
+   * Шаг 223 (D-09, вариант Б): `null` — источник о товаре ничего не прислал; посчитанный источником ноль — 0. Одно без другого: физический
+   * остаток и доступное неизвестны вместе
+   */
+  onHand: number | null;
   reserved: number;
-  available: number;
+  available: number | null;
   channels: StockChannelRow[];
   /**
    * Шаг 52: количество, которым управляет КАНАЛ (Amazon FBA), у предложений товара — только для чтения, последнее наблюдение. В доступное
@@ -274,9 +282,11 @@ export const TO_PUBLISH_NEEDS_CHANNEL = 'TO_PUBLISH_NEEDS_CHANNEL';
  * (шаг 159) или по публикуемому в канале (шаг 166: товары с числом — первыми, по убыванию; без числа — после); затем SKU байтово, как база
  */
 export function compareStockRows(a: StockRow, b: StockRow, sort: StockSort | undefined, channel: string | null | undefined): number {
-  const byAvailable = b.available - a.available || b.reserved - a.reserved;
+  // Шаг 223: доступное неизвестно (источник о товаре молчит) — после посчитанного нуля
+  const available = (a.available === null ? 1 : 0) - (b.available === null ? 1 : 0) || (b.available ?? 0) - (a.available ?? 0);
+  const byAvailable = available || b.reserved - a.reserved;
   let first = 0;
-  if (sort === 'RESERVED') first = b.reserved - a.reserved || b.available - a.available;
+  if (sort === 'RESERVED') first = b.reserved - a.reserved || available;
   else if (sort === 'TO_PUBLISH') {
     if (!channel) throw new Error(TO_PUBLISH_NEEDS_CHANNEL);
     const ka = toPublishKey(a, channel);
