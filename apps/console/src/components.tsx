@@ -50,7 +50,7 @@ export function StorefrontTag({ chip }: { chip: StorefrontChip }) {
  * словом, а не вместо него; у незнакомого слова («multicolor») — только текст
  */
 export function ColorVariant({ color, swatch }: { color: string; swatch: Swatch | null }) {
-  return <span className="unit-variant">{swatch ? <span className="swatch" data-swatch={swatch} aria-hidden="true" /> : null}{color}</span>;
+  return <span className="unit-variant">{swatch ? <span className="swatch" data-swatch={swatch} aria-hidden="true" /> : null}<span className="color-word" title={color}>{color}</span></span>;
 }
 
 /**

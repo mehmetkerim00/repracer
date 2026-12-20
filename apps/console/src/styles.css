@@ -1945,6 +1945,32 @@ table.products.density-compact td { padding-top: var(--space-2); padding-bottom:
 table.products.density-standard td { padding-top: var(--space-4); padding-bottom: var(--space-4); }
 table.products.density-comfortable td { padding-top: var(--space-5); padding-bottom: var(--space-5); }
 /*
+ * Шаг R6h (решение владельца 2026-12-20): в одной плотности все строки одной высоты. Кнопка строки (Enable, Resume) — малый размер Primer;
+ * лишние 4 px к «⋯» (24 px) берёт из отступов ячейки. Comfortable с ASIN второй строкой — отступ 16 px (Primer --base-size-16), вторая строка
+ * 20 px — по высоте пилюли состояния; без идентификатора канала место второй строки остаётся. Последняя строка — с линией цвета фона
+ */
+@media (width >= 48rem) {
+  table.products tbody tr:last-child td { border-bottom: var(--border-width) solid transparent; }
+  table.products.density-comfortable.ref-wrap td { padding-top: var(--space-4); padding-bottom: var(--space-4); }
+  table.products.density-comfortable.ref-wrap .offer-line { align-content: flex-start; min-height: calc(var(--font-size) * var(--line-height) + var(--badge-h)); }
+  table.products.density-comfortable.ref-wrap .offer-line > .product-ref { height: var(--badge-h); line-height: var(--badge-h); white-space: nowrap; }
+}
+@media (48rem <= width < 87.5rem) {
+  table.products.density-comfortable td { padding-top: var(--space-4); padding-bottom: var(--space-4); }
+  table.products.density-comfortable .offer-line { align-content: flex-start; min-height: calc(var(--font-size) * var(--line-height) + var(--badge-h)); }
+  table.products.density-comfortable .offer-line > .product-ref { height: var(--badge-h); line-height: var(--badge-h); white-space: nowrap; }
+}
+/* Длинное слово продавца о цвете — «…» (полное — подсказкой): идентификатор канала и состояние не переносятся, таблица — в рамке */
+@media (width >= 48rem) {
+  table.products .offer-line > .product-ref .color-word { display: block; max-width: 5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.products .offer-line > .product-ref .unit-variant { vertical-align: top; }
+}
+@media (width >= 48rem) and (pointer: fine) {
+  table.products:is(.density-compact, .density-standard, .density-comfortable) td.actions > button.row-primary {
+    min-height: var(--control-h-sm); font-size: var(--font-size-sm); margin-top: calc(-1 * var(--base-size-2)); margin-bottom: calc(-1 * var(--base-size-2));
+  }
+}
+/*
  * Шаг R3d (трек R, хвост R1–R3, решение владельца 2026-12-18): Offers на телефоне — строка карточкой, а не таблица, листаемая вбок (на 375
  * название резалось до 6–7 знаков, а цена и пол уходили за край экрана). Галочка — слева в поле касания; название — своей строкой над
  * цифрами, переносится, а не «…»; под ним статус; цена, пол и маржа — рядом, подпись над суммой (`data-label` — то же слово, что шапка

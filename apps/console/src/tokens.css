@@ -181,6 +181,7 @@
   --base-size-96: 6rem; /* primer: --base-size-96 */
   --base-size-128: 8rem; /* primer: --base-size-128 */
   --control-h: 2rem; /* spruce: control-height */
+  --control-h-sm: 1.75rem; /* primer: --control-small-size */
   --badge-h: 1.25rem; /* primer: --base-size-20 */
   /* Шаг 85, адаптив: ширина выдвижной навигации (Primer Overlay small) и цель касания на узком экране (Primer, грубый указатель) */
   --drawer-w: 20rem; /* primer: --overlay-width-small */

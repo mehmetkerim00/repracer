@@ -8424,6 +8424,94 @@ test('step R6e (track R, Offers — Standard, Compact, Comfortable at 1366, 1440
 });
 
 /**
+ * Шаг R6h (трек R, решение владельца 2026-12-20): в одной плотности все строки Offers одной высоты — с кнопкой (Enable, Resume) и со
+ * ссылкой, с ASIN и без него, с ценой и без; высота — в ориентире Мердана (DECISIONS #22). Ожидания — из решения владельца и DECISIONS,
+ * не из кода. Раскрытые подробности Health — не строка по умолчанию, их здесь нет
+ */
+test('step R6h (track R, Offers rows): in one density every row has one height — with a button or a link, with or without a channel id or a price; Compact 40–48, Standard 56–64, Comfortable 72–80 px; the row button is Primer small', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const GUIDE: Record<OffersDensity, readonly [number, number]> = { COMPACT: [40, 48], STANDARD: [56, 64], COMFORTABLE: [72, 80] };
+  const e = en.ui.products;
+  currentApi = colorsApi;
+  const found: Record<string, unknown> = {};
+  const seen: Record<string, unknown> = {};
+  try {
+    productsPatch = (body) => {
+      body.rows.forEach((r, i) => {
+        r.unit = { ...(r.unit as Record<string, unknown>), channel: 'AMAZON', channelProductRef: `B0DEMOUS${String(i).padStart(2, '0')}`, color: i % 4 === 1 ? 'green' : null, condition: null, gtin: null };
+        r.buybox = { holder: { kind: 'OTHER', text: 'North Ridge Supply' }, seller: 'North Ridge Supply', sellerUrl: null, currency: 'USD', price: '$18.75', priceMinor: 1875,
+          priceLanded: true, priceNote: null, gap: '-$0.25', gapMinor: -25, share: '40%', shareBp: 4000, observedAt: null, title: 'Buy Box snapshot' };
+        Object.assign(r, { latestDecisionId: r.latestDecisionId ?? '00000000-0000-4000-8000-000000000001', canEnable: false, canResume: false, attention: [] });
+      });
+      // Каждый вид строки: Resume, Enable, Add cost, «No decisions yet», без идентификатора канала, без цены, с пилюлей состояния товара и цветом;
+      // остальные — «Why this price»
+      const [resume, enable, cost, none, noRef, noPrice, used] = body.rows;
+      if (resume) Object.assign(resume, { canResume: true, enabled: { tone: 'warn', label: en.ui.enabled.inactive('blocked'), detail: en.ui.enabled.inactiveDetail },
+        health: { tone: 'warn', text: e.belowChannelMin, more: [{ tone: 'warn', text: e.filters.attentionValues.NO_UNIT_COST }] } });
+      if (enable) Object.assign(enable, { canEnable: true, enabled: { tone: 'off', label: en.ui.enabled.off, detail: null } });
+      // Длинное слово продавца о цвете: ни второй строки у идентификатора, ни таблицы шире рамки от 1440
+      if (cost) Object.assign(cost, { attention: ['NO_UNIT_COST'], margin: { text: e.noUnitCost, missing: true, bp: null },
+        unit: { ...(cost.unit as Record<string, unknown>), color: 'midnight blue melange with silver trim' } });
+      if (none) Object.assign(none, { latestDecisionId: null });
+      if (noRef) noRef.unit = { ...(noRef.unit as Record<string, unknown>), channelProductRef: null, color: null };
+      if (used) used.unit = { ...(used.unit as Record<string, unknown>), color: 'green', condition: 'used' };
+      if (noPrice) Object.assign(noPrice, { currentPrice: e.noPriceYet, currentPriceMissing: true, margin: { text: '–', missing: true, bp: null } });
+    };
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
+    const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
+    // Вид по умолчанию на трёх ширинах и 1920 без держателя Buy Box — там ASIN помещается в одну строку с названием и в Comfortable
+    const noHolder = { columns: { bbHolder: false }, chosen: ['bbHolder'] };
+    for (const density of OFFERS_DENSITIES) {
+      for (const [width, extra] of [[1366, {}], [1440, {}], [1920, {}], [1920, noHolder]] as const) {
+        const tag = `${width} ${density.toLowerCase()}${extra === noHolder ? ' without the holder' : ''}`;
+        await b.setViewport(width, 900);
+        await b.evaluate(`(localStorage.setItem('repracer.products.view', ${JSON.stringify(JSON.stringify({ density, ...extra }))}), true)`);
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/costs`)}, true)`);
+        await settled(b, `${tag}: costs`);
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, window.scrollTo(0, 0), true)`);
+        await settled(b, `${tag}: offers`);
+        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length >= 16 && !!document.querySelector('table.products.density-${density.toLowerCase()}')`, `${tag}: 16 rows`);
+        await new Promise((r) => setTimeout(r, 300));
+        const m = await b.evaluate<{ heights: number[]; actions: Record<string, number>; buttons: number[]; noRef: number; pointer: boolean; refBelow: boolean; fits: boolean }>(`(() => {
+          const rows = [...document.querySelectorAll('table.products tbody tr')];
+          const actions = {}; const buttons = [];
+          for (const r of rows) {
+            const a = r.querySelector('td.actions > .row-primary');
+            const label = a.textContent.trim(); actions[label] = (actions[label] ?? 0) + 1;
+            if (a.tagName === 'BUTTON') buttons.push(Math.round(a.getBoundingClientRect().height * 10) / 10);
+          }
+          return { heights: rows.map((r) => Math.round(r.getBoundingClientRect().height * 10) / 10), actions, buttons, noRef: rows.filter((r) => !r.querySelector('td.offer .product-ref')).length,
+            pointer: matchMedia('(pointer: fine)').matches, fits: document.querySelector('table.products').closest('.table-wrap').classList.contains('fits'),
+            refBelow: [...document.querySelectorAll('td.offer .offer-line > .product-ref')].some((r) => r.getClientRects().length > 0 && r.getBoundingClientRect().top >= r.parentElement.querySelector('.unit-name').getBoundingClientRect().bottom - 1) };
+        })()`);
+        seen[tag] = { heights: [...new Set(m.heights)], fits: m.fits, refBelow: m.refBelow };
+        if (density === 'COMFORTABLE' && m.refBelow !== (extra !== noHolder)) found[`${tag}: the channel id on a second line by default, beside the name without the holder (else one of the two views is not checked)`] = m.refBelow;
+        // Иначе проверка пуста: каждый вид строки — на экране, указатель — мышь
+        if (!m.pointer || m.noRef < 1 || [en.ui.enabled.resume.button, e.enable, e.addCost, e.noDecisions, e.why].some((l) => !m.actions[l])) found[`${tag}: every kind of row is on screen`] = m;
+        if (new Set(m.heights).size !== 1) found[`${tag}: every row has one height`] = { heights: m.heights, actions: m.actions };
+        if (width >= 1440 && !m.fits) found[`${tag}: from 1440 px every column in view`] = m;
+        const [min, max] = GUIDE[density];
+        if (m.heights.some((h) => h < min || h > max)) found[`${tag}: the height is in the ${min}–${max} px guide`] = [...new Set(m.heights)];
+        // Малый размер кнопки Primer — 28 px (--control-small-size)
+        if (m.buttons.some((h) => h !== 28)) found[`${tag}: the row button is Primer small, 28 px`] = m.buttons;
+      }
+    }
+  } finally {
+    productsPatch = null;
+    await b.evaluate(`(localStorage.removeItem('repracer.products.view'), window.scrollTo(0, 0), true)`);
+    await b.setViewport(1440, 900);
+  }
+  console.log(`R6h heights: ${JSON.stringify(seen)}`);
+  assert.deepEqual(found, {}, 'Offers: one height for every row of a density, in the guide');
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
  * Шаг R6f (трек R, спецификация R6): All workspaces — список, строка на пространство: имя, режим цен, остановки, «ждут вас», свежесть
  * данных, роль. Части строки — строка состояния ЭТОГО пространства: тот же текст и та же ссылка, что над его экранами (режим — первым в её
  * сводке, остановки и «ждут вас» — их части), свежесть — та же строка, что карточка аккаунта на Channels, куда ведёт ссылка. Ожидания — из
