@@ -34,14 +34,27 @@ export class PgStockStore implements StockStore {
   private readonly options: PgStockStoreOptions;
   constructor(options: PgStockStoreOptions) { this.options = options; }
 
+  /**
+   * Шаг R7: когда источник в последний раз назвал число. Система продавца — временем `asOf` своего числа. Файл — движением инвентаризации
+   * (заказ и возврат меняют пул, но числом источника не считаются); посчитанный ноль движения не оставляет — его время есть у самой
+   * строки пула, пока других движений по ней не было
+   */
   async stockSources(tenantId: string): Promise<StockSourceRow[]> {
     return inTenant(this.options.adminPool, tenantId, async (tx) => {
       const { rows } = await tx.query(
         `SELECT s.stock_source_id, s.mode, s.name, s.status, s.created_at,
-                (SELECT count(*) FROM tenant_data.stock_pool p WHERE p.tenant_id = s.tenant_id AND p.stock_source_id = s.stock_source_id AND (p.on_hand > 0 OR p.source_as_of IS NOT NULL))::int AS products,
+                f.products, f.last_figure_at,
                 EXISTS (SELECT 1 FROM tenant_data.inbound_api_key k WHERE k.tenant_id = s.tenant_id AND k.stock_source_id = s.stock_source_id AND k.revoked_at IS NULL) AS has_key
-           FROM tenant_data.stock_source s WHERE s.tenant_id = $1 ORDER BY s.created_at`, [tenantId]);
-      return rows.map((r) => ({ stockSourceId: r.stock_source_id, mode: r.mode, name: r.name, status: r.status, createdAt: iso(r.created_at), products: Number(r.products), hasKey: r.has_key === true }));
+           FROM tenant_data.stock_source s
+           LEFT JOIN LATERAL (
+             SELECT count(*)::int AS products,
+                    max(CASE WHEN p.source_mode = 'INBOUND_API' THEN p.source_as_of ELSE coalesce(
+                      (SELECT m.recorded_at FROM tenant_data.stock_movement m
+                        WHERE m.tenant_id = p.tenant_id AND m.stock_pool_id = p.stock_pool_id AND m.reason = 'STOCKTAKE' ORDER BY m.recorded_at DESC LIMIT 1),
+                      CASE WHEN NOT EXISTS (SELECT 1 FROM tenant_data.stock_movement m WHERE m.tenant_id = p.tenant_id AND m.stock_pool_id = p.stock_pool_id) THEN p.updated_at END) END) AS last_figure_at
+               FROM tenant_data.stock_pool p WHERE p.tenant_id = s.tenant_id AND p.stock_source_id = s.stock_source_id) f ON true
+          WHERE s.tenant_id = $1 ORDER BY s.created_at`, [tenantId]);
+      return rows.map((r) => ({ stockSourceId: r.stock_source_id, mode: r.mode, name: r.name, status: r.status, createdAt: iso(r.created_at), products: Number(r.products), lastFigureAt: r.last_figure_at === null ? null : iso(r.last_figure_at), hasKey: r.has_key === true }));
     });
   }
 

@@ -200,7 +200,7 @@ export function StockScreenView({ view: v, worldId, query, onQuery, onFilter, ne
           {v.rows.length > 0 && (v.asOfText || v.legend.length > 0) ? (
             <p className="small stock-legend">{v.asOfText ? <span className="muted">{v.asOfText} </span> : null}{v.legend.join(' ')}</p>
           ) : null}
-          <ul className="small plain">{v.sources.map((s) => <li key={s.stockSourceId}>{s.name} — {s.modeText}; {s.productsText}{s.hasKey ? `; ${t.sources.keyPresent}` : ''}</li>)}</ul>
+          <ul className="small plain">{v.sources.map((s) => <li key={s.stockSourceId}>{s.name} — {s.modeText}; {s.products > 0 ? `${s.productsText}; ` : ''}<span title={s.figureAtText ?? undefined}>{s.figureText}</span>{s.hasKey ? `; ${t.sources.keyPresent}` : ''}</li>)}</ul>
         </div>
       )}
       {onFilter && (v.rows.length > 0 || v.filter.matchedText) ? (

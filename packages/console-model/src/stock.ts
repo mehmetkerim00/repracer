@@ -104,7 +104,8 @@ export interface StockView {
     /** Шаг 166 (решение владельца по #26): «по публикуемому» — только внутри канала; без канала подпись зовёт выбрать канал, с ним — где товары без числа */
     sortHint: string | null;
   };
-  sources: Array<StockSourceRow & { modeText: string; productsText: string }>;
+  /** Шаг R7: `figureText` — когда источник в последний раз назвал число, «5 min ago», или «No figures yet»; `figureAtText` — точное время */
+  sources: Array<StockSourceRow & { modeText: string; productsText: string; figureText: string; figureAtText: string | null }>;
   /** Шаг 215 (D-09): у пространства нет источника остатков — чисел в таблице нет («—»), экран говорит это пустым состоянием `emptyText` */
   noSource: boolean;
   emptyText: string | null;
@@ -262,7 +263,13 @@ export function stockView(world: StandWorld, page: StockPage, query: ListQuery, 
     },
     rows,
     page: pageInfo(query, page.total, m),
-    sources: sources.map((s) => ({ ...s, modeText: t.sources.modes[s.mode], productsText: t.sources.products(s.products) })),
+    sources: sources.map((s) => ({
+      ...s, modeText: t.sources.modes[s.mode], productsText: t.sources.products(s.products),
+      figureText: s.lastFigureAt === null ? t.sources.noFigures
+        // Часы системы продавца могут спешить: число «из будущего» — «just now»
+        : t.sources.lastFigure(m.ui.products.buybox.age(Math.max(0, Math.floor((Date.parse(world.now) - Date.parse(s.lastFigureAt)) / 60_000)))),
+      figureAtText: s.lastFigureAt === null ? null : m.when(s.lastFigureAt),
+    })),
     noSource, emptyText: noSource ? m.ui.onboarding.empty.stock : null, noDataText: noSource ? t.noData : null,
     traps: stockTraps(world, m),
     canManage: can(world.viewer.role, 'MANAGE_CATALOG'),

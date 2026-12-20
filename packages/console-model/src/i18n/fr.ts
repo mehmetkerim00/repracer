@@ -871,6 +871,7 @@ export const fr: Messages = {
         jump: 'Aller aux sources',
         modes: { INTERNAL_POOL: 'Import de fichier (stock interne)', INBOUND_API: 'Inbound API (votre système d’entrepôt envoie)' },
         products: (n: number) => `${n} produits avec chiffres`,
+        lastFigure: (age: string) => `Dernier chiffre de stock : ${age}`, noFigures: 'Pas encore de chiffres',
         create: 'Ajouter une source',
         name: 'Nom',
         nameCaption: 'Votre propre nom pour cette source, par exemple l’entrepôt.',

@@ -838,6 +838,7 @@ export const de: Messages = {
         jump: 'Zu den Quellen',
         modes: { INTERNAL_POOL: 'Dateiimport (interner Pool)', INBOUND_API: 'Inbound-API (Ihr Lagersystem sendet)' },
         products: (n: number) => `${n} Produkte mit Werten`,
+        lastFigure: (age: string) => `Letzte Bestandszahl: ${age}`, noFigures: 'Noch keine Bestandszahlen',
         create: 'Quelle anlegen',
         name: 'Name',
         nameCaption: 'Ihr eigener Name für diese Quelle, zum Beispiel das Lager.',

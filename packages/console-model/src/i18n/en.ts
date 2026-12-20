@@ -876,7 +876,9 @@ export const en = {
         /** Шаг R6c: действие карточки «Next step» на самом Inventory — раскрыть раздел источников на этой странице */
         jump: 'Go to sources',
         modes: { INTERNAL_POOL: 'File import (internal pool)', INBOUND_API: 'Inbound API (your warehouse system pushes)' },
-        products: (n: number) => `${n} products with figures`,
+        products: (n: number) => `${n} ${n === 1 ? 'product' : 'products'} with figures`,
+        // Шаг R7: когда источник в последний раз назвал число
+        lastFigure: (age: string) => `Last stock figure: ${age}`, noFigures: 'No figures yet',
         create: 'Add source',
         name: 'Name',
         nameCaption: 'Your own name for this source, for example the warehouse.',

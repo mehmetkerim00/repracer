@@ -7,10 +7,9 @@ import { inTenant, PgStockStore, PgWriteQueueStore, seedPricingWorld, type PgPoo
 import { createIsolatedDatabase, type IsolatedDatabase } from './isolated-db.ts';
 
 /**
- * Шаг 223: «нет записи» — не ноль. До шага синхронизация остатка включалась у пространства без источника, а товар, о котором источник ничего
- * не прислал, считался нулём — и в канал уходило количество 0: живой листинг продавца снимался бы с продажи. Теперь без действующего
- * источника включение отклоняют и хранилище, и база, а по товару без записи источника не создаётся ни одной записи количества; экран получает
- * `null`, а не 0 (D-09, вариант Б). Посчитанный источником ноль уходит в канал, как прежде. Данные синтетические.
+ * Шаг 223 (D-13): «нет записи» источника остатков — не ноль. Без действующего источника включение синхронизации отклоняют и хранилище, и база;
+ * по товару, о котором источник ничего не прислал, запись количества не создаётся и не отправляется, а экран получает `null`, а не 0 (D-09,
+ * вариант Б). Посчитанный источником ноль уходит в канал, как прежде. Данные синтетические.
  */
 
 const KAUFLAND = '20000000-0000-4000-8000-000000002231';
@@ -159,4 +158,36 @@ test('step 223: a source switched off does not count: sync is refused until a so
   assert.equal((await store.enableStockSync(world.tenantId, account, SYNC, owner())).status, 'NO_SOURCE');
   await asAdmin(async (tx) => tx.query(`UPDATE tenant_data.stock_source SET status = 'ACTIVE'`));
   assert.equal((await store.enableStockSync(world.tenantId, account, SYNC, owner())).status, 'ENABLED');
+});
+
+/**
+ * Шаг R7 (решение владельца 2026-12-20): Inventory называет, когда источник в последний раз назвал число. Файл — своей инвентаризацией, в том
+ * числе одним посчитанным нулём; система продавца — временем «as of» своего числа; наш заказ, списавший остаток, числом источника не считается
+ */
+test('step R7 (track R): every stock source says when it last named a figure — our own order does not count; a new source named none', async () => {
+  const source = async (id: string) => { const s = (await store.stockSources(world.tenantId)).find((x) => x.stockSourceId === id)!; return [s.products, s.lastFigureAt]; };
+  const minutesOld = (at: unknown) => Math.round((Date.now() - Date.parse(String(at))) / 60_000);
+  const create = async (mode: 'INTERNAL_POOL' | 'INBOUND_API') => (await store.createStockSource(world.tenantId, { mode, name: `R7 ${mode}` }, owner()) as { stockSourceId: string }).stockSourceId;
+  const file = await create('INTERNAL_POOL');
+  assert.deepEqual(await source(file), [0, null], 'a new source named no figure');
+
+  // Посчитанный ноль — число: движения у него нет, время — заведение строки пула
+  await store.importStock(world.tenantId, file, [{ sku: '2232', quantity: 0 }], owner());
+  const [products, zeroAt] = await source(file);
+  assert.deepEqual([products, minutesOld(zeroAt)], [1, 0], 'a counted zero is a figure');
+
+  await store.importStock(world.tenantId, file, [{ sku: '2232', quantity: 5 }], owner());
+  const inPast = (table: string, column: string, hours: number) => db.superuser(`SET session_replication_role = replica;
+    UPDATE tenant_data.${table} SET ${column} = now() - interval '${hours} hours' WHERE ${table === 'stock_pool' ? '' : 'stock_pool_id IN (SELECT stock_pool_id FROM tenant_data.stock_pool WHERE '}stock_source_id = '${file}'${table === 'stock_pool' ? '' : ')'};
+    SET session_replication_role = origin;`);
+  // Инвентаризация была три часа назад; пул с тех пор менялся заказом час назад
+  await inPast('stock_movement', 'recorded_at', 3);
+  await inPast('stock_pool', 'updated_at', 1);
+  assert.equal(minutesOld((await source(file))[1]), 180, 'the time of the stocktake, not of the order that shipped later');
+
+  const system = await create('INBOUND_API');
+  const asOf = new Date(Date.now() - 45 * 60_000).toISOString();
+  await store.inboundStock(world.tenantId, system, [{ sku: '2233', quantity: 4, asOf }]);
+  const [n, at] = await source(system);
+  assert.deepEqual([n, minutesOld(at)], [1, 45], 'the «as of» of the seller system');
 });

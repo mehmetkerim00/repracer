@@ -8721,6 +8721,9 @@ test('step R7 (track R, Inventory): every account has its own card — a differe
     await waitFor(b, `!!document.querySelector('.stock-divergences')`, 'the divergences card with a source');
     const withSource = await b.evaluate<Seen>(SEE);
     if (!/59 available/.test(withSource.preview) || withSource.preview.includes('No stock data yet')) found['with a source: the preview counts'] = withSource.preview;
+    // Решение владельца 2026-12-20: у источника видно, когда он назвал число в последний раз
+    const sources = await b.evaluate<string[]>(`[...document.querySelectorAll('.stock-summary ul li')].map((li) => li.textContent.trim())`);
+    if (sources.length !== 1 || !/Last stock figure: (just now|\d+ (min|h|days) ago)/.test(sources[0]!)) found['with a source: when it last named a figure'] = sources;
     if (!withSource.divergences.includes(t.divergences.agree) || withSource.divergences.includes('No stock data yet')) found['with a source: the comparison is back'] = withSource.divergences;
     // Подтверждение — у каждого аккаунта своё: галочка первой карточки не подтверждает вторую
     await b.evaluate(`([...document.querySelectorAll('.stock-sync .banner input[type=checkbox]')][0].click(), true)`);

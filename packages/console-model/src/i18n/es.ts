@@ -871,6 +871,7 @@ export const es: Messages = {
         jump: 'Ir a las fuentes',
         modes: { INTERNAL_POOL: 'Importación de archivo (inventario interno)', INBOUND_API: 'Inbound API (su sistema de almacén envía los datos)' },
         products: (n: number) => `${n} productos con cifras`,
+        lastFigure: (age: string) => `Última cifra de inventario: ${age}`, noFigures: 'Aún no hay cifras',
         create: 'Agregar fuente',
         name: 'Nombre',
         nameCaption: 'Su propio nombre para esta fuente, por ejemplo, el almacén.',

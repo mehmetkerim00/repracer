@@ -39,7 +39,8 @@ export interface MemoryStockOffer {
   externalAccountId?: string;
 }
 
-interface Pool { stockSourceId: string; mode: StockSourceMode; productId: string; onHand: number; asOf: Instant | null }
+/** `figureAt` — когда источник назвал число (шаг R7): у файла — применение, у системы продавца — `asOf` */
+interface Pool { stockSourceId: string; mode: StockSourceMode; productId: string; onHand: number; asOf: Instant | null; figureAt?: Instant }
 interface Scope { writeScopeId: string; offer: MemoryStockOffer; enabled: boolean; acknowledged: boolean; lastSent: number | null; version: number }
 interface Write { writeScopeId: string; quantity: number; version: number; status: string; at: Instant; errorCode: string | null }
 interface Reservation {
@@ -83,7 +84,10 @@ export class InMemoryStockStore implements StockStore {
   }
 
   async stockSources(): Promise<StockSourceRow[]> {
-    return [...this.sources.values()].map(({ row }) => ({ ...row, products: this.pools.filter((p) => p.stockSourceId === row.stockSourceId && (p.onHand > 0 || p.asOf !== null)).length }));
+    return [...this.sources.values()].map(({ row }) => {
+      const pools = this.pools.filter((p) => p.stockSourceId === row.stockSourceId);
+      return { ...row, products: pools.length, lastFigureAt: pools.map((p) => p.figureAt ?? p.asOf).filter((at): at is Instant => at !== null).sort().at(-1) ?? null };
+    });
   }
 
   async createStockSource(_tenantId: string, input: { mode: StockSourceMode; name: string }, actor: StockActor): Promise<CreateStockSourceResult> {
@@ -91,7 +95,7 @@ export class InMemoryStockStore implements StockStore {
     const stockSourceId = randomUUID();
     const apiKey = input.mode === 'INBOUND_API' ? `rpk_${randomUUID().replace(/-/g, '')}` : null;
     this.sources.set(stockSourceId, {
-      row: { stockSourceId, mode: input.mode, name: input.name, status: 'ACTIVE', createdAt: this.now(), products: 0, hasKey: apiKey !== null },
+      row: { stockSourceId, mode: input.mode, name: input.name, status: 'ACTIVE', createdAt: this.now(), products: 0, lastFigureAt: null, hasKey: apiKey !== null },
       ...(apiKey ? { keyPrefix: apiKey.slice(0, 12), keySha256: createHash('sha256').update(apiKey).digest('hex') } : {}),
     });
     return { status: 'CREATED', stockSourceId, apiKey };
@@ -112,8 +116,8 @@ export class InMemoryStockStore implements StockStore {
       out.matched += 1;
       out.matchedProductIds.push(offer.productId);
       let pool = this.pools.find((p) => p.stockSourceId === stockSourceId && p.productId === offer.productId);
-      if (!pool) { pool = { stockSourceId, mode: 'INTERNAL_POOL', productId: offer.productId, onHand: 0, asOf: null }; this.pools.push(pool); }
-      if (pool.onHand !== r.quantity) { pool.onHand = r.quantity; out.changed += 1; out.productIds.push(offer.productId); }
+      if (!pool) { pool = { stockSourceId, mode: 'INTERNAL_POOL', productId: offer.productId, onHand: 0, asOf: null, figureAt: this.now() as Instant }; this.pools.push(pool); }
+      if (pool.onHand !== r.quantity) { pool.onHand = r.quantity; pool.figureAt = this.now() as Instant; out.changed += 1; out.productIds.push(offer.productId); }
     }
     return out;
   }
@@ -148,6 +152,7 @@ export class InMemoryStockStore implements StockStore {
       if (!pool || pool.onHand !== r.quantity) productIds.push(r.productId);
       if (!pool) { pool = { stockSourceId, mode: 'INTERNAL_POOL', productId: r.productId, onHand: 0, asOf: null }; this.pools.push(pool); }
       pool.onHand = r.quantity;
+      pool.figureAt = this.now() as Instant;
     }
     // Журнал импортов в памяти ведёт хранилище цен: строку пишет обработчик задания (`run` здесь не записывается)
     return { status: 'APPLIED', changed: productIds.length, productIds };

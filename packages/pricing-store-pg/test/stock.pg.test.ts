@@ -57,7 +57,7 @@ test('Р-152: источник из файла → остаток в пуле; �
   // Остаток внутреннего пула менялся ТОЛЬКО движениями: движений столько, сколько изменившихся товаров
   const [m] = await inTenant(admin, world.tenantId, async (tx) => (await tx.query(`SELECT count(*)::int AS n, sum(delta)::int AS d FROM tenant_data.stock_movement`)).rows);
   assert.deepEqual([m.n, m.d], [2, 13]);
-  assert.equal((await store.stockSources(world.tenantId))[0]!.products, 2, 'источник отдал остаток двух товаров');
+  assert.equal((await store.stockSources(world.tenantId))[0]!.products, 3, "источник назвал число трёх товаров: посчитанный ноль — тоже число (D-09, вариант Б)");
 
   // Шаг 60 [Р-202]: без подтверждения владельца запись количества выключена — ответ «остатки ведёт другой инструмент» подтверждение запрещает
   const account = world.ids.dbId(KAUFLAND);
