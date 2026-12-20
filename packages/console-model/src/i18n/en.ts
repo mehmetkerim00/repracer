@@ -545,6 +545,8 @@ export const en = {
       maximizeTable: 'Maximize the table', restoreTable: 'Restore the table',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Resize the column “${name}”`, resetColumns: 'Reset column widths',
+      // Шаг R6f (трек R): колонки списка пространств — шесть частей спецификации R6
+      worldColumns: { workspace: 'Workspace', prices: 'Prices', stops: 'Stops', attention: 'Needs you', data: 'Competitor data', role: 'Your role' },
       metrics: { offers: 'Offers', decisions: 'Price checks 24h',
         // Шаг 193 (п. 2): число — проверки цены с повторами [Р-241]; Overview считает строки журнала решений
         checksHint: 'Every price check of the last 24 hours, repeats included — the same count as Price checks on Overview for 24 hours.' },

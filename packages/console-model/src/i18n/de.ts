@@ -517,6 +517,8 @@ export const de: Messages = {
       maximizeTable: 'Tabelle maximieren', restoreTable: 'Tabelle wiederherstellen',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Breite der Spalte „${name}“ ändern`, resetColumns: 'Spaltenbreiten zurücksetzen',
+      // Шаг R6f (трек R): колонки списка пространств — шесть частей спецификации R6
+      worldColumns: { workspace: 'Arbeitsbereich', prices: 'Preise', stops: 'Stopps', attention: 'Wartet auf Sie', data: 'Wettbewerbsdaten', role: 'Ihre Rolle' },
       metrics: { offers: 'Angebote', decisions: 'Preisprüfungen 24 h',
         checksHint: 'Jede Preisprüfung der letzten 24 Stunden, Wiederholungen eingeschlossen — dieselbe Zahl wie „Preisprüfungen“ im Überblick für 24 Stunden.' },
       diverged: (n: number) => `Szenario weicht von seinen Erwartungen ab: ${n}`,

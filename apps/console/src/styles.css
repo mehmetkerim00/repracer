@@ -995,19 +995,21 @@ button.role-row:hover { background: var(--surface-muted); }
 .role-can { color: var(--text-2); min-width: 0; }
 
 /* ---------- список миров ---------- */
-.worlds { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 400px)); gap: var(--space-4); margin-top: var(--space-4); }
-/* шаг 84.1: список рабочих пространств — колонкой по центру: заголовок и подзаголовок по центру, сетка карточек — по центру своей ширины */
+/* шаг 84.1: список рабочих пространств — по центру страницы: заголовок и подзаголовок по центру */
 .worlds-page { text-align: center; }
 .worlds-page > p.subtitle { margin-left: auto; margin-right: auto; }
-.worlds-page .worlds { grid-template-columns: repeat(auto-fit, minmax(320px, 400px)); justify-content: center; text-align: left; }
-/* шаг 84: мини-показатели карточки — подпись мелко muted, под ней число табличными цифрами */
-.world-metrics { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-3) 0 var(--space-2); padding-top: var(--space-3); border-top: var(--border-width) solid var(--divider); }
-.world-metrics dt { font-size: var(--font-size-xs); color: var(--text-2); }
-.world-metrics dd { margin: 0; font-size: var(--font-size-lg); line-height: var(--line-height-tight); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
-.worlds h3 { margin-top: 0; font-size: var(--font-size-lg); }
+/*
+ * Шаг R6f (трек R, спецификация R6): пространства — списком, строка на пространство: имя, режим цен, остановки, «ждут вас», свежесть
+ * данных, роль, затем предложения и проверки цены за 24 часа (шаги 84, 193). Части статуса — ссылки туда же, куда строка состояния;
+ * на телефоне — карточками (`cardify`, подписи колонок — `data-label`)
+ */
+.worlds-page .worlds-table-wrap { text-align: left; margin-top: var(--space-4); }
+table.worlds-table h3 { margin: 0; font-size: var(--font-size-lg); line-height: var(--line-height-tight); }
+table.worlds-table .world-name-cell p { margin: var(--space-1) 0 0; }
+table.worlds-table .world-part { text-decoration: none; }
+table.worlds-table .world-data-text { display: block; margin-top: var(--space-1); }
 .world-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0 var(--space-1); }
 .world-pills:empty { display: none; }
-.world-meta { color: var(--text-2); margin: 0; }
 
 /* ---------- онбординг: шаги — карточки с номерами, выбор пути — две карточки ---------- */
 .onboarding .steps { counter-reset: none; }
@@ -1330,8 +1332,6 @@ p.notice.live-blocked { margin: 0; }
   .field-grid > .field-span-2 { grid-column: auto; }
   /* шапка: пометка стенда уходит, на входе и в списке остаются знак, язык и выход */
   .topbar .env { display: none; }
-  /* сетка рабочих пространств — в одну колонку на всю ширину */
-  .worlds, .worlds-page .worlds { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
   /* ряды фильтров — столбиком, элементы на всю ширину, счётчик — под ними */
   .field-toolbar, .toolbar.field-toolbar { flex-direction: column; align-items: stretch; }
   .field-toolbar > * { width: 100%; max-width: none; flex-basis: auto; }

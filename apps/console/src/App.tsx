@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ATTENTION_FILTERS, can, DECISION_CAUSES, type DecisionCause, LOCALES, messagesFor, parsePeriod, type AttentionFilter, type Locale, type MemberRole, type Period } from '@repracer/console-model';
+import { ATTENTION_FILTERS, can, DECISION_CAUSES, type DecisionCause, LOCALES, messagesFor, parsePeriod, workspaceStatusRow, type AttentionFilter, type Locale, type MemberRole, type Period, type StatusLineView, type Tone } from '@repracer/console-model';
 import type { SessionView, StandToken, WorldSummary } from './api-types.ts';
-import { REQUEST_TIMEOUT_MS, requestJson, setAccessToken, useResource, type Resource } from './api.ts';
+import { REQUEST_TIMEOUT_MS, requestJson, setAccessToken, useResource, worldPath, type Resource } from './api.ts';
 import { Badge, ErrorBox, errorText, href, Intro, Load, MarketContext, MessagesContext, NotFound, noteNavigation, SectionAnchor, useMessages, WORKSPACES_HREF } from './components.tsx';
 import { BrandMark, Icon, Octicon } from './icons.tsx';
 import { applyTheme, storedTheme, systemDark, type ThemeChoice } from './theme.ts';
@@ -200,36 +200,73 @@ export function WorldList({ worlds }: { worlds: readonly WorldSummary[] }) {
   const m = useMessages();
   if (worlds.length === 0) return <p className="notice">{m.ui.app.login.noWorlds}</p>;
   const nf = new Intl.NumberFormat(m.locale === 'de' ? 'de-DE' : 'en-US');
+  const c = m.ui.app.worldColumns;
   return (
-    // Шаг 84.1: заголовок и сетка карточек — по центру страницы: одна карточка не висит у левого края
+    // Шаг 84.1: заголовок списка — по центру страницы; шаг R6f (трек R, спецификация R6): пространства — списком, строка на пространство
     <section className="worlds-page">
       <h2>{m.ui.app.worlds}</h2>
       <p className="subtitle">{m.ui.app.worldsHint}</p>
-      <ul className="worlds">
-        {worlds.map((w) => (
-          <li key={w.id} className="card">
-            {/* Шаг 76 (предполётный прогон демо): демо в тени открывается экраном тени — с него начинается показ; экран входа выбирает
-                сервер (демо в бою и миры продавцов — товары) */}
-            <h3><a href={href(w.id, w.landing)}>{w.title}</a></h3>
-            <p className="small muted">{w.description}</p>
-            {/* Шаг 77: пилюли — своей строкой, роль и счётчики — строкой под ними, без перемешивания с «·» */}
-            <div className="world-pills">
-              {w.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}
-              {w.awaitingAccess > 0 ? <Badge tone="warn">{m.ui.onboarding.channels.status.AWAITING_ACCESS}: {w.awaitingAccess}</Badge> : null}
-              {w.activeStops > 0 ? <Badge tone="stop">{m.ui.app.activeStops(w.activeStops)}</Badge> : null}
-              {w.activeHalts > 0 ? <Badge tone="warn">{m.ui.app.activeHalts(w.activeHalts)}</Badge> : null}
-              {w.failures.length > 0 ? <Badge tone="warn">{m.ui.app.diverged(w.failures.length)}</Badge> : null}
-            </div>
-            {/* Шаг 84: показатели — подпись мелко над числом, вместо строки через точки; роль — подписью под ними */}
-            <dl className="world-metrics">
-              <div><dt>{m.ui.app.metrics.offers}</dt><dd>{nf.format(w.scopes)}</dd></div>
-              <div title={m.ui.app.metrics.checksHint}><dt>{m.ui.app.metrics.decisions}</dt><dd>{nf.format(w.decisionsLastDay)}</dd></div>
-            </dl>
-            {w.role ? <p className="small muted world-meta">{w.role}</p> : null}
-          </li>
-        ))}
-      </ul>
+      <div className="table-wrap worlds-table-wrap">
+        <table className="cardify worlds-table">
+          <thead>
+            <tr>
+              <th scope="col">{c.workspace}</th><th scope="col">{c.prices}</th><th scope="col">{c.stops}</th><th scope="col">{c.attention}</th>
+              <th scope="col">{c.data}</th><th scope="col">{c.role}</th>
+              <th scope="col" className="num">{m.ui.app.metrics.offers}</th>
+              <th scope="col" className="num" title={m.ui.app.metrics.checksHint}>{m.ui.app.metrics.decisions}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {worlds.map((w) => <WorldRow key={w.id} world={w} nf={nf} />)}
+          </tbody>
+        </table>
+      </div>
     </section>
+  );
+}
+
+/**
+ * Шаг R6f: строка пространства. Режим цен, остановки, «ждут вас» и свежесть данных — строка состояния ЭТОГО пространства (маршрут
+ * `status`, тот же, что над его экранами; `workspaceStatusRow`): список не считает их по-своему, ссылки ведут туда же. Пока ответа нет —
+ * «…» на месте частей, имя и роль видны сразу; ответа нет вовсе — одна строка «Status is not available right now»
+ */
+function WorldRow({ world: w, nf }: { world: WorldSummary; nf: Intl.NumberFormat }) {
+  const m = useMessages();
+  const c = m.ui.app.worldColumns;
+  const [res] = useResource<StatusLineView>(`${worldPath(w.id, 'status')}?screen=workspaces`, m.locale);
+  const row = res.state === 'ready' ? workspaceStatusRow(res.data, m) : null;
+  const part = (label: string, cell: ReactNode, className?: string) => (
+    <td data-label={label} {...(className ? { className } : {})}>{res.state === 'loading' ? <span className="muted" aria-busy="true">…</span> : cell}</td>
+  );
+  const link = (target: string[], text: string, tone: Tone) => (
+    <a className="world-part" href={href(w.id, ...target)}>{tone === 'off' ? <span className="muted">{text}</span> : <Badge tone={tone}>{text}</Badge>}</a>
+  );
+  return (
+    <tr>
+      <td className="world-name-cell">
+        {/* Шаг 76: демо в тени открывается экраном тени — с него начинается показ; экран входа выбирает сервер */}
+        <h3><a href={href(w.id, w.landing)}>{w.title}</a></h3>
+        {w.description ? <p className="small muted">{w.description}</p> : null}
+        <div className="world-pills">
+          {w.demo ? <Badge tone="off">{m.ui.app.demoBadge}</Badge> : null}
+          {w.awaitingAccess > 0 ? <Badge tone="warn">{m.ui.onboarding.channels.status.AWAITING_ACCESS}: {w.awaitingAccess}</Badge> : null}
+          {w.failures.length > 0 ? <Badge tone="warn">{m.ui.app.diverged(w.failures.length)}</Badge> : null}
+        </div>
+      </td>
+      {res.state === 'error'
+        ? <td colSpan={4} className="muted world-status-missing">{m.ui.statusLine.unavailable}</td>
+        : <>
+          {part(c.prices, row ? link(row.mode.target, row.mode.text, row.mode.tone) : null, 'world-mode')}
+          {part(c.stops, row ? link(row.stops.target, row.stops.text, row.stops.tone) : null, 'world-stops')}
+          {part(c.attention, row ? link(row.attention.target, row.attention.text, row.attention.tone) : null, 'world-attention')}
+          {part(c.data, row ? (row.data
+            ? <a className="world-part" href={href(w.id, ...row.data.target)}><Badge tone={row.data.tone}>{row.data.levelText}</Badge> <span className="small muted world-data-text">{row.data.text}</span></a>
+            : <span className="muted">—</span>) : null, 'world-data')}
+        </>}
+      <td data-label={c.role} className="world-role">{w.role ?? <span className="muted">—</span>}</td>
+      <td data-label={m.ui.app.metrics.offers} className="num">{nf.format(w.scopes)}</td>
+      <td data-label={m.ui.app.metrics.decisions} className="num" title={m.ui.app.metrics.checksHint}>{nf.format(w.decisionsLastDay)}</td>
+    </tr>
   );
 }
 

@@ -61,6 +61,7 @@ export { channelBoundsConflicts, channelBoundsFacts, channelBoundsPill, channelB
 // Шаг 146 (#34, ярус 1): строка состояния продавца и причины «требует внимания» — одно правило у экрана и фильтра Offers
 export { AGEING_SECONDS, ATTENTION_FILTERS, ATTENTION_REASONS, attentionCounts, attentionReasons, FRESH_SECONDS, freshnessItems, freshnessLevel, matchesAttention, statusLineView, type FreshnessItem,
   type AttentionCounts, type AttentionFilter, type AttentionReason, type FreshnessLevel, type FreshnessRow, type StatusLineInput, type StatusLineView, type StatusMode } from './status-line.ts';
+export { workspaceStatusRow, type WorkspaceStatusRow } from './workspaces.ts';
 export { unchangedView, type UnchangedState, type UnchangedView } from './unchanged.ts';
 export { READINESS_OUR_SIDE, readinessFactsOf, readinessTone, readinessView, setupGaps, type AccountReadiness, type ReadinessAccountInput, type ReadinessClass, type ReadinessCode, type ReadinessInput, type ReadinessItem, type ReadinessLink, type ReadinessView } from './readiness.ts';
 export { moneyCounts, moneyExceptions, overviewView, OVERVIEW_PERIODS, type OverviewCauseGroup, type OverviewInput, type OverviewItem, type OverviewKpi, type OverviewLayout, type OverviewLine, type OverviewPeriod, type OverviewView } from './overview.ts';

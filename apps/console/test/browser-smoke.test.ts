@@ -103,6 +103,9 @@ let clientAmazonWorldId = '';
 let colorsApi: ReturnType<typeof createStandApi>;
 /** Шаг R6c: свой экземпляр мира цветов — путь остатков выбирается в тесте, и это не задевает тестов мира цветов */
 let inventoryApi: ReturnType<typeof createStandApi>;
+/** Шаг R6f: свой стенд списка пространств — смоук-мир (только чтение) и копия «цветов» в тени (остановку витрины ставит тест) */
+let workspacesApi: ReturnType<typeof createStandApi>;
+let workspacesColors: LiveWorld;
 /** Шаг 177 (#39): мир цветов — 16 предложений на трёх витринах США; на нём выбор переживает смену фильтра */
 let colorsLive: LiveWorld;
 let step109Us: { writeScopeId: string };
@@ -342,6 +345,12 @@ before(async () => {
     authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([inventoryWorld]) }),
     simulator: identity.simulator,
   }, { defaultLocale: 'en', market: 'us', people: STAND_PEOPLE });
+  // Шаг R6f: смоук-мир (данные конкурентов и карточка аккаунта на Channels; только чтение) и своя копия «цветов» в тени (остановку ставит тест)
+  workspacesColors = colorsWorld(w0.clock, 'r6f-colors-tenant', { writeMode: 'SHADOW' });
+  workspacesApi = createStandApi([w0, workspacesColors], {
+    authenticator: createAuthenticator({ issuer: STAND_ISSUER, audience: STAND_AUDIENCE, jwks: staticJwks(issuer.jwks), directory: memoryStandDirectory([w0, workspacesColors]) }),
+    simulator: identity.simulator,
+  }, { defaultLocale: 'en', market: 'global', connect, people: STAND_PEOPLE });
   currentApi = euApi;
   // Шаг 96 (Б12): страницы и «×N» вкладки «Prevented by rules» проверяются на синтетическом отчёте о поле — в мире смоука удержаний нет
   // Шаг 219: обёртка смоука передаёт проверку большого тела текущего API — сервер смоука выбирает предел, как в продукте
@@ -5763,14 +5772,20 @@ test('step 193 (item 2): the workspace card calls its 24-hour figure «price che
   await b.waitText(en.ui.app.login.roleCan.OWNER);
   await b.click(en.ui.app.login.asAccount(en.values.OWNER));
   await b.waitText(en.ui.app.worlds);
-  const cards = await b.evaluate<Array<{ labels: string[]; hint: string }>>(`[...document.querySelectorAll('dl.world-metrics')].map((dl) => ({
-    labels: [...dl.querySelectorAll('dt')].map((x) => x.textContent.trim()), hint: dl.children[1]?.getAttribute('title') ?? '' }))`);
-  assert.ok(cards.length > 1, 'several workspace cards');
-  for (const card of cards) {
-    // Шаг R1c [Мердан] (спека 1.4): «Interventions 7d» с карточек пространств убрано
-    assert.deepEqual(card.labels, ['Offers', 'Price checks 24h'], JSON.stringify(card));
-    assert.equal(card.hint, en.ui.app.metrics.checksHint);
-  }
+  // Шаг R6f (трек R; изменённое ожидание): пространства — строками списка; подписи — шапка колонок, подсказка — у шапки и у числа каждой строки
+  await waitFor(b, `!!document.querySelector('.worlds-page table.worlds-table')`, 'the workspace list');
+  const list = await b.evaluate<{ heads: string[]; headHint: string; rows: number; cellHints: string[] }>(`(() => {
+    const t = document.querySelector('.worlds-page table.worlds-table');
+    const heads = [...t.querySelectorAll('thead th')];
+    const checks = heads.findIndex((h) => h.textContent.trim() === ${JSON.stringify(en.ui.app.metrics.decisions)});
+    return { heads: heads.slice(-2).map((h) => h.textContent.trim()), headHint: heads[checks]?.getAttribute('title') ?? '', rows: t.tBodies[0].rows.length,
+      cellHints: [...t.tBodies[0].rows].map((r) => r.cells[checks]?.getAttribute('title') ?? '') };
+  })()`);
+  assert.ok(list.rows > 1, 'several workspaces');
+  // Шаг R1c [Мердан] (спека 1.4): «Interventions 7d» убрано
+  assert.deepEqual(list.heads, ['Offers', 'Price checks 24h'], JSON.stringify(list));
+  assert.equal(list.headHint, en.ui.app.metrics.checksHint);
+  assert.deepEqual(list.cellHints, list.cellHints.map(() => en.ui.app.metrics.checksHint), 'every row explains its 24-hour figure');
   assert.doesNotMatch(en.ui.app.metrics.checksHint, /Decisions 24h/);
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
@@ -8405,5 +8420,103 @@ test('step R6e (track R, Offers — Standard, Compact, Comfortable at 1366, 1440
   }
   console.log(`R6e widths: ${JSON.stringify(seen)}`);
   assert.deepEqual(found, {}, 'Offers in every density: no inner vertical scroll, sideways only when wider; all in view from the owner\'s widths');
+  assert.deepEqual(b.errors().slice(before), [], 'no page errors');
+});
+
+/**
+ * Шаг R6f (трек R, спецификация R6): All workspaces — список, строка на пространство: имя, режим цен, остановки, «ждут вас», свежесть
+ * данных, роль. Части строки — строка состояния ЭТОГО пространства: тот же текст и та же ссылка, что над его экранами (режим — первым в её
+ * сводке, остановки и «ждут вас» — их части), свежесть — та же строка, что карточка аккаунта на Channels, куда ведёт ссылка. Ожидания — из
+ * спецификации и строки состояния, не из кода списка
+ */
+test('step R6f (track R, All workspaces): a row per workspace — prices, stops, offers that need you, competitor data, role — the same words and links as its own status line; cards on a phone', async () => {
+  const b = browser!;
+  const before = b.errors().length;
+  const c = en.ui.app.worldColumns;
+  // Свой стенд: смоук-мир (свежие данные конкурентов, «ждут вас»; только чтение) и копия «цветов» в тени с остановкой витрины человеком —
+  // остановки, тень, «ждут вас» и данные конкурентов встречаются в списке (иначе проверка частей пуста)
+  const found: Record<string, unknown> = {};
+  const seen = { stops: 0, attention: 0, data: 0, shadow: 0 };
+  currentApi = workspacesApi;
+  try {
+    const token = await workspacesApi({ method: 'POST', url: '/api/stand-issuer/token?locale=en', body: { role: 'OWNER' } });
+    const account = workspacesColors.accounts[0]!;
+    const stopped = await workspacesApi({ method: 'POST', url: `/api/worlds/${encodeURIComponent(workspacesColors.id)}/stop?locale=en`,
+      authorization: `Bearer ${(token.body as { accessToken: string }).accessToken}`,
+      body: { target: { kind: 'STOREFRONT', channelAccountId: account.channelAccountId, marketplace: account.marketplaces[0] }, note: 'Synthetic storefront stop for the list', confirmed: true } });
+    assert.equal(stopped.status, 200, `a storefront stop on the copy: ${JSON.stringify(stopped.body)}`);
+    await b.setViewport(1440, 900);
+    await b.open(pageUrl);
+    await b.waitText(en.ui.app.login.roleCan.OWNER);
+    await b.click(en.ui.app.login.asAccount(en.values.OWNER));
+    await b.waitText(en.ui.app.worlds);
+    await waitFor(b, `!!document.querySelector('.worlds-page table.worlds-table') && !document.querySelector('.worlds-page table.worlds-table [aria-busy="true"]')`, 'every workspace row has its status', 30_000);
+    const heads = await b.evaluate<string[]>(`[...document.querySelectorAll('.worlds-page table.worlds-table thead th')].map((t) => t.textContent.trim())`);
+    assert.deepEqual(heads, [c.workspace, c.prices, c.stops, c.attention, c.data, c.role, en.ui.app.metrics.offers, en.ui.app.metrics.decisions], 'the columns of the list');
+    type Row = { name: string; link: string; mode: string; modeHref: string; stops: string; stopsHref: string; attention: string; attentionHref: string;
+      level: string | null; data: string | null; dataHref: string | null; role: string; missing: boolean };
+    const rows = await b.evaluate<Row[]>(`[...document.querySelectorAll('.worlds-page table.worlds-table tbody tr')].map((tr) => {
+      const a = (cls) => tr.querySelector('td.' + cls + ' a.world-part');
+      return { name: tr.querySelector('h3 a').textContent.trim(), link: tr.querySelector('h3 a').getAttribute('href'),
+        mode: a('world-mode')?.textContent.trim() ?? '', modeHref: a('world-mode')?.getAttribute('href') ?? '',
+        stops: a('world-stops')?.textContent.trim() ?? '', stopsHref: a('world-stops')?.getAttribute('href') ?? '',
+        attention: a('world-attention')?.textContent.trim() ?? '', attentionHref: a('world-attention')?.getAttribute('href') ?? '',
+        level: a('world-data')?.querySelector('.badge')?.textContent.trim() ?? null, data: a('world-data')?.querySelector('.world-data-text')?.textContent.trim() ?? null,
+        dataHref: a('world-data')?.getAttribute('href') ?? null, role: tr.querySelector('td.world-role').textContent.trim(), missing: !!tr.querySelector('.world-status-missing') };
+    })`);
+    assert.ok(rows.length >= 2, `several workspaces in the list — ${rows.length}`);
+    for (const r of rows) {
+      if (r.missing) { found[`${r.name}: the status is there`] = r; continue; }
+      const world = r.link.split('/')[2]!;
+      if (r.stops !== en.ui.statusLine.noStops) seen.stops += 1;
+      if (r.attention !== en.ui.statusLine.nothing) seen.attention += 1;
+      if (r.data !== null) seen.data += 1;
+      if (r.mode === en.ui.statusLine.accountShadow) seen.shadow += 1;
+      // Своя строка состояния — на экране пространства
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/stop`)}, true)`);
+      await settled(b, `${r.name}: stop pricing`);
+      await waitFor(b, `!!document.querySelector('nav.status-line .status-summary-text')`, `${r.name}: its status line`);
+      const own = await b.evaluate<{ summary: string; stops: string; stopsHref: string; attention: string; attentionHref: string | null }>(`(() => {
+        const nav = document.querySelector('nav.status-line');
+        const st = nav.querySelector('[data-part=stops]'); const at = nav.querySelector('[data-part=attention]');
+        return { summary: nav.querySelector('.status-summary-text').textContent.trim(), stops: st.textContent.trim(), stopsHref: st.getAttribute('href'),
+          attention: at.textContent.replace(/→\\s*$/, '').trim(), attentionHref: at.getAttribute('href') };
+      })()`);
+      // Режим — первым в сводке строки состояния (тень — словами записи аккаунта, как у сводки)
+      if (!own.summary.startsWith(r.mode)) found[`${r.name}: prices read as its status line`] = { row: r.mode, own: own.summary };
+      if (r.stops !== own.stops || r.stopsHref !== own.stopsHref) found[`${r.name}: stops — the same words and link`] = { row: [r.stops, r.stopsHref], own: [own.stops, own.stopsHref] };
+      if (r.attention !== own.attention || (own.attentionHref !== null && r.attentionHref !== own.attentionHref)) found[`${r.name}: offers that need you — the same words and link`] = { row: [r.attention, r.attentionHref], own: [own.attention, own.attentionHref] };
+      if (!r.modeHref.startsWith(`#/w/${world}/`)) found[`${r.name}: prices link into the workspace`] = r.modeHref;
+      // Свежесть — та же строка, что карточка аккаунта на Channels (туда ведёт ссылка)
+      if (r.data !== null) {
+        if (r.dataHref !== `#/w/${world}/channels`) found[`${r.name}: competitor data links to Channels`] = r.dataHref;
+        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/channels`)}, true)`);
+        await settled(b, `${r.name}: channels`);
+        const line = en.ui.statusLine.channelsLine(r.data, r.level ?? '');
+        // Строка свежести карточки аккаунта — и в свёрнутой строке аккаунта (шаг 156): текст элемента, а не видимый текст страницы
+        await waitFor(b, `document.querySelectorAll('.account-freshness').length > 0`, `${r.name}: the account freshness on Channels`);
+        const lines = await b.evaluate<string[]>(`[...document.querySelectorAll('.account-freshness')].map((x) => x.textContent.trim())`);
+        if (!lines.includes(line)) found[`${r.name}: Channels says the same — «${line}»`] = lines;
+      }
+    }
+    // Части встретили данные — иначе проверка пуста
+    if (seen.stops === 0 || seen.attention === 0 || seen.data === 0 || seen.shadow === 0) found['every part met data (stops, offers that need you, competitor data, shadow)'] = seen;
+    // Телефон: строки — карточками, подписи колонок — у значений, страница вбок не листается
+    await b.setViewport(375, 800);
+    await b.evaluate(`(location.hash = '#/workspaces', true)`);
+    await waitFor(b, `!!document.querySelector('.worlds-page table.worlds-table') && !document.querySelector('.worlds-page table.worlds-table [aria-busy="true"]')`, '375: the list', 30_000);
+    const phone = await b.evaluate<{ head: boolean; wide: boolean; labels: number; cells: number }>(`(() => {
+      const t = document.querySelector('.worlds-page table.worlds-table');
+      const cells = [...t.querySelectorAll('tbody td:not(.world-name-cell)')];
+      return { head: getComputedStyle(t.querySelector('thead')).display !== 'none', wide: document.documentElement.scrollWidth > window.innerWidth,
+        labels: cells.filter((x) => (x.getAttribute('data-label') ?? '') !== '' || x.colSpan > 1).length, cells: cells.length };
+    })()`);
+    if (phone.head || phone.wide || phone.labels !== phone.cells) found['375: rows as cards, every value with its column name, no sideways page'] = phone;
+    console.log(`R6f rows: ${rows.length}, met: ${JSON.stringify(seen)}, modes: ${JSON.stringify(rows.map((r) => r.mode))}`);
+  } finally {
+    currentApi = euApi;
+    await b.setViewport(1440, 900);
+  }
+  assert.deepEqual(found, {}, 'All workspaces: each row is its own status line');
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });

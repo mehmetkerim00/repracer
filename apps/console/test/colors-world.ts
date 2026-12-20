@@ -23,14 +23,15 @@ const OFFERS: ReadonlyArray<[string, 0 | 1 | 2, string | null]> = [
   ['Laptop sleeve, small', 2, null], ['Desk lamp, large', 2, null], ['Water bottle, small', 2, null], ['Yoga mat, small', 2, null], ['Bike light, small', 2, null],
 ];
 
-export function colorsWorld(clock: LiveWorld['clock'], tenantId = 'gallery-colors-tenant'): LiveWorld {
+/** Шаг R6f: `writeMode` — режим записи аккаунтов мира (по умолчанию — как было, боевой); список пространств видит и мир в тени */
+export function colorsWorld(clock: LiveWorld['clock'], tenantId = 'gallery-colors-tenant', options: { writeMode?: 'SHADOW' | 'LIVE' } = {}): LiveWorld {
   const scopes: MemorySeedScope[] = OFFERS.map(([title, a, color], i) => ({
     writeScopeId: `colors-ws-${i}`, productId: `colors-product-${i}`, title, ...(color ? { color } : {}), channelAccountId: ACCOUNTS[a].channelAccountId,
     marketplace: ACCOUNTS[a].marketplaces[0], externalUnitId: `SYN-COLORS-${100 + i}`, channelProductRef: a === 0 ? `B0SYNCOL${10 + i}` : a === 2 ? `${70_000 + i}` : '',
     condition: 'new', currency: 'USD', basis: 'NET', pricingMode: 'OFF', strategy: null, currentPriceMinor: 1899 + i,
     minPrice: { amountMinor: 1200, id: `colors-min-${i}` }, maxPrice: { amountMinor: 4000, id: `colors-max-${i}` },
   }));
-  const store = new InMemoryPricingStore({ scopes, channel: 'AMAZON', accounts: ACCOUNTS.map((x) => ({ ...x, marketplaces: [...x.marketplaces] })) as never },
+  const store = new InMemoryPricingStore({ scopes, channel: 'AMAZON', accounts: ACCOUNTS.map((x) => ({ ...x, marketplaces: [...x.marketplaces], ...(options.writeMode ? { writeMode: options.writeMode } : {}) })) as never },
     { tenantId, now: () => clock.iso() as never });
   const noChannel = new Proxy({ descriptor: KAUFLAND_DESCRIPTOR } as Record<string, unknown>, {
     get: (target, key) => (key in target ? target[key as string] : () => { throw new Error(`the colors workspace called a channel: ${String(key)}`); }),

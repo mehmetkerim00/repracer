@@ -543,6 +543,8 @@ export const es: Messages = {
       maximizeTable: 'Ampliar la tabla', restoreTable: 'Restaurar la tabla',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Cambiar el ancho de la columna «${name}»`, resetColumns: 'Restablecer el ancho de las columnas',
+      // Шаг R6f (трек R): колонки списка пространств — шесть частей спецификации R6
+      worldColumns: { workspace: 'Espacio de trabajo', prices: 'Precios', stops: 'Detenciones', attention: 'Le esperan', data: 'Datos de la competencia', role: 'Su rol' },
       metrics: { offers: 'Ofertas', decisions: 'Revisiones de precio 24 h',
         checksHint: 'Cada revisión de precio de las últimas 24 horas, repeticiones incluidas: el mismo número que «Revisiones de precio» en Resumen para 24 horas.' },
       diverged: (n: number) => `el escenario no coincide con lo esperado: ${n}`,

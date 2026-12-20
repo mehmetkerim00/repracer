@@ -543,6 +543,8 @@ export const fr: Messages = {
       maximizeTable: 'Agrandir le tableau', restoreTable: 'Rétablir le tableau',
       /** Шаг 183 (#38): ручка ширины колонки и сброс всех ширин таблицы — доступные имена */
       resizeColumn: (name: string) => `Redimensionner la colonne « ${name} »`, resetColumns: 'Réinitialiser la largeur des colonnes',
+      // Шаг R6f (трек R): колонки списка пространств — шесть частей спецификации R6
+      worldColumns: { workspace: 'Espace de travail', prices: 'Prix', stops: 'Arrêts', attention: 'Vous attendent', data: 'Données de la concurrence', role: 'Votre rôle' },
       metrics: { offers: 'Offres', decisions: 'Vérifications de prix 24 h',
         checksHint: 'Chaque vérification de prix des dernières 24 heures, répétitions comprises — le même nombre que « Vérifications de prix » dans Aperçu pour 24 heures.' },
       diverged: (n: number) => `le scénario s’écarte de ses attentes : ${n}`,
