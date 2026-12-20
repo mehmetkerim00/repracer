@@ -110,18 +110,18 @@ test('step 144: a price that left the floor ends the episode; a second offer is 
   const until = iso(Date.now() + HOUR);
   const { rows: [t] } = await observer.query(`SELECT savings, events, skus, clearance_events FROM platform.floor_hold_totals($1, $2::timestamptz, $3::timestamptz, true)`,
     [world.tenantId, since, until]);
-  assert.deepEqual({ savings: t.savings, events: Number(t.events), skus: Number(t.skus), clearance: Number(t.clearance_events) },
-    { savings: [{ currency: 'EUR', minor: 111 + 51 + 201 }], events: 3, skus: 2, clearance: 0 }, 'three holds of two SKUs');
+  assert.deepEqual({ savings: t.savings, events: Number(t.events), offers: Number(t.skus), clearance: Number(t.clearance_events) },
+    { savings: [{ currency: 'EUR', minor: 111 + 51 + 201 }], events: 3, offers: 2, clearance: 0 }, 'three holds of two offers (R6a: the result column keeps its name)');
   // Экран тени — те же числа
   const page = await new PgShadowStore({ adminPool: admin }).shadowPage(world.tenantId, iso(START + 40 * 60_000) as never, { offset: 0, limit: 5, sinceDays: 2 });
-  assert.deepEqual({ savings: page.summary.floorSavings, events: page.summary.floorSavingsHolds, skus: page.summary.floorHoldSkus },
-    { savings: [{ currency: 'EUR', minor: 363 }], events: 3, skus: 2 }, 'the Shadow tile');
+  assert.deepEqual({ savings: page.summary.floorSavings, events: page.summary.floorSavingsHolds, offers: page.summary.floorHoldOffers },
+    { savings: [{ currency: 'EUR', minor: 363 }], events: 3, offers: 2 }, 'the Shadow tile');
   // Protections — та же выборка: строка таблицы на эпизод, итог — те же три числа
   const slice = await store.interventions(world.tenantId, since as never, until as never);
   assert.deepEqual(slice.floorHolds.map((e) => [e.writeScopeId === world.ids.dbId('ws-1') ? 'ws-1' : 'ws-2', e.belowMinor]).sort(),
     [['ws-1', 111], ['ws-1', 51], ['ws-2', 201]].sort(), 'one row per hold, each with its largest difference');
-  assert.deepEqual({ savings: slice.floorTotals.savings, events: slice.floorTotals.events, skus: slice.floorTotals.skus },
-    { savings: [{ currency: 'EUR', minor: 363 }], events: 3, skus: 2 }, 'Protections totals = the Shadow tile (both modes here — all accounts are in shadow)');
+  assert.deepEqual({ savings: slice.floorTotals.savings, events: slice.floorTotals.events, offers: slice.floorTotals.offers },
+    { savings: [{ currency: 'EUR', minor: 363 }], events: 3, offers: 2 }, 'Protections totals = the Shadow tile (both modes here — all accounts are in shadow)');
 });
 
 test('step 144: the in-memory store — the stand worlds and the browser smoke — counts the same holds the same way as the database', async () => {
@@ -136,6 +136,6 @@ test('step 144: the in-memory store — the stand worlds and the browser smoke �
     await p.processSnapshot({ ...ctx(), channelAccountId: ACCOUNT as never }, market(n, competitor));
   }
   const slice = await mem.interventions(world.tenantId, iso(START - HOUR) as never, iso(Date.now() + HOUR) as never);
-  assert.equal(JSON.stringify([slice.floorTotals.events, slice.floorTotals.skus, slice.floorTotals.savings.map((x) => `${x.currency} ${x.minor}`)]),
+  assert.equal(JSON.stringify([slice.floorTotals.events, slice.floorTotals.offers, slice.floorTotals.savings.map((x) => `${x.currency} ${x.minor}`)]),
     JSON.stringify([3, 2, ['EUR 363']]), 'the same three holds of two SKUs as on PostgreSQL');
 });

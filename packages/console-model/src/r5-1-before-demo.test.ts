@@ -37,7 +37,7 @@ function overview(m: ReturnType<typeof messagesFor>, over: Partial<OverviewInput
   return overviewView({
     worldId: 'w', period: { preset: '7d' }, now: NOW, timeZone: 'America/New_York', range: { since: '2026-12-11T17:00:00.000Z', until: NOW }, visit: null,
     status: status(m), checks: { checks: 2017, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 501 },
-    floor: { count: 110, skus: 11, withoutFloor: [{ currency: 'USD', amount: '$175.60', minor: 17560 }] },
+    floor: { count: 110, offers: 11, withoutFloor: [{ currency: 'USD', amount: '$175.60', minor: 17560 }] },
     causes: [{ cause: 'FLOOR_HOLDS', decisions: 119, offers: 11 }, { cause: 'COMPETITORS', decisions: 916, offers: 12 }],
     dangerous: 0, money: { CLEARANCE: 0, BELOW_BREAK_EVEN: 0 }, readiness: readiness([]), ...over,
   } as OverviewInput, m);
@@ -85,7 +85,7 @@ test('step R5.1, item 2: an unknown day boundary is one seller sentence â€” no Â
     const v = shadowView(
       { id: 'w', title: 't', description: 'd', tenantId: 't', now: NOW, accounts: [], viewer: { membershipId: 'membership-owner', role: 'OWNER' }, state: {} as never },
       { summary: { since: NOW, until: NOW, decisions: 0, changes: 0, floorHeld: 0, ceilingHeld: 0, heldWrites: 0, heldPriceWrites: 0, heldQuantityWrites: 0,
-        wouldSpendBudget: 0, wouldSpendUnconfirmed: 0, floorSavings: [], floorSavingsHolds: 0, floorHoldSkus: 0 } as never,
+        wouldSpendBudget: 0, wouldSpendUnconfirmed: 0, floorSavings: [], floorSavingsHolds: 0, floorHoldOffers: 0 } as never,
         rows: [], total: 0, accounts: [account], properties: [dayBoundary], digests: [], decisionsByHour: [] },
       { offset: 0, limit: 20 } as never, m, { preset: '7d' }, periodRange({ preset: '7d' }, NOW, null, 30));
     const mentions = [item.text, v.liveBlockedText ?? '', ...v.storeChecks.map((p) => `${p.storefrontText} ${p.humanText}`)].filter((x) => x.includes('amazon.com'));

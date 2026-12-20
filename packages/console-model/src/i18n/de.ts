@@ -1102,11 +1102,11 @@ export const de: Messages = {
         heldSplit: (all: number, prices: number, stock: number) => `${all} — Preise ${prices}, Bestand ${stock}`,
         budget: 'Hätten das externe Änderungsbudget des Kanals verbraucht', about: (n: number) => `etwa ${n}`,
         budgetNote: 'Ungefähr: die Tagesgrenze der Storefront ist nicht bestätigt, das Budget lässt sich nicht nach Tagen aufteilen.',
-        savings: 'Von Ihrer Untergrenze gehaltene Differenz der vorgeschlagenen Preise', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'Senkung' : 'Senkungen'} blockiert, ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} — jede blockierte Senkung einmal gezählt, egal wie viele Prüfungen sie dauerte`,
+        savings: 'Von Ihrer Untergrenze gehaltene Differenz der vorgeschlagenen Preise', savingsHolds: (events: number, offers: number) => `${events} ${events === 1 ? 'Senkung' : 'Senkungen'} blockiert, ${offers} ${offers === 1 ? 'Angebot' : 'Angebote'} — jede blockierte Senkung einmal gezählt, egal wie viele Prüfungen sie dauerte`,
       },
       stats: { changes: 'Preis würde sich ändern', changesSub: 'so oft hätte sich der Preis bewegt', held: 'Zurückgehalten', heldOne: 'Würde sich ändern — zurückgehalten', heldOneSub: 'Preisänderungen, die der Schattenmodus nicht an Ihren Shop gesendet hat', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'freigegebene Preisentscheidung' : 'freigegebene Preisentscheidungen'} im selben Zeitraum`, heldSub: 'Preisänderungen, die wir NICHT an Ihren Shop gesendet haben', savings: 'Preissenkungen, die Ihre Untergrenze verhindert hat', notForecast: 'kein realisierter Gewinn',
         caption: (phrase: string) => `Zahlen ${phrase}. Klicken Sie auf eine Zahl, um die Liste zu öffnen, aus der sie gezählt wurde.`,
-        savingsSub: (events: number, skus: number) => `Differenz vorgeschlagener Preise · ${events} ${events === 1 ? 'Senkung' : 'Senkungen'} blockiert bei ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} — kein realisierter Gewinn` },
+        savingsSub: (events: number, offers: number) => `Differenz vorgeschlagener Preise · ${events} ${events === 1 ? 'Senkung' : 'Senkungen'} blockiert bei ${offers} ${offers === 1 ? 'Angebot' : 'Angeboten'} — kein realisierter Gewinn` },
       kinds: { PRICE: 'Preis', QUANTITY: 'Bestand' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Jede zurückgehaltene Änderung einzeln (${n})`,
       moreTitle: 'Gut zu wissen',
@@ -1504,7 +1504,7 @@ export const de: Messages = {
         held: 'Hätte sich geändert', heldNote: 'Preise · nicht gesendet, Schattenmodus',
         sent: 'Gesendete Preise', sentNote: 'in Ihrem Shop übernommen',
         floor: 'Ihre Untergrenze blockierte', floorValue: (n: number, value: string) => `${value} ${n === 1 ? 'Senkung' : 'Senkungen'}`,
-        floorNote: (skus: number, amounts: string) => `bei ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} · ${amounts} Differenz insgesamt, kein Gewinn`, floorNone: 'keine Preissenkung erreichte Ihre Untergrenze',
+        floorNote: (offers: number, amounts: string) => `bei ${offers} ${offers === 1 ? 'Angebot' : 'Angeboten'} · ${amounts} Differenz insgesamt, kein Gewinn`, floorNone: 'keine Preissenkung erreichte Ihre Untergrenze',
         stops: 'Aktive Stopps', stopsNone: 'die Preissteuerung läuft normal', stopsSome: 'sehen, was gestoppt ist',
       },
       needsTitle: 'Braucht Sie', needsEmpty: 'Gerade braucht nichts Ihre Aufmerksamkeit.', worthTitle: 'Gut zu wissen',
@@ -2265,12 +2265,11 @@ export const de: Messages = {
       previous: '← Neuere', next: 'Ältere →',
     },
     dangerous: {
-      floorHeadline: (n: number, phrase: string, amounts: string[], skus = n) => n === 0
+      floorHeadline: (n: number, phrase: string, amounts: string[], offers = n) => n === 0
         ? `Die Untergrenze musste ${phrase} keinen Preis halten`
-        : `Ihre Untergrenze hat ${n} ${n === 1 ? 'Preissenkung' : 'Preissenkungen'} bei ${skus} SKU verhindert${amounts.length ? `: ${amounts.join(' + ')} Differenz insgesamt, kein Gewinn` : ''}`,
-      floorNote: 'Kein realisierter Gewinn; mehrere Ereignisse können dieselbe SKU betreffen. Ein Ereignis ist ein Haltevorgang, egal wie oft der Preis währenddessen geprüft wurde.',
+        : `Ihre Untergrenze hat ${n} ${n === 1 ? 'Preissenkung' : 'Preissenkungen'} bei ${offers} ${offers === 1 ? 'Angebot' : 'Angeboten'} verhindert${amounts.length ? `: ${amounts.join(' + ')} Differenz insgesamt, kein Gewinn` : ''}`,
+      floorNote: 'Eine blockierte Senkung zählt einmal, egal wie oft der Preis währenddessen geprüft wurde.',
       floorShadowOnly: 'Nur Haltevorgänge bei Kanalkonten im Schattenmodus, wie auf der Seite Schattenmodus.', floorShowAll: 'Alle Kanalkonten anzeigen',
-      floorStats: { events: 'Ereignisse', eventsSub: 'Haltevorgänge Ihrer Untergrenze', skus: 'Eindeutige SKUs', skusSub: 'unter diesen Ereignissen', sum: 'Summe', sumSub: 'Differenz vorgeschlagener Preise, kein Gewinn' },
       floorDetailsGone: 'Die Einzelheiten dieses Haltevorgangs werden nicht mehr aufbewahrt.',
       repeated: (n: number, phrase: string) => `×${n} ${phrase}`,
       // Шаг 102 [Р-227]: удержания пола распродажи — отдельной строкой, в «пол удержал» не входят

@@ -1153,13 +1153,13 @@ export const en = {
         budget: 'Would have used the external edit budget of the channel', about: (n: number) => `about ${n}`,
         budgetNote: 'Approximate: the day boundary of the storefront is not confirmed, so the budget cannot be split by day.',
         // Шаг 144 (аудит UX, 1.2–1.3): событие — одно удержание (эпизод); сумма — разница предложенных цен, не прибыль
-        savings: 'Proposed price differences held by your floor', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'cut' : 'cuts'} blocked, ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} — each blocked cut counted once, however many checks it took`,
+        savings: 'Proposed price differences held by your floor', savingsHolds: (events: number, offers: number) => `${events} ${events === 1 ? 'cut' : 'cuts'} blocked, ${offers} ${offers === 1 ? 'offer' : 'offers'} — each blocked cut counted once, however many checks it took`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
       stats: { changes: 'Price would change', changesSub: 'times the price would have moved', held: 'Held back', heldOne: 'Would change — held back', heldOneSub: 'price changes shadow mode did not send to your store', heldOneDiffers: (n: number) => `${n} approved price ${n === 1 ? 'decision' : 'decisions'} in the same period`, heldSub: 'price changes we did NOT send to your store', savings: 'Price reductions your floor prevented', notForecast: 'not realized profit',
         // Шаг 145 (аудит UX, 1.2): период у чисел, и что число — ссылка на свою выборку
         caption: (phrase: string) => `Counts ${phrase}. Click a number to open the list it was counted from.`,
-        savingsSub: (events: number, skus: number) => `in proposed price differences · ${events} ${events === 1 ? 'cut' : 'cuts'} blocked on ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} — not realized profit` },
+        savingsSub: (events: number, offers: number) => `in proposed price differences · ${events} ${events === 1 ? 'cut' : 'cuts'} blocked on ${offers} ${offers === 1 ? 'offer' : 'offers'} — not realized profit` },
       // Шаг 96 (Б13, Б16, В21): копирование имени аккаунта, вид удержанного, сворачиваемые блоки
       kinds: { PRICE: 'price', QUANTITY: 'stock' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Every held change, one by one (${n})`,
@@ -1576,7 +1576,7 @@ export const en = {
         held: 'Would have changed', heldNote: 'prices · not sent, shadow mode',
         sent: 'Prices sent', sentNote: 'applied in your store',
         floor: 'Your floor blocked', floorValue: (n: number, value: string) => `${value} ${n === 1 ? 'cut' : 'cuts'}`,
-        floorNote: (skus: number, amounts: string) => `on ${skus} ${skus === 1 ? 'SKU' : 'SKUs'} · ${amounts} total gap, not profit`, floorNone: 'no price cut reached your floor',
+        floorNote: (offers: number, amounts: string) => `on ${offers} ${offers === 1 ? 'offer' : 'offers'} · ${amounts} total gap, not profit`, floorNone: 'no price cut reached your floor',
         stops: 'Active stops', stopsNone: 'pricing runs normally', stopsSome: 'see what is stopped',
       },
       needsTitle: 'Needs you', needsEmpty: 'Nothing needs you right now.', worthTitle: 'Worth knowing',
@@ -2358,12 +2358,11 @@ export const en = {
     },
     dangerous: {
       // Шаг 144 (аудит UX, 1.3): честная формулировка — снижения, которые предотвратил пол, и сумма разниц предложенных цен, а не «продали бы дешевле»
-      floorHeadline: (n: number, phrase: string, amounts: string[], skus = n) => n === 0
+      floorHeadline: (n: number, phrase: string, amounts: string[], offers = n) => n === 0
         ? `The floor did not have to hold a price ${phrase}`
-        : `Your floor blocked ${n} price ${n === 1 ? 'cut' : 'cuts'} on ${skus} ${skus === 1 ? 'SKU' : 'SKUs'}${amounts.length ? `: ${amounts.join(' + ')} total gap, not profit` : ''}`,
-      floorNote: 'Not realized profit; several events may be the same SKU. One event is one hold, however many times the price was re-checked while it lasted.',
+        : `Your floor blocked ${n} price ${n === 1 ? 'cut' : 'cuts'} on ${offers} ${offers === 1 ? 'offer' : 'offers'}${amounts.length ? `: ${amounts.join(' + ')} total gap, not profit` : ''}`,
+      floorNote: 'One blocked cut is counted once, however many times the price was re-checked while it lasted.',
       floorShadowOnly: 'Holds on channel accounts in shadow mode only, as on the Shadow mode screen.', floorShowAll: 'Show all channel accounts',
-      floorStats: { events: 'Events', eventsSub: 'holds by your floor', skus: 'Unique SKUs', skusSub: 'among these events', sum: 'Sum', sumSub: 'proposed price differences, not profit' },
       floorDetailsGone: 'The details of this hold are no longer kept.',
       // Шаг 96 (Б12): одинаковые удержания одного предложения — одной строкой «×N»
       repeated: (n: number, phrase: string) => `×${n} ${phrase}`,

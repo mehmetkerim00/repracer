@@ -1144,12 +1144,12 @@ export const fr: Messages = {
         heldSplit: (all: number, prices: number, stock: number) => `${all} — prix ${prices}, stock ${stock}`,
         budget: 'Aurait consommé le budget de modifications externe du canal', about: (n: number) => `environ ${n}`,
         budgetNote: 'Approximatif : la limite de journée du site n’est pas confirmée ; le budget ne peut donc pas être réparti par jour.',
-        savings: 'Écarts de prix proposés retenus par votre plancher', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'baisse bloquée' : 'baisses bloquées'}, ${skus} SKU — chaque baisse bloquée comptée une fois, quel que soit le nombre de vérifications`,
+        savings: 'Écarts de prix proposés retenus par votre plancher', savingsHolds: (events: number, offers: number) => `${events} ${events === 1 ? 'baisse bloquée' : 'baisses bloquées'}, ${offers} ${offers <= 1 ? 'offre' : 'offres'} — chaque baisse bloquée comptée une fois, quel que soit le nombre de vérifications`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
       stats: { changes: 'Le prix aurait changé', changesSub: 'fois où le prix aurait bougé', held: 'Retenu', heldOne: 'Aurait changé — retenu', heldOneSub: 'changements de prix que le mode fantôme n’a pas envoyés à votre boutique', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'décision de prix approuvée' : 'décisions de prix approuvées'} sur la même période`, heldSub: 'changements de prix que nous n’avons PAS envoyés à votre boutique', savings: 'Baisses de prix évitées par votre plancher', notForecast: 'pas un bénéfice réalisé',
         caption: (phrase: string) => `Chiffres ${phrase}. Cliquez sur un chiffre pour ouvrir la liste dont il est tiré.`,
-        savingsSub: (events: number, skus: number) => `en écarts de prix proposés · ${events} ${events === 1 ? 'baisse bloquée' : 'baisses bloquées'} sur ${skus} SKU — pas un bénéfice réalisé` },
+        savingsSub: (events: number, offers: number) => `en écarts de prix proposés · ${events} ${events === 1 ? 'baisse bloquée' : 'baisses bloquées'} sur ${offers} ${offers <= 1 ? 'offre' : 'offres'} — pas un bénéfice réalisé` },
       // Шаг 96 (Б13, Б16, В21): копирование имени аккаунта, вид удержанного, сворачиваемые блоки
       kinds: { PRICE: 'prix', QUANTITY: 'stock' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Chaque changement retenu, un par un (${n})`,
@@ -1558,7 +1558,7 @@ export const fr: Messages = {
         held: 'Aurait changé', heldNote: 'prix · non envoyés, mode fantôme',
         sent: 'Prix envoyés', sentNote: 'appliqués dans votre boutique',
         floor: 'Votre plancher a bloqué', floorValue: (n: number, value: string) => `${value} ${n === 1 ? 'baisse' : 'baisses'}`,
-        floorNote: (skus: number, amounts: string) => `sur ${skus} ${skus === 1 ? 'SKU' : 'SKU'} · ${amounts} d’écart au total, pas un bénéfice`, floorNone: 'aucune baisse n’a atteint votre plancher',
+        floorNote: (offers: number, amounts: string) => `sur ${offers} ${offers <= 1 ? 'offre' : 'offres'} · ${amounts} d’écart au total, pas un bénéfice`, floorNone: 'aucune baisse n’a atteint votre plancher',
         stops: 'Arrêts actifs', stopsNone: 'les prix fonctionnent normalement', stopsSome: 'voir ce qui est arrêté',
       },
       needsTitle: 'Demande votre action', needsEmpty: 'Rien ne demande votre action pour le moment.', worthTitle: 'Bon à savoir',
@@ -2327,12 +2327,11 @@ export const fr: Messages = {
       previous: '← Plus récents', next: 'Plus anciens →',
     },
     dangerous: {
-      floorHeadline: (n: number, phrase: string, amounts: string[], skus = n) => n === 0
+      floorHeadline: (n: number, phrase: string, amounts: string[], offers = n) => n === 0
         ? `Le plancher n’a eu à retenir aucun prix ${phrase}`
-        : `Votre plancher a bloqué ${n} ${n === 1 ? 'baisse' : 'baisses'} de prix sur ${skus} SKU${amounts.length ? ` : ${amounts.join(' + ')} d’écart total, pas un profit` : ''}`,
-      floorNote: 'Pas un bénéfice réalisé ; plusieurs événements peuvent concerner le même SKU. Un événement est un maintien, quel que soit le nombre de vérifications du prix pendant sa durée.',
+        : `Votre plancher a bloqué ${n} ${n === 1 ? 'baisse' : 'baisses'} de prix sur ${offers} ${offers <= 1 ? 'offre' : 'offres'}${amounts.length ? ` : ${amounts.join(' + ')} d’écart total, pas un profit` : ''}`,
+      floorNote: 'Chaque baisse bloquée est comptée une fois, quel que soit le nombre de vérifications du prix pendant sa durée.',
       floorShadowOnly: 'Uniquement les maintiens des comptes du canal en mode fantôme, comme sur l’écran Mode fantôme.', floorShowAll: 'Afficher tous les comptes du canal',
-      floorStats: { events: 'Événements', eventsSub: 'maintiens par votre plancher', skus: 'SKU uniques', skusSub: 'parmi ces événements', sum: 'Somme', sumSub: 'écarts de prix proposés, pas un bénéfice' },
       floorDetailsGone: 'Les détails de ce maintien ne sont plus conservés.',
       // Шаг 96 (Б12): одинаковые удержания одного предложения — одной строкой «×N»
       repeated: (n: number, phrase: string) => `×${n} ${phrase}`,

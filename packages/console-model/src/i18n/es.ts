@@ -1144,12 +1144,12 @@ export const es: Messages = {
         heldSplit: (all: number, prices: number, stock: number) => `${all}: precios ${prices}, inventario ${stock}`,
         budget: 'Habría usado el presupuesto externo de ediciones del canal', about: (n: number) => `aprox. ${n}`,
         budgetNote: 'Aproximado: el límite del día del sitio no está confirmado, así que el presupuesto no se puede repartir por día.',
-        savings: 'Diferencias de precios propuestos que retuvo su piso', savingsHolds: (events: number, skus: number) => `${events} ${events === 1 ? 'rebaja bloqueada' : 'rebajas bloqueadas'}, ${skus} SKU; cada rebaja bloqueada cuenta una vez, aunque haya durado varias revisiones`,
+        savings: 'Diferencias de precios propuestos que retuvo su piso', savingsHolds: (events: number, offers: number) => `${events} ${events === 1 ? 'rebaja bloqueada' : 'rebajas bloqueadas'}, ${offers} ${offers === 1 ? 'oferta' : 'ofertas'}; cada rebaja bloqueada cuenta una vez, aunque haya durado varias revisiones`,
       },
       // Шаг 96 (аудит А1–А3): у каждой плитки — подпись, что значит число; «удержано» — цены, которые мы НЕ отправили в магазин
       stats: { changes: 'El precio cambiaría', changesSub: 'veces que el precio se habría movido', held: 'Retenido', heldOne: 'Cambiaría — retenido', heldOneSub: 'cambios de precio que el modo sombra no envió a su tienda', heldOneDiffers: (n: number) => `${n} ${n === 1 ? 'decisión de precio aprobada' : 'decisiones de precio aprobadas'} en el mismo periodo`, heldSub: 'cambios de precio que NO enviamos a su tienda', savings: 'Bajadas de precio que evitó su piso', notForecast: 'no es ganancia realizada',
         caption: (phrase: string) => `Cifras ${phrase}. Haga clic en una cifra para abrir la lista de la que se contó.`,
-        savingsSub: (events: number, skus: number) => `en diferencias de precios propuestos · ${events} ${events === 1 ? 'rebaja bloqueada' : 'rebajas bloqueadas'} en ${skus} SKU; no es ganancia realizada` },
+        savingsSub: (events: number, offers: number) => `en diferencias de precios propuestos · ${events} ${events === 1 ? 'rebaja bloqueada' : 'rebajas bloqueadas'} en ${offers} ${offers === 1 ? 'oferta' : 'ofertas'}; no es ganancia realizada` },
       // Шаг 96 (Б13, Б16, В21): копирование имени аккаунта, вид удержанного, сворачиваемые блоки
       kinds: { PRICE: 'precio', QUANTITY: 'inventario' } as Record<string, string | undefined>,
       heldTableTitle: (n: number) => `Cada cambio retenido, uno por uno (${n})`,
@@ -1558,7 +1558,7 @@ export const es: Messages = {
         held: 'Habría cambiado', heldNote: 'precios · no enviados, modo sombra',
         sent: 'Precios enviados', sentNote: 'aplicados en su tienda',
         floor: 'Su precio mínimo bloqueó', floorValue: (n: number, value: string) => `${value} ${n === 1 ? 'rebaja' : 'rebajas'}`,
-        floorNote: (skus: number, amounts: string) => `en ${skus} ${skus === 1 ? 'SKU' : 'SKU'} · ${amounts} de diferencia total, no es ganancia`, floorNone: 'ninguna rebaja llegó a su precio mínimo',
+        floorNote: (offers: number, amounts: string) => `en ${offers} ${offers === 1 ? 'oferta' : 'ofertas'} · ${amounts} de diferencia total, no es ganancia`, floorNone: 'ninguna rebaja llegó a su precio mínimo',
         stops: 'Paradas activas', stopsNone: 'los precios funcionan con normalidad', stopsSome: 'ver qué está detenido',
       },
       needsTitle: 'Requiere su atención', needsEmpty: 'Ahora mismo nada requiere su atención.', worthTitle: 'Conviene saber',
@@ -2327,12 +2327,11 @@ export const es: Messages = {
       previous: '← Más recientes', next: 'Más antiguas →',
     },
     dangerous: {
-      floorHeadline: (n: number, phrase: string, amounts: string[], skus = n) => n === 0
+      floorHeadline: (n: number, phrase: string, amounts: string[], offers = n) => n === 0
         ? `El piso no tuvo que contener ningún precio ${phrase}`
-        : `Su piso bloqueó ${n} ${n === 1 ? 'bajada' : 'bajadas'} de precio en ${skus} SKU${amounts.length ? `: ${amounts.join(' + ')} de diferencia total, no ganancia` : ''}`,
-      floorNote: 'No es ganancia realizada; varios eventos pueden ser el mismo SKU. Un evento es una retención, sin importar cuántas veces se revisó el precio mientras duró.',
+        : `Su piso bloqueó ${n} ${n === 1 ? 'bajada' : 'bajadas'} de precio en ${offers} ${offers === 1 ? 'oferta' : 'ofertas'}${amounts.length ? `: ${amounts.join(' + ')} de diferencia total, no ganancia` : ''}`,
+      floorNote: 'Cada rebaja bloqueada cuenta una vez, sin importar cuántas veces se revisó el precio mientras duró.',
       floorShadowOnly: 'Solo retenciones en cuentas del canal en modo sombra, como en la pantalla Modo sombra.', floorShowAll: 'Mostrar todas las cuentas del canal',
-      floorStats: { events: 'Eventos', eventsSub: 'retenciones de su piso', skus: 'SKU únicos', skusSub: 'entre estos eventos', sum: 'Suma', sumSub: 'diferencias de precios propuestos, no ganancia' },
       floorDetailsGone: 'Los detalles de esta retención ya no se conservan.',
       // Шаг 96 (Б12): одинаковые удержания одного предложения — одной строкой «×N»
       repeated: (n: number, phrase: string) => `×${n} ${phrase}`,

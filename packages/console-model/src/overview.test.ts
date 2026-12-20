@@ -39,7 +39,7 @@ const status = {
 const input = (over: Partial<OverviewInput> = {}): OverviewInput => ({
   worldId: 'w', period: { preset: '24h' }, now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' },
   visit: null, status: status as never, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 },
-  floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null,
+  floor: { count: 0, offers: 0, withoutFloor: [] }, readiness: null,
   causes: [{ cause: 'COMPETITORS', decisions: 40, offers: 12 }, { cause: 'FLOOR_HOLDS', decisions: 3, offers: 2 }],
   dangerous: 1, money: { CLEARANCE: 1, BELOW_BREAK_EVEN: 0 }, ...over,
 });

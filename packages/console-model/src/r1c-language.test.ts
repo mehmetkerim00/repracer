@@ -20,7 +20,7 @@ test('step R1c (1.4, item 1): the Overview window is one line — «Last 24 hour
   // Шаг R2: окно — выбранный период с его началом; у 24 часов — ровно строка спеки 1.4, п. 1
   const v = overviewView({ worldId: 'w', period: { preset: '24h' }, now: '2026-12-15T17:00:00.000Z', timeZone: 'America/New_York',
     range: { since: '2026-12-14T17:00:00.000Z', until: '2026-12-15T17:00:00.000Z' }, visit: null, status, checks: { checks: 0, byHour: [] },
-    feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null,
+    feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, offers: 0, withoutFloor: [] }, readiness: null,
     causes: [], dangerous: 0, money: { CLEARANCE: 0, BELOW_BREAK_EVEN: 0 } }, m);
   assert.equal(v.windowText, `Last 24 hours · from ${m.when('2026-12-14T17:00:00.000Z')}`);
   assert.match(v.windowText, /UTC−5$/);
@@ -77,10 +77,11 @@ test('step R1c (1.4, item 7): no decision in the period — «No price check in 
   assert.match(u.noneDetails, /^A check runs when /);
 });
 
-test('step R1c (1.4, item 8): the floor line — «Your floor blocked 110 price cuts on 11 SKUs: $175.60 total gap, not profit»', () => {
+// Шаг R6a (решение владельца 2026-12-18/20): «SKUs» → «offers» — то же место, то же правило строки, слово по счёту предложений
+test('step R1c (1.4, item 8), R6a: the floor line — «Your floor blocked 110 price cuts on 11 offers: $175.60 total gap, not profit»', () => {
   const r = en.ui.dangerous;
-  assert.equal(r.floorHeadline(110, en.ui.period.phrase['7d'], ['$175.60'], 11), 'Your floor blocked 110 price cuts on 11 SKUs: $175.60 total gap, not profit');
-  assert.equal(r.floorHeadline(1, en.ui.period.phrase['7d'], ['$3.05'], 1), 'Your floor blocked 1 price cut on 1 SKU: $3.05 total gap, not profit');
+  assert.equal(r.floorHeadline(110, en.ui.period.phrase['7d'], ['$175.60'], 11), 'Your floor blocked 110 price cuts on 11 offers: $175.60 total gap, not profit');
+  assert.equal(r.floorHeadline(1, en.ui.period.phrase['7d'], ['$3.05'], 1), 'Your floor blocked 1 price cut on 1 offer: $3.05 total gap, not profit');
 });
 
 test('step R1c (1.4): every language has the new texts — none of them is the English one', () => {

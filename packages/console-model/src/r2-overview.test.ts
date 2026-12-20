@@ -33,7 +33,7 @@ function input(over: Partial<OverviewInput> = {}): OverviewInput {
     visit: { since: '2026-12-14T21:00:00.000Z', decisions: 148 },
     status: status(), checks: { checks: 2017, byHour: [{ hour: '2026-12-14T15:00:00Z', checks: 40 }, { hour: '2026-12-15T14:00:00Z', checks: 7 }] },
     feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 501 },
-    floor: { count: 110, skus: 11, withoutFloor: [{ currency: 'USD', amount: '$175.60', minor: 17560 }] },
+    floor: { count: 110, offers: 11, withoutFloor: [{ currency: 'USD', amount: '$175.60', minor: 17560 }] },
     causes: [{ cause: 'COMPETITORS', decisions: 131, offers: 12 }, { cause: 'FLOOR_HOLDS', decisions: 17, offers: 11 }],
     dangerous: 0, money: { CLEARANCE: 1, BELOW_BREAK_EVEN: 0 }, readiness: readiness([]),
     ...over,
@@ -56,7 +56,7 @@ test('step R2: four KPI cards — price checks, would have changed, your floor b
   assert.deepEqual(v.kpis.map((k) => [k.key, k.label, k.value, k.note]), [
     ['CHECKS', 'Price checks', '2,017', 'every check the engine ran, repeats included'],
     ['HELD', 'Would have changed', '501', 'prices · not sent, shadow mode'],
-    ['FLOOR', 'Your floor blocked', '110 cuts', 'on 11 SKUs · $175.60 total gap, not profit'],
+    ['FLOOR', 'Your floor blocked', '110 cuts', 'on 11 offers · $175.60 total gap, not profit'],
     ['STOPS', 'Active stops', '0', 'pricing runs normally'],
   ]);
   assert.deepEqual(v.kpis.map((k) => k.target), [['feed', 'decisions', 'period=7d'], ['feed', 'held', 'period=7d'], ['protections', 'rules', 'period=7d'], ['stop']]);

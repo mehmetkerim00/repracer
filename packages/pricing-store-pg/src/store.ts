@@ -3782,7 +3782,7 @@ export class PgPricingStore implements PricingStore {
         })),
         floorTotals: {
           savings: ((t.savings ?? []) as Array<{ currency: string; minor: number | string }>).map((x) => ({ currency: x.currency, minor: Number(x.minor) })),
-          events: Number(t.events ?? 0), skus: Number(t.skus ?? 0), clearanceEvents: Number(t.clearance_events ?? 0),
+          events: Number(t.events ?? 0), offers: Number(t.skus ?? 0), clearanceEvents: Number(t.clearance_events ?? 0),
         },
       };
     });

@@ -33,14 +33,8 @@ export function DangerousScreenView({ view, embedded = false, period = { preset:
       {/* Шаг 79: итог периода — карточкой-сводкой */}
       <section className="card summary-card">
         <p className="headline">{view.headline}</p>
-        {/* Шаг 144 (аудит UX, 1.2–1.3): три показателя одного определения с экраном тени — события, уникальные SKU, сумма; что это не прибыль — сноской */}
-        {view.floorHolds.count > 0 ? (
-          <dl className="floor-stats">
-            <div><dt>{d.floorStats.events}</dt><dd className="num">{view.floorHolds.count}</dd><dd className="muted small">{d.floorStats.eventsSub}</dd></div>
-            <div><dt>{d.floorStats.skus}</dt><dd className="num">{view.floorHolds.skus}</dd><dd className="muted small">{d.floorStats.skusSub}</dd></div>
-            <div><dt>{d.floorStats.sum}</dt><dd className="num cur">{view.floorHolds.withoutFloor.map((x) => x.amount).join(' + ')}</dd><dd className="muted small">{d.floorStats.sumSub}</dd></div>
-          </dl>
-        ) : null}
+        {/* Шаг R6a (спека R6, 1.4 п. 8): заголовок уже называет удержания, предложения и сумму («not profit») — показатели под ним их не
+            повторяют; сноска — только то, чего в заголовке нет (одно удержание считается один раз) */}
         {view.floorNote ? <p className="muted small floor-note">{view.floorNote}</p> : null}
         {/* Шаг 145: пришли с денежной плитки тени — удержания только аккаунтов в тени, как там; одна ссылка возвращает все аккаунты */}
         {view.floorShadowOnly ? <p className="small floor-scope">{d.floorShadowOnly} <a href={href(view.worldId, 'protections', 'rules', periodSearch(period))}>{d.floorShowAll}</a></p> : null}

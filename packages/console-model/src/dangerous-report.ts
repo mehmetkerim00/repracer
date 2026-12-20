@@ -61,8 +61,8 @@ export interface FloorHoldsView {
   /** Удержания расчётного пола; удержания пола распродажи — отдельно (`clearanceCount`) */
   count: number;
   clearanceCount: number;
-  /** Шаг 144: уникальных SKU продавца среди удержаний (без распродажи) */
-  skus: number;
+  /** Шаг 144, R6a: предложений среди удержаний (без распродажи) */
+  offers: number;
   /** По валютам: сумма наибольших разниц удержаний (удержанная цена − цель) — разница предложенных цен, не прибыль */
   withoutFloor: Array<{ currency: string; amount: string; minor: number }>;
   items: FloorHoldItem[];
@@ -132,7 +132,7 @@ function floorHolds(world: StandWorld, slice: InterventionSlice, m: Messages, re
   const t = slice.floorTotals;
   return {
     count: t.events,
-    skus: t.skus,
+    offers: t.offers,
     clearanceCount: t.clearanceEvents,
     withoutFloor: t.savings.map((x) => ({ currency: x.currency, minor: x.minor, amount: m.money(x.minor, x.currency) })),
     items,
@@ -169,7 +169,7 @@ export function dangerousReport(world: StandWorld, slice: InterventionSlice, ran
   });
   return {
     worldId: world.id, phrase, from: m.when(range.since), to: m.when(range.until), clipped: range.clipped,
-    headline: r.floorHeadline(floor.count, phrase, floor.withoutFloor.map((x) => x.amount), floor.skus), floorNote: floor.count > 0 ? r.floorNote : null, floorHolds: floor,
+    headline: r.floorHeadline(floor.count, phrase, floor.withoutFloor.map((x) => x.amount), floor.offers), floorNote: floor.count > 0 ? r.floorNote : null, floorHolds: floor,
     floorShadowOnly: opts.floorShadowOnly === true,
     clearanceHeadline: floor.clearanceCount > 0 ? r.clearanceHeld(floor.clearanceCount, phrase) : null,
     gateHeadline: r.headline(items.length, phrase), count: items.length,

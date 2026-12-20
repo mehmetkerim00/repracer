@@ -27,7 +27,7 @@ const statusInput = (over: Partial<StatusLineInput> = {}): StatusLineInput => ({
 const overviewInput = (money: { CLEARANCE: number; BELOW_BREAK_EVEN: number }): OverviewInput => ({
   worldId: 'w', period: { preset: '24h' }, status: statusLineView(statusInput(), en), causes: [], dangerous: 0, money,
   // Шаг R2 (трек R): Overview по эталону — окно периода, KPI и чеклист; здесь не нужны, пустыми
-  now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' }, visit: null, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null,
+  now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' }, visit: null, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, offers: 0, withoutFloor: [] }, readiness: null,
 });
 
 test('step 214 (D-07): the status line says nothing needs attention — «What needs action?» does not list clearance; clearance is under «Worth knowing»', () => {

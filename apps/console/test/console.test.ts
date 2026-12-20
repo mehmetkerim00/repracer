@@ -2408,7 +2408,7 @@ test('step R5.1 (track R): the shadow tile says «Price checks» as Overview; he
   const view = shadowView(
     { id: 'w', title: 't', description: 'd', tenantId: 't', now: NOW, accounts: [], viewer: { membershipId: 'membership-owner', role: 'OWNER' }, state: {} as never } as never,
     { summary: { since: NOW, until: NOW, decisions: 2017, changes: 501, floorHeld: 0, ceilingHeld: 0, heldWrites: 501, heldPriceWrites: 501, heldQuantityWrites: 0,
-      wouldSpendBudget: 0, wouldSpendUnconfirmed: 0, floorSavings: [{ currency: 'USD', minor: 17560 }], floorSavingsHolds: 110, floorHoldSkus: 11 } as never,
+      wouldSpendBudget: 0, wouldSpendUnconfirmed: 0, floorSavings: [{ currency: 'USD', minor: 17560 }], floorSavingsHolds: 110, floorHoldOffers: 11 } as never,
       rows: [], total: 0, accounts: [], properties: [], digests: [], decisionsByHour: [] } as never,
     { offset: 0, limit: 20 } as never, en, { preset: '7d' }, periodRange({ preset: '7d' }, NOW, null, 30));
   const hero = await html('/src/screens/ShadowHero.tsx', 'ShadowHero', { view, periods: null, period: { preset: '7d' } });

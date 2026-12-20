@@ -59,7 +59,7 @@ test('step 216: card 1 of Overview is line 1 — «What needs action?» lists ex
   const status = statusLineView(statusInput(w), en);
   // Шаг R2 (трек R): окно периода, KPI и чеклист здесь не нужны — пустыми
   const v = overviewView({ worldId: 'w', period: { preset: '24h' }, status, causes: [], dangerous: 0, money: moneyCounts(w),
-    now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' }, visit: null, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, skus: 0, withoutFloor: [] }, readiness: null, }, en);
+    now: '2026-11-18T12:00:00.000Z', timeZone: 'UTC', range: { since: '2026-11-17T12:00:00.000Z', until: '2026-11-18T12:00:00.000Z' }, visit: null, checks: { checks: 0, byHour: [] }, feed: { APPLIED: 0, IN_FLIGHT: 0, NOT_SENT: 0, SUPERSEDED: 0, SHADOW_HELD: 0 }, floor: { count: 0, offers: 0, withoutFloor: [] }, readiness: null, }, en);
   // Шаг R2 (изменённое ожидание, имена эталона): карточка 1 — «Needs you»; ниже безубыточности — красная, с кнопкой проверки цен
   assert.deepEqual(v.needs.items.map((x) => [x.text, x.count]), status.attention.reasons.map((r) => [r.text, r.count]),
     `card 1: ${v.needs.items.map((x) => x.text).join(' | ')} — line 1: ${status.attention.reasons.map((r) => r.text).join(' | ')}`);

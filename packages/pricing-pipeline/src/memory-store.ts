@@ -3106,7 +3106,7 @@ export class InMemoryPricingStore implements PricingStore, WriteQueueStore {
       })),
       totals: {
         savings: [...savings].sort(([a], [b]) => a.localeCompare(b)).map(([currency, minor]) => ({ currency, minor })),
-        events: regular.length, skus: new Set(regular.map((e) => e.top.productId ?? e.top.writeScopeId)).size, clearanceEvents: all.length - regular.length,
+        events: regular.length, offers: new Set(regular.map((e) => e.top.writeScopeId)).size, clearanceEvents: all.length - regular.length,
       },
     };
   }

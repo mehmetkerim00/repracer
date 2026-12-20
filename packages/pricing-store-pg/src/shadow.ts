@@ -49,8 +49,8 @@ export interface ShadowSummary {
    * намерений; одно удержание с повторами — одно событие. Тот же счёт у Protections и письма
    */
   floorSavingsHolds: number;
-  /** Шаг 144: уникальных SKU продавца среди этих событий */
-  floorHoldSkus: number;
+  /** Шаг 144, R6a: предложений среди этих событий (не товаров: товар на двух витринах — два предложения) */
+  floorHoldOffers: number;
 }
 
 /** Р-172: свойство витрины, его значение, статус и чем закрывается */
@@ -342,7 +342,7 @@ export class PgShadowStore {
           decisions: num(d.decisions), changes: num(d.changes), floorHeld: num(d.floor_held), ceilingHeld: num(d.ceiling_held),
           heldWrites: num(h.held), heldPriceWrites: num(h.held_price), heldQuantityWrites: num(h.held_quantity),
           wouldSpendBudget: num(h.would_spend), wouldSpendUnconfirmed: num(unconfirmed.rows[0]?.n),
-          floorSavings: moneyList(savings.rows[0]?.savings), floorSavingsHolds: num(savings.rows[0]?.events), floorHoldSkus: num(savings.rows[0]?.skus),
+          floorSavings: moneyList(savings.rows[0]?.savings), floorSavingsHolds: num(savings.rows[0]?.events), floorHoldOffers: num(savings.rows[0]?.skus),
         },
         total: num(h.held),
         rows: list.rows.map((r) => ({

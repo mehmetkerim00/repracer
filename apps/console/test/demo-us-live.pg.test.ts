@@ -369,9 +369,9 @@ test('step 145: the Shadow tiles open exactly the lists they were counted from �
   assert.equal(`${s.heldPriceWrites} = ${feed.counts.shadowHeld}`, `${s.heldPriceWrites} = ${s.heldPriceWrites}`, '«Held back» = «Held by shadow mode» of Price changes, the same day');
   const holds = await get<DangerousReportView>(`dangerous?${q}&mode=shadow`);
   assert.ok(s.floorSavingsHolds > 0, `вчера пол удерживал цену: ${s.floorSavingsHolds}`);
-  assert.equal(JSON.stringify([s.floorSavingsHolds, s.floorHoldSkus, s.floorSavings.map((x) => `${x.currency} ${x.minor}`)]),
-    JSON.stringify([holds.floorHolds.count, holds.floorHolds.skus, holds.floorHolds.withoutFloor.map((x) => `${x.currency} ${x.minor}`)]),
-    'the floor money tile = Protections, shadow accounts only, the same day: events, unique SKUs, sums');
+  assert.equal(JSON.stringify([s.floorSavingsHolds, s.floorHoldOffers, s.floorSavings.map((x) => `${x.currency} ${x.minor}`)]),
+    JSON.stringify([holds.floorHolds.count, holds.floorHolds.offers, holds.floorHolds.withoutFloor.map((x) => `${x.currency} ${x.minor}`)]),
+    'the floor money tile = Protections, shadow accounts only, the same day: events, offers, sums');
   // Строка таблицы Protections — одно удержание: строк без распродажи ровно столько, сколько событий
   assert.equal(holds.floorHolds.items.filter((i) => i.clearance === null).length, holds.floorHolds.count, 'one row per hold');
   assert.equal(holds.floorShadowOnly, true);

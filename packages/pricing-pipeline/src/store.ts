@@ -1906,7 +1906,8 @@ export interface FloorHoldEpisodeRow {
 export interface FloorHoldTotals {
   savings: Array<{ currency: string; minor: number }>;
   events: number;
-  skus: number;
+  /** Шаг R6a: предложений с удержаниями (без распродажи) — консоль везде считает предложения */
+  offers: number;
   clearanceEvents: number;
 }
 

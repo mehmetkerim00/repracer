@@ -107,7 +107,7 @@ export interface OverviewInput {
   /** Счётчики групп журнала цен окна — те же, что у журнала */
   feed: Readonly<Record<FeedStatusGroup, number>>;
   /** Удержания пола окна — отчёт Protections (эпизоды шага 144) */
-  floor: { count: number; skus: number; withoutFloor: ReadonlyArray<{ currency: string; amount: string; minor: number }> };
+  floor: { count: number; offers: number; withoutFloor: ReadonlyArray<{ currency: string; amount: string; minor: number }> };
   causes: readonly DecisionCauseCount[];
   /** Опасные предложения отчёта Protections того же периода */
   dangerous: number;
@@ -169,7 +169,7 @@ export function overviewView(input: OverviewInput, m: Messages): OverviewView {
       ? { key: 'HELD', label: t.kpi.held, value: nf.format(input.feed.SHADOW_HELD), note: t.kpi.heldNote, tone: 'off', target: ['feed', 'held', window] }
       : { key: 'SENT', label: t.kpi.sent, value: nf.format(input.feed.APPLIED), note: t.kpi.sentNote, tone: 'off', target: ['feed', 'applied', window] },
     { key: 'FLOOR', label: t.kpi.floor, value: t.kpi.floorValue(floor.count, nf.format(floor.count)),
-      note: floor.count > 0 ? t.kpi.floorNote(floor.skus, floor.withoutFloor.map((x) => x.amount).join(' + ')) : t.kpi.floorNone, tone: 'off', target: ['protections', 'rules', window] },
+      note: floor.count > 0 ? t.kpi.floorNote(floor.offers, floor.withoutFloor.map((x) => x.amount).join(' + ')) : t.kpi.floorNone, tone: 'off', target: ['protections', 'rules', window] },
     { key: 'STOPS', label: t.kpi.stops, value: nf.format(st.stops.count), note: st.stops.count > 0 ? t.kpi.stopsSome : t.kpi.stopsNone,
       tone: st.stops.count > 0 ? 'stop' : 'off', target: ['stop'] },
   ];
