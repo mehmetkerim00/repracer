@@ -1091,6 +1091,15 @@ ul.selection-badges > li { display: inline-flex; align-items: center; gap: var(-
   .selection-scope .table-wrap.framed { scroll-margin-top: calc(var(--topbar-h) + var(--selection-h, 0px) + var(--space-2)); }
   .selection-scope .table-wrap.framed:not(.fits) { max-height: calc(100vh - var(--topbar-h) - var(--selection-h, 0px) - 2 * var(--space-4)); }
 }
+/*
+ * Шаг R6e (решение владельца 2026-12-20): рамка Offers в любой плотности и ширине не обрезает строки снизу и не листается сама по вертикали —
+ * листается страница; шире рамки — только прокрутка вбок. Шапка таблицы держится под строкой выбора сдвигом (`--head-shift` ставит
+ * `TableFrame` по прокрутке страницы): рамка с прокруткой вбок — контейнер прокрутки, и `sticky` по вертикали держался бы за неё, а не за окно
+ */
+@media (width >= 48rem) {
+  .table-wrap.framed.page-scroll:not(.fits), .selection-scope .table-wrap.framed.page-scroll:not(.fits) { max-height: none; }
+  .table-wrap.page-scroll:not(.fits) > table > thead th { transform: translateY(var(--head-shift, 0px)); }
+}
 /* шаг 179: галочка жила в ячейке предложения; с шага 198 (#20) — своя колонка (выше, у закреплённых колонок Offers) */
 /* Шаг 179 (#39): импорт описания товара (цвет) — свёрнутым разделом «More imports» */
 details.more-imports > summary { cursor: pointer; font-weight: var(--weight-heading); min-height: var(--touch-target); display: flex; align-items: center; }
@@ -1816,7 +1825,8 @@ details.health-details .health-item { margin-top: var(--space-2); padding-top: v
 /* Шаг R1a (спека 1.5): выбранный вариант виден — рамка `--text-3` к дорожке не слабее 3:1 в обеих темах (была `--border`: 1,08:1 и 1,64:1) */
 .segmented button[aria-pressed='true'] { background: var(--knob-bg); border-color: var(--text-3); font-weight: var(--weight-heading); }
 table.products.density-compact td, table.products.density-compact th { padding-top: var(--space-1); padding-bottom: var(--space-1); }
-table.products.density-compact td.offer .product-ref, table.products.density-compact td.floor .floor-parts, table.products.density-compact td.strategy .muted { display: none; }
+/* Шаг R6e: ASIN в Compact — только если помещается (`ref-hidden`, ниже), а не скрыт всегда */
+table.products.density-compact td.floor .floor-parts, table.products.density-compact td.strategy .muted { display: none; }
 table.products.density-compact td.offer, table.products.density-compact td.strategy { white-space: nowrap; }
 table.products.density-compact td.actions > * { display: inline-block; vertical-align: middle; }
 table.products.density-compact td.actions > * + * { margin-top: 0; margin-left: var(--space-1); }
@@ -1874,19 +1884,23 @@ table.products td.bb-holder .clip { max-width: 12rem; }
  * Standard (вариант 2): отступы ячеек — 8 px (Primer --base-size-8); название — до 10.5rem: не меньше 20 знаков обычного текста («…», полное —
  * подсказкой строки), держатель Buy Box — тоже до 10rem;
  * ASIN — только когда таблица вместе с ним помещается в рамку целиком, иначе скрыт (`ref-hidden` ставит замер в `Products.tsx`;
- * порог для обычной строки Amazon — спецификация R5.2); держатель Buy Box ниже своего порога по умолчанию скрыт. Comfortable — ASIN целиком (уже 1400 px — второй строкой).
- * Compact — только подсказка, как было
+ * порог для обычной строки Amazon — спецификация R5.2); держатель Buy Box ниже своего порога по умолчанию скрыт.
+ * Шаг R6e (решение владельца 2026-12-20): правила Standard — и для Compact и Comfortable: те же отступы и ширины, держатель — ниже порога
+ * своей плотности (`offers-layout.ts`), ASIN — только если помещается; в Comfortable ASIN не скрывается, а уходит второй строкой
+ * (`ref-wrap` ставит тот же замер; уже 1400 px — второй строкой всегда, как было)
  */
 table.products .offer-line > .product-ref { flex: 0 0 auto; min-width: auto; overflow: visible; text-overflow: clip; }
 table.products .offer-line .unit-name { min-width: 2rem; }
 @media (width >= 48rem) {
-  table.products.density-standard :is(th, td) { padding-left: var(--space-2); padding-right: var(--space-2); }
-  table.products.density-standard td.offer { min-width: 0; }
-  table.products.density-standard .offer-line { max-width: none; }
-  table.products.density-standard .offer-line .unit-name { flex: none; min-width: 0; }
-  table.products.density-standard .offer-line .unit-name .clip { width: max-content; max-width: 10.5rem; }
-  table.products.density-standard td.bb-holder .clip { max-width: 10rem; }
-  table.products.density-standard.ref-hidden .offer-line > .product-ref { display: none; }
+  table.products:is(.density-compact, .density-standard, .density-comfortable) :is(th, td) { padding-left: var(--space-2); padding-right: var(--space-2); }
+  table.products:is(.density-compact, .density-standard, .density-comfortable) td.offer { min-width: 0; }
+  table.products:is(.density-compact, .density-standard, .density-comfortable) .offer-line { max-width: none; }
+  table.products:is(.density-compact, .density-standard, .density-comfortable) .offer-line .unit-name { flex: none; min-width: 0; }
+  table.products:is(.density-compact, .density-standard, .density-comfortable) .offer-line .unit-name .clip { width: max-content; max-width: 10.5rem; }
+  table.products:is(.density-compact, .density-standard, .density-comfortable) td.bb-holder .clip { max-width: 10rem; }
+  table.products:is(.density-compact, .density-standard).ref-hidden .offer-line > .product-ref { display: none; }
+  table.products.density-comfortable.ref-wrap .offer-line { flex-wrap: wrap; row-gap: 0; }
+  table.products.density-comfortable.ref-wrap .offer-line > .product-ref { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
 }
 /*
  * Шаг R5.2 (второй и третий разбор владельца 2026-12-19): «⋯» — квадрат по типу указателя: мышь — 24 px (кнопка-иконка Primer, цель

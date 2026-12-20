@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { HOLDER_FROM_PX, OFFERS_DENSITIES, type OffersDensity } from '../offers-layout.ts';
 import { canPickMore, NO_SELECTION, selectAllMatching, toggleOffer, type OfferSelection, ATTENTION_FILTERS, LIST_PAGE_DEFAULT, OFFER_HOLDER_FILTERS, OFFER_MONEY_FILTERS, OFFER_PRICING_FILTERS, OFFER_SETUP_FILTERS, type AttentionFilter, type BuyboxCells, type MissingSetup, type ListQuery, type OfferSort, type OfferSortKeyValue, type ProductListView, type ProductRow } from '@repracer/console-model';
 import { PRICING_SWITCH_NOTE_MAX, type DisableRequest, type DisableResult, type EnableResult, type ResumeResult } from '../api-types.ts';
 import { requestJson, useResource, worldPath } from '../api.ts';
@@ -19,19 +20,17 @@ import { filterOfUi, isPicked, rowWaits, SelectionBar, SelectionScope, useSelect
 // Шаг 199 (#12): номер строки «#» — по желанию, первым в списке колонок
 const OPTIONAL_COLUMNS = ['number', 'margin', 'ceiling', 'strategy', 'health', 'lastChange', 'nextCheck', 'bbHolder', 'bbPrice', 'bbGap', 'bbShare'] as const;
 /** Шаг 199 (#10, #22): плотность строк Offers — выбор зрителя в браузере; по умолчанию Standard */
-const DENSITIES = ['COMPACT', 'STANDARD', 'COMFORTABLE'] as const;
-type Density = (typeof DENSITIES)[number];
+const DENSITIES = OFFERS_DENSITIES;
+type Density = OffersDensity;
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 const BUYBOX_COLUMNS = ['bbHolder', 'bbPrice', 'bbGap', 'bbShare'] as const;
 const SORT_OF: Record<(typeof BUYBOX_COLUMNS)[number], OfferSortKeyValue> = { bbHolder: 'holder', bbPrice: 'price', bbGap: 'gap', bbShare: 'share' };
 const VIEW_KEY = 'repracer.products.view';
-/**
- * Шаг R5.2 (вариант 2, решение владельца 2026-12-19): ниже этой ширины окна (CSS-пиксели, меню раскрыто) держатель Buy Box в Standard по
- * умолчанию скрыт — включается в «Columns», выбор помнит браузер. Порог посчитан по ширинам колонок (спецификация R5.2, доказательство
- * `stepR5.2-after-demo.md`): с держателем таблица Standard в худшем случае — 1207 px (второй разбор 2026-12-19: галочка 32 px, «⋯» 24 px),
- * рамка — окно минус 306 px и минус классическая полоса прокрутки (до 17 px): помещается от 1530 px
+/*
+ * Шаг R5.2 (вариант 2) и R6e (решение владельца 2026-12-20): ниже порога своей плотности (`HOLDER_FROM_PX`, CSS-пиксели окна, меню раскрыто)
+ * держатель Buy Box по умолчанию скрыт — включается в «Columns», выбор помнит браузер. Порог — ширина окна, с которой таблица вместе с
+ * держателем на худших строках помещается в рамку целиком (замер — смоук «step R6e»)
  */
-export const BB_HOLDER_FROM_PX = 1540;
 /**
  * Шаг R5.2 (решение владельца 2026-12-19, п. 1): порог держателя — только у колонки таблицы. Уже этой ширины Offers — карточки (R3d, тот же
  * 48rem, что в styles.css), и в карточке держатель по умолчанию показан
@@ -52,8 +51,8 @@ function useWidthAtLeast(length: string): boolean {
   }, [length]);
   return on;
 }
-/** Держатель Buy Box по умолчанию: в Standard — в карточках телефона и в таблице от своего порога; в Compact и Comfortable — как прежде */
-function holderByDefault(density: Density, wide: boolean, cards: boolean): boolean { return BUYBOX_DEFAULTS.bbHolder && (density !== 'STANDARD' || wide || cards); }
+/** Держатель Buy Box по умолчанию: в карточках телефона и в таблице от порога своей плотности (шаг R6e: и в Compact, и в Comfortable) */
+function holderByDefault(wide: boolean, cards: boolean): boolean { return BUYBOX_DEFAULTS.bbHolder && (wide || cards); }
 interface StoredView { columns: Partial<Record<OptionalColumn, boolean>>; density: Density | undefined; chosen: OptionalColumn[] }
 /** Выбор зрителя из браузера. `chosen` — колонки, которые зритель переключал сам; прежний явный «выключить держателя» — тоже выбор */
 function storedView(): StoredView | null {
@@ -204,7 +203,7 @@ function readView(view: ProductListView): { columns: Record<OptionalColumn, bool
 }
 /** Шаг R5.2: колонки на экране — выбор зрителя, а держатель Buy Box без его выбора — по умолчанию для плотности и ширины окна */
 function shownColumns(v: ReturnType<typeof readView>, wideBb: boolean, cards: boolean): Record<OptionalColumn, boolean> {
-  return v.chosen.includes('bbHolder') ? v.columns : { ...v.columns, bbHolder: holderByDefault(v.density, wideBb, cards) };
+  return v.chosen.includes('bbHolder') ? v.columns : { ...v.columns, bbHolder: holderByDefault(wideBb, cards) };
 }
 
 /** Экран A: действующий пол — главная цифра, min_price — его составляющая (шаг 12, F) */
@@ -267,9 +266,10 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
       // Шаг R5.2 (вариант 2): идентификатор в канале в Standard — только когда таблица вместе с ним помещается в рамку целиком (ни прокрутки
       // вбок, ни денег под закреплённой группой); иначе скрыт. Решает замер, а не порог: длина зависит от цвета, состояния и канала (ASIN,
       // Walmart ID). Класс ставится до отрисовки кадра — мигания нет; порог для обычной строки Amazon — в спецификации R5.2
-      if (wrap && table.classList.contains('density-standard')) {
-        table.classList.remove('ref-hidden');
-        table.classList.toggle('ref-hidden', table.getBoundingClientRect().width > wrap.clientWidth + 0.5);
+      // Шаг R6e (решение владельца 2026-12-20): то же правило — во всех плотностях; в Comfortable ASIN не скрывается, а уходит второй строкой
+      if (wrap) {
+        table.classList.remove('ref-hidden', 'ref-wrap');
+        if (table.getBoundingClientRect().width > wrap.clientWidth + 0.5) table.classList.add(table.classList.contains('density-comfortable') ? 'ref-wrap' : 'ref-hidden');
       }
       table.style.setProperty('--pin-actions', `${last.getBoundingClientRect().width}px`);
       const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
@@ -313,7 +313,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
   const [shown, setShown] = useState(() => readView(view));
   const [search, setSearch] = useState(offerQuery.q);
   // Шаг R5.2 (вариант 2): держатель Buy Box в Standard без выбора зрителя — по ширине окна
-  const wideBb = useWidthAtLeast(`${BB_HOLDER_FROM_PX}px`);
+  const wideBb = useWidthAtLeast(`${HOLDER_FROM_PX[shown.density]}px`);
   const cards = !useWidthAtLeast(CARDS_BELOW);
   const col = shownColumns(shown, wideBb, cards);
   const bbOn = BUYBOX_COLUMNS.some((k) => col[k]);
@@ -400,7 +400,7 @@ export function ProductsView({ view, onEnable, onDisable, onResume, query, onQue
       {/* Шаг 189 (#27, пункт 17): строка выбора держится над таблицей, пока листаются её строки */}
       {withSelection(selectionUi, <>
       {/* Шаг 79: итоги и вид таблицы — в её шапке; колонки выбираются, строки бывают компактными. Шаг 182 (#38): шапка таблицы — на экране, таблица разворачивается */}
-      {reviewList ? reviewList : view.rows.length > 0 ? <TableFrame screen="products" table="offers" lead={<StatusCounters counts={view.counts} />}>
+      {reviewList ? reviewList : view.rows.length > 0 ? <TableFrame screen="products" table="offers" pageScroll lead={<StatusCounters counts={view.counts} />}>
         <table ref={tableRef} className={`products sticky-end compact density-${shown.density.toLowerCase()}${col.health ? ' with-health' : ''}${pick ? ' with-pick' : ''}${col.number ? ' with-number' : ''}`}>
           <thead>
             <tr>

@@ -165,7 +165,7 @@ export function EmptyInFrame({ screen, onlyFramed = false, children }: { screen?
   return screen && on ? <TableFrame screen={screen}>{children}</TableFrame> : onlyFramed ? null : <>{children}</>;
 }
 
-export function TableFrame({ screen, table, lead, actions, notes, children }: {
+export function TableFrame({ screen, table, lead, actions, notes, pageScroll = false, children }: {
   /** Без экрана — только закреплённая шапка, без кнопки разворота (список выбранного на Strategies, ответ «Why didn't my price change?») */
   screen?: TableScreen;
   /** Шаг 183: таблица, чьи колонки (`ColHead`) меняют ширину и помнят её; без неё — подписи без ручек */
@@ -176,6 +176,11 @@ export function TableFrame({ screen, table, lead, actions, notes, children }: {
   actions?: ReactNode;
   /** Строки во всю ширину шапки — общие для многих строк причины (шаг 84) */
   notes?: ReactNode;
+  /**
+   * Шаг R6e (решение владельца 2026-12-20, Offers): шире рамки — рамка не листается по вертикали (строки листает страница), только вбок;
+   * шапка держится под строкой выбора и верхней панелью сдвигом по прокрутке страницы
+   */
+  pageScroll?: boolean;
   children: ReactNode;
 }) {
   const m = useMessages();
@@ -204,6 +209,35 @@ export function TableFrame({ screen, table, lead, actions, notes, children }: {
     if (table) observer.observe(table);
     return () => observer.disconnect();
   }, []);
+  // Шаг R6e: шапка таблицы шире рамки при прокрутке страницы. Рамка с прокруткой вбок — контейнер прокрутки, `sticky` по вертикали
+  // держался бы за неё (а она не листается), поэтому шапку сдвигает `--head-shift`: на сколько верх таблицы ушёл под строку выбора
+  // (или верхнюю панель), не дальше низа таблицы — как `sticky`. На телефоне (карточки) и у помещающейся таблицы сдвига нет
+  useLayoutEffect(() => {
+    const wrap = ref.current;
+    if (!wrap || !pageScroll || fits) return;
+    const place = () => {
+      const table = wrap.querySelector<HTMLTableElement>(':scope > table');
+      const head = table?.tHead;
+      if (!table || !head) return;
+      const wide = globalThis.matchMedia?.('(min-width: 48rem)').matches ?? true;
+      const bar = wrap.closest('.selection-scope')?.querySelector(':scope > .selection-sticky') ?? document.querySelector('.topbar');
+      const under = bar ? bar.getBoundingClientRect().bottom : 0;
+      const t = table.getBoundingClientRect();
+      const shift = wide ? Math.max(0, Math.min(under - t.top, t.height - head.getBoundingClientRect().height)) : 0;
+      wrap.style.setProperty('--head-shift', `${Math.round(shift)}px`);
+    };
+    place();
+    window.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    observer?.observe(wrap);
+    return () => {
+      window.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+      observer?.disconnect();
+      wrap.style.removeProperty('--head-shift');
+    };
+  }, [pageScroll, fits]);
   const toggle = () => {
     const next = !maximized;
     setMaximized(next);
@@ -221,7 +255,7 @@ export function TableFrame({ screen, table, lead, actions, notes, children }: {
   const controls = reset || button ? <>{reset}{button}</> : null;
   const head = lead || actions || notes || controls;
   return (
-    <div ref={ref} className={`table-wrap framed${fits ? ' fits' : ''}${maximized ? ' maximized' : ''}`}>
+    <div ref={ref} className={`table-wrap framed${fits ? ' fits' : ''}${pageScroll ? ' page-scroll' : ''}${maximized ? ' maximized' : ''}`}>
       {head ? (
         // Шапка из одних кнопок вида (разворот, сброс ширин) — только там, где они действуют: от 1012 px
         <div className={`table-head${lead || actions || notes ? '' : ' controls-only'}`}>

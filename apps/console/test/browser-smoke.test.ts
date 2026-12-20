@@ -19,6 +19,7 @@ import { prepareStep107, SELLER107, type Step107World } from './step107-world.ts
 import { prepareStep109, SCOPE109_US, SELLER109_US } from './step109-world.ts';
 import { chipProblems } from './chip-quiet.ts';
 import { colorsWorld } from './colors-world.ts';
+import { HOLDER_FROM_PX, OFFERS_DENSITIES, type OffersDensity } from '../src/offers-layout.ts';
 
 /**
  * Шаг 76 (предполётный прогон демо, ревью — находка 7): страница консоли исполняется настоящим браузером. Страница была ПУСТОЙ с шага 29
@@ -3832,7 +3833,7 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
     await b.click(en.ui.app.login.asAccount(en.values.OWNER));
     await waitFor(b, `location.hash.startsWith('#/w/')`, 'back in the colours workspace');
 
-    // (2) Таблица шире рамки: на 1012 со всеми колонками Offers рамка не выше окна, шапка — у её края, первая колонка закреплена
+    // (2) Таблица шире рамки: на 1012 со всеми колонками Offers — прокрутка вбок, первая колонка закреплена, шапка на экране (R6e: листает страница)
     await b.setViewport(1012, 700);
     await go('products');
     // Шаг R5.2 (вариант 2): на 1012 держатель Buy Box по умолчанию скрыт, и первая включённая колонка Buy Box перезапрашивает экран —
@@ -3845,13 +3846,19 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
       await settled(b, 'one more column');
     }
     await waitFor(b, `(() => { const w = document.querySelector('table.products').closest('.table-wrap'); return w.querySelector('table').scrollWidth > w.clientWidth + 1; })()`, 'Offers wider than its frame');
-    const inFrame = await b.evaluate<{ height: number; room: number; th: number; frame: number; offer: number; pick: number; pickRight: number; left: number; num: number; numRight: number }>(`(() => {
+    // Шаг R6e (решение владельца 2026-12-20; изменённое ожидание): рамка Offers шире таблицы-окна больше не листается сама по вертикали —
+    // строки листает страница, рамка — только вбок; шапка держится под строкой выбора (было: рамка не выше окна, шапка у её края)
+    await b.evaluate(`(() => { const wrap = document.querySelector('table.products').closest('.table-wrap');
+      wrap.scrollIntoView({ block: 'start' }); window.scrollBy(0, 300); wrap.scrollLeft = 200; return true; })()`);
+    // Шапку сдвигает обработчик прокрутки страницы — замер в следующем кадре, как его видит человек
+    await new Promise((r) => setTimeout(r, 200));
+    const inFrame = await b.evaluate<{ innerV: number; tableTop: number; th: number; under: number; offer: number; pick: number; pickRight: number; left: number; num: number; numRight: number }>(`(() => {
       const wrap = document.querySelector('table.products').closest('.table-wrap');
-      wrap.scrollIntoView({ block: 'start' });
-      wrap.scrollTop = 300; wrap.scrollLeft = 200;
       const box = wrap.getBoundingClientRect();
-      return { height: Math.round(box.height), room: Math.round(window.innerHeight - document.querySelector('.topbar').getBoundingClientRect().bottom),
-        th: Math.round(wrap.querySelector('thead th').getBoundingClientRect().top), frame: Math.round(box.top + wrap.clientTop),
+      const sticky = wrap.closest('.selection-scope')?.querySelector(':scope > .selection-sticky');
+      return { innerV: wrap.scrollHeight - wrap.clientHeight, tableTop: Math.round(wrap.querySelector('table.products').getBoundingClientRect().top),
+        th: Math.round(wrap.querySelector('thead th').getBoundingClientRect().top),
+        under: Math.round((sticky ?? document.querySelector('.topbar')).getBoundingClientRect().bottom),
         // Шаг 198 (#20): у края — колонка выбора, предложение закреплено сразу за ней
         offer: Math.round(wrap.querySelector('tbody td.offer').getBoundingClientRect().left), pick: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().left ?? NaN),
         pickRight: Math.round(wrap.querySelector('tbody td.pick')?.getBoundingClientRect().right ?? NaN), left: Math.round(box.left + wrap.clientLeft),
@@ -3859,8 +3866,8 @@ test('step 182 (#38): the header of a wide table stays on screen; «Maximize the
         num: Math.round(wrap.querySelector('tbody td.row-number')?.getBoundingClientRect().left ?? NaN), numRight: Math.round(wrap.querySelector('tbody td.row-number')?.getBoundingClientRect().right ?? NaN) };
     })()`);
     await shot('offers-1012-all-columns-frame-scrolled');
-    assert.ok(inFrame.height <= inFrame.room, `the frame of a table wider than it is no taller than the window: ${inFrame.height}px, room ${inFrame.room}px`);
-    assert.ok(Math.abs(inFrame.th - inFrame.frame) <= 1, `the header stays at the top of the frame while its rows scroll: ${JSON.stringify(inFrame)}`);
+    assert.ok(inFrame.innerV <= 1, `the frame of a table wider than it does not scroll by itself — the page scrolls the rows (R6e): ${JSON.stringify(inFrame)}`);
+    assert.ok(inFrame.tableTop < inFrame.under && Math.abs(inFrame.th - inFrame.under) <= 1, `the header holds under the selection line while the page scrolls (R6e): ${JSON.stringify(inFrame)}`);
     assert.ok(Math.abs(inFrame.num - inFrame.left) <= 1 && Math.abs(inFrame.pick - inFrame.numRight) <= 1 && Math.abs(inFrame.offer - inFrame.pickRight) <= 1,
       `the row number, selection and offer columns stay pinned side by side while the frame scrolls sideways: ${JSON.stringify(inFrame)}`);
     await b.evaluate(`(${viewBefore === null ? `localStorage.removeItem('repracer.products.view')` : `localStorage.setItem('repracer.products.view', ${JSON.stringify(viewBefore)})`}, true)`);
@@ -8282,13 +8289,19 @@ test('step R6c (track R, Inventory): no stock source — one plaque, the next-st
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
 
-test('step R6e (track R, Offers 1366–1920, Standard): the table fits its frame — no inner scroll, no row cut by the frame; the page scrolls, the header holds under the top bar, the last row is reachable whole', async () => {
+test('step R6e (track R, Offers — Standard, Compact, Comfortable at 1366, 1440, 1920): the frame never cuts rows and never scrolls by itself; wider than the frame — sideways only; all in view from 1366 (Standard) and 1440 (Compact, Comfortable); the holder by its density threshold; the channel id only when it fits', async () => {
   const b = browser!;
   const before = b.errors().length;
   // Мир «цвета» — 16 предложений: таблица выше окна 900 px, страница листается. Строки — худшие из настоящего «QA scenarios», те же, что у
-  // смоука R5.2 (длинное название с ASIN, «On, but blocked», длинный держатель Buy Box): на коротких строках таблица помещалась и до R5.2
+  // смоука R5.2 (длинное название с ASIN, «On, but blocked», длинный держатель Buy Box): на коротких строках таблица помещалась и до R5.2.
+  // Ожидания — из решения владельца 2026-12-20: «всё видно, Margin не под затуханием» — Standard от 1366, Compact и Comfortable от 1440;
+  // в любой плотности и ширине рамка не обрезает строки снизу и не листается сама по вертикали, шире рамки — только прокрутка вбок;
+  // держатель скрыт ниже порога своей плотности; ASIN — только если помещается, в Comfortable — второй строкой
+  const ALL_IN_VIEW_FROM: Record<OffersDensity, number> = { STANDARD: 1366, COMPACT: 1440, COMFORTABLE: 1440 };
+  const ALL_COLUMNS = ['number', 'margin', 'ceiling', 'strategy', 'health', 'lastChange', 'nextCheck', 'bbHolder', 'bbPrice', 'bbGap', 'bbShare'];
   currentApi = colorsApi;
   const found: Record<string, unknown> = {};
+  const seen: Record<string, unknown> = {};
   try {
     productsPatch = (body) => {
       body.rows.forEach((r, i) => {
@@ -8317,49 +8330,80 @@ test('step R6e (track R, Offers 1366–1920, Standard): the table fits its frame
     await b.click(en.ui.app.login.asAccount(en.values.OWNER));
     await waitFor(b, `location.hash.startsWith('#/w/')`, 'straight into the only workspace');
     const world = (await b.evaluate<string>('location.hash')).split('/')[2]!;
-    for (const width of [1366, 1440, 1920]) {
-      // Плотность по умолчанию — Standard (вариант 2 R5.2): дефект владелец видел в ней. Compact и Comfortable с держателем Buy Box по
-      // умолчанию шире рамки и при 1920 (1270–1318 px при рамке 1030–1263) — их раскладка — вопрос владельцу (R6e), не этот тест
-      for (const density of ['STANDARD'] as const) {
-        const tag = `${width} ${density.toLowerCase()}`;
-        await b.setViewport(width, 900);
-        await b.evaluate(`(localStorage.setItem('repracer.products.view', ${JSON.stringify(JSON.stringify({ density }))}), true)`);
-        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/costs`)}, true)`);
-        await settled(b, `${tag}: costs`);
-        await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, window.scrollTo(0, 0), true)`);
-        await settled(b, `${tag}: offers`);
-        await waitFor(b, `document.querySelectorAll('table.products tbody tr').length >= 16 && !!document.querySelector('table.products.density-${density.toLowerCase()}')`, `${tag}: 16 rows`);
-        // Замер рамки — после того, как ResizeObserver рамки отработал
-        await new Promise((r) => setTimeout(r, 300));
-        const m = await b.evaluate<{ fits: boolean; inner: number; pageTaller: boolean; lastTop: number; lastBottom: number; vh: number; bar: number; under: number; tableTop: number; headTop: number; tableW: number; frameW: number; holder: boolean }>(`(() => {
-          const wrap = document.querySelector('table.products').closest('.table-wrap');
-          const inner = wrap.scrollHeight - wrap.clientHeight;
-          const pageTaller = document.documentElement.scrollHeight > window.innerHeight + 1;
-          window.scrollTo(0, document.documentElement.scrollHeight);
-          const rows = [...wrap.querySelectorAll('table.products tbody tr')];
-          const last = rows[rows.length - 1].getBoundingClientRect();
-          const bar = document.querySelector('.topbar').getBoundingClientRect().bottom;
-          // Шаг 189: на Offers шапка таблицы держится под липкой строкой выбора, а та — под верхней панелью
-          const sticky = wrap.closest('.selection-scope')?.querySelector(':scope > .selection-sticky');
-          const under = sticky ? sticky.getBoundingClientRect().bottom : bar;
-          const tableTop = wrap.querySelector('table.products').getBoundingClientRect().top;
-          const headTop = wrap.querySelector('table.products thead th').getBoundingClientRect().top;
-          return { fits: wrap.classList.contains('fits'), inner, pageTaller, lastTop: Math.round(last.top), lastBottom: Math.round(last.bottom), vh: window.innerHeight,
-            tableW: Math.round(wrap.querySelector('table.products').getBoundingClientRect().width), frameW: wrap.clientWidth,
-            holder: !!wrap.querySelector('table.products thead th[data-col="bbHolder"]'),
-            bar: Math.round(bar), under: Math.round(under), tableTop: Math.round(tableTop), headTop: Math.round(headTop) };
-        })()`);
-        if (!m.pageTaller) found[`${tag}: the page is taller than the window (else the check is empty)`] = m;
-        if (!m.fits || m.inner > 1) found[`${tag}: the table fits its frame, no inner scroll`] = m;
-        if (m.lastBottom > m.vh || m.lastTop < m.under) found[`${tag}: the last row whole on screen at the bottom of the page`] = m;
-        if (m.tableTop < m.under && Math.abs(m.headTop - m.under) > 1) found[`${tag}: the header holds under the top bar and the selection line`] = m;
+    // Одна ширина и плотность: замер рамки и общие правила; `defaults` — вид по умолчанию (держатель, «всё видно», ASIN), иначе — шире рамки
+    const check = async (width: number, density: OffersDensity, view: Record<string, unknown>, tag: string, defaults: boolean) => {
+      await b.setViewport(width, 900);
+      await b.evaluate(`(localStorage.setItem('repracer.products.view', ${JSON.stringify(JSON.stringify(view))}), true)`);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/costs`)}, true)`);
+      await settled(b, `${tag}: costs`);
+      await b.evaluate(`(location.hash = ${JSON.stringify(`#/w/${world}/products`)}, window.scrollTo(0, 0), true)`);
+      await settled(b, `${tag}: offers`);
+      await waitFor(b, `document.querySelectorAll('table.products tbody tr').length >= 16 && !!document.querySelector('table.products.density-${density.toLowerCase()}')`, `${tag}: 16 rows`);
+      // Замер рамки — после того, как ResizeObserver рамки отработал
+      await new Promise((r) => setTimeout(r, 300));
+      // Страница — к низу; шапку таблицы шире рамки сдвигает обработчик прокрутки страницы (R6e) — замер в следующем кадре, как его видит человек
+      await b.evaluate(`(window.scrollTo(0, document.documentElement.scrollHeight), true)`);
+      await new Promise((r) => setTimeout(r, 200));
+      const m = await b.evaluate<{ fits: boolean; innerV: number; sideways: boolean; pageTaller: boolean; lastTop: number; lastBottom: number; frameBottom: number; vh: number; under: number;
+        tableTop: number; headTop: number; tableW: number; frameW: number; holder: boolean; refs: number; refsShown: number; cutRefs: number; refsBelowName: number; marginRight: number; pinLeft: number }>(`(() => {
+        const wrap = document.querySelector('table.products').closest('.table-wrap');
+        const table = wrap.querySelector('table.products');
+        const innerV = wrap.scrollHeight - wrap.clientHeight;
+        const sideways = wrap.scrollWidth > wrap.clientWidth + 1;
+        const pageTaller = document.documentElement.scrollHeight > window.innerHeight + 1;
+        const refEls = [...table.querySelectorAll('tbody td.offer .offer-line > .product-ref')];
+        const shown = refEls.filter((r) => getComputedStyle(r).display !== 'none' && r.getBoundingClientRect().width > 0);
+        const cutRefs = shown.filter((r) => r.scrollWidth > r.clientWidth + 1).length;
+        const refsBelowName = shown.filter((r) => { const n = r.parentElement.querySelector('.unit-name'); return n && r.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1; }).length;
+        const mh = table.querySelector('thead th[data-col="margin"]');
+        const pin = [...table.querySelectorAll('thead th')].find((h) => { const st = getComputedStyle(h); return st.position === 'sticky' && st.right !== 'auto'; });
+        const marginRight = mh ? Math.round(mh.getBoundingClientRect().right) : -1;
+        const pinLeft = pin ? Math.round(pin.getBoundingClientRect().left) : 99999;
+        const rows = [...table.querySelectorAll('tbody tr')];
+        const last = rows[rows.length - 1].getBoundingClientRect();
+        const bar = document.querySelector('.topbar').getBoundingClientRect().bottom;
+        // Шаг 189: на Offers шапка таблицы держится под липкой строкой выбора, а та — под верхней панелью
+        const sticky = wrap.closest('.selection-scope')?.querySelector(':scope > .selection-sticky');
+        const under = sticky ? sticky.getBoundingClientRect().bottom : bar;
+        return { fits: wrap.classList.contains('fits'), innerV, sideways, pageTaller, lastTop: Math.round(last.top), lastBottom: Math.round(last.bottom),
+          frameBottom: Math.round(wrap.getBoundingClientRect().bottom), vh: window.innerHeight,
+          tableW: Math.round(table.getBoundingClientRect().width), frameW: wrap.clientWidth, holder: !!table.querySelector('thead th[data-col="bbHolder"]'),
+          refs: refEls.length, refsShown: shown.length, cutRefs, refsBelowName, marginRight, pinLeft,
+          under: Math.round(under), tableTop: Math.round(table.getBoundingClientRect().top), headTop: Math.round(table.querySelector('thead th').getBoundingClientRect().top) };
+      })()`);
+      seen[tag] = { fits: m.fits, tableW: m.tableW, frameW: m.frameW, holder: m.holder, refsShown: m.refsShown, innerV: m.innerV };
+      if (!m.pageTaller) found[`${tag}: the page is taller than the window (else the check is empty)`] = m;
+      // В любой плотности и ширине: рамка не листается сама по вертикали и не обрезает строки снизу
+      if (m.innerV > 1) found[`${tag}: no vertical scroll inside the frame`] = m;
+      if (m.lastBottom > m.vh || m.lastTop < m.under || m.lastBottom > m.frameBottom) found[`${tag}: the last row whole on screen at the bottom of the page, inside the frame`] = m;
+      // Шире рамки — только вбок; уже — вбок нечего
+      if (m.fits === m.sideways) found[`${tag}: wider than the frame — sideways scroll, else none`] = m;
+      if (m.tableTop < m.under && Math.abs(m.headTop - m.under) > 1) found[`${tag}: the header holds under the top bar and the selection line`] = m;
+      if (!defaults && m.fits) found[`${tag}: every column on — the table is wider than the frame (else the check is empty)`] = m;
+      if (defaults) {
+        // Держатель Buy Box по умолчанию — от порога своей плотности
+        if (m.holder !== (width >= HOLDER_FROM_PX[density])) found[`${tag}: the Buy Box holder by default only from ${HOLDER_FROM_PX[density]} px`] = m.holder;
+        // Всё видно, Margin не под затуханием закреплённой группы
+        if (width >= ALL_IN_VIEW_FROM[density] && (!m.fits || m.tableW > m.frameW + 1 || m.marginRight > m.pinLeft + 1)) found[`${tag}: every column in view, Margin not under the pinned group`] = m;
+        // ASIN не обрезается никогда; в Comfortable — всегда, второй строкой, когда в строку не помещается; в Standard и Compact — только когда таблица с ним в рамке
+        if (m.cutRefs > 0) found[`${tag}: the channel id is never cut`] = m;
+        if (density === 'COMFORTABLE' && m.refsShown !== m.refs) found[`${tag}: Comfortable shows the channel id`] = m;
+        if (density === 'COMFORTABLE' && !m.fits && m.refsBelowName !== m.refsShown) found[`${tag}: Comfortable puts the channel id on a second line when the row is too wide`] = m;
+        if (density !== 'COMFORTABLE' && m.refsShown > 0 && !m.fits) found[`${tag}: the channel id only when the table fits with it`] = m;
       }
+    };
+    for (const density of OFFERS_DENSITIES) {
+      // Порог держателя своей плотности — тоже ширина проверки: с него держатель на экране, и таблица с ним в рамке целиком
+      for (const width of [1366, 1440, 1920, HOLDER_FROM_PX[density]]) await check(width, density, { density }, `${width} ${density.toLowerCase()}`, true);
+      // Шире рамки: все колонки включены — в любой плотности строки листает страница, рамка — только вбок, шапка держится
+      await check(1280, density, { density, columns: Object.fromEntries(ALL_COLUMNS.map((c) => [c, true])), chosen: ALL_COLUMNS }, `1280 ${density.toLowerCase()} all columns`, false);
     }
   } finally {
     productsPatch = null;
     await b.evaluate(`(localStorage.removeItem('repracer.products.view'), window.scrollTo(0, 0), true)`);
     await b.setViewport(1440, 900);
   }
-  assert.deepEqual(found, {}, 'Offers from 1366 px: page scroll with a pinned header, no inner table scroll');
+  console.log(`R6e widths: ${JSON.stringify(seen)}`);
+  assert.deepEqual(found, {}, 'Offers in every density: no inner vertical scroll, sideways only when wider; all in view from the owner\'s widths');
   assert.deepEqual(b.errors().slice(before), [], 'no page errors');
 });
