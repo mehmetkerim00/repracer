@@ -8452,6 +8452,10 @@ test('step R6f (track R, All workspaces): a row per workspace — prices, stops,
     await b.waitText(en.ui.app.worlds);
     await waitFor(b, `!!document.querySelector('.worlds-page table.worlds-table') && !document.querySelector('.worlds-page table.worlds-table [aria-busy="true"]')`, 'every workspace row has its status', 30_000);
     const heads = await b.evaluate<string[]>(`[...document.querySelectorAll('.worlds-page table.worlds-table thead th')].map((t) => t.textContent.trim())`);
+    // При 1440 список — в рамке целиком: ни одна колонка не уходит под прокрутку вбок
+    const fit = await b.evaluate<{ table: number; frame: number }>(`(() => { const w = document.querySelector('.worlds-page table.worlds-table').closest('.table-wrap');
+      return { table: Math.round(w.scrollWidth), frame: w.clientWidth }; })()`);
+    if (fit.table > fit.frame + 1) found['1440: the list fits its frame — no column under a sideways scroll'] = fit;
     assert.deepEqual(heads, [c.workspace, c.prices, c.stops, c.attention, c.data, c.role, en.ui.app.metrics.offers, en.ui.app.metrics.decisions], 'the columns of the list');
     type Row = { name: string; link: string; mode: string; modeHref: string; stops: string; stopsHref: string; attention: string; attentionHref: string;
       level: string | null; data: string | null; dataHref: string | null; role: string; missing: boolean };

@@ -1004,7 +1004,8 @@ button.role-row:hover { background: var(--surface-muted); }
  * на телефоне — карточками (`cardify`, подписи колонок — `data-label`)
  */
 .worlds-page .worlds-table-wrap { text-align: left; margin-top: var(--space-4); }
-table.worlds-table h3 { margin: 0; font-size: var(--font-size-lg); line-height: var(--line-height-tight); }
+/* имя — заголовок карточки шкалы R1a (14/600), а не раздела: строка списка, а не карточка */
+table.worlds-table h3 { margin: 0; font-size: var(--font-size); line-height: var(--line-height-tight); }
 table.worlds-table .world-name-cell p { margin: var(--space-1) 0 0; }
 table.worlds-table .world-part { text-decoration: none; }
 table.worlds-table .world-data-text { display: block; margin-top: var(--space-1); }
