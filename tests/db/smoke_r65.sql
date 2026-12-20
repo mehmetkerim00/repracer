@@ -44,6 +44,9 @@ BEGIN
   RAISE NOTICE 'PASS accept | %', label;
 END $$;
 BEGIN;
+-- Число источника остатков база ищет в пределах тенанта сессии (шаг 223): контекст — всему файлу, а не одной из проверок, иначе при её
+-- провале следующая отвечала бы чужой причиной
+SELECT set_config('app.tenant_id', 'a0000000-0000-0000-0000-00000000000a', true) \g /dev/null
 -- Р-172: снятие подтверждения НАЗЫВАЕТ вопрос — «снова не подтверждено, а почему» база хранить обязывает
 UPDATE platform.marketplace SET time_zone_status = 'TO_VERIFY', time_zone_question = 'OQ-112' WHERE channel = 'EBAY' AND marketplace = 'EBAY_DE';
 SELECT pg_temp.expect_fail('budgeted write while the storefront day boundary is unconfirmed (Р-65)', $q$
@@ -99,8 +102,6 @@ SELECT pg_temp.ok('a shadow budgeted write needs no confirmed day boundary and g
     w uuid := gen_random_uuid();
     r record;
   BEGIN
-    -- Число источника база ищет в пределах тенанта сессии (шаг 223) — как у любой настоящей записи количества
-    PERFORM set_config('app.tenant_id', 'a0000000-0000-0000-0000-00000000000a', true);
     INSERT INTO tenant_data.channel_write (tenant_id, channel_write_id, write_scope_id, field, quantity, version, origin, budget_scope_key, budget_day)
     VALUES ('a0000000-0000-0000-0000-00000000000a', w, 'a6000000-0000-0000-0000-000000000003', 'QUANTITY', 2, 188, 'STOCK_RECALC', 'L1', (now() AT TIME ZONE 'Europe/Berlin')::date);
     SELECT final_status, budget_day, would_spend_budget INTO r FROM tenant_data.channel_write_history WHERE channel_write_id = w;
